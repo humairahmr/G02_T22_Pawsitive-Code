@@ -253,6 +253,11 @@ class BookingStore extends ChangeNotifier {
     return null;
   }
 
+  void add(AdminBooking booking) {
+    _bookings.insert(0, booking);
+    notifyListeners();
+  }
+
   void updatePayment(PaymentReview payment) {
     final i = _bookings.indexWhere((b) => b.ref == payment.bookingRef);
     if (i == -1) return;

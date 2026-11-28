@@ -70,6 +70,8 @@ class PaymentReview {
 
   PaymentReview copyWith({
     PaymentStatus? status,
+    PaymentMethod? method,
+    DateTime? receiptUploadedAt,
     double? receivedAmount,
     DateTime? receivedAt,
     String? rejectionNote,
@@ -78,11 +80,11 @@ class PaymentReview {
       bookingRef: bookingRef,
       customerName: customerName,
       email: email,
-      method: method,
+      method: method ?? this.method,
       stage: stage,
       amount: amount,
       status: status ?? this.status,
-      receiptUploadedAt: receiptUploadedAt,
+      receiptUploadedAt: receiptUploadedAt ?? this.receiptUploadedAt,
       receivedAmount: receivedAmount ?? this.receivedAmount,
       receivedAt: receivedAt ?? this.receivedAt,
       rejectionNote: rejectionNote ?? this.rejectionNote,

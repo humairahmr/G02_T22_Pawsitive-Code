@@ -1,0 +1,144 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/design_tokens.dart';
+import '../admin/models/payment_review.dart';
+import 'customer_widgets.dart';
+import 'models/my_booking.dart';
+
+enum PaymentFixMode { reupload, cash }
+
+class CustomerPaymentFixScreen extends StatefulWidget {
+  const CustomerPaymentFixScreen({
+    super.key,
+    required this.bookingRef,
+    required this.mode,
+    required this.onDone,
+    this.store,
+  });
+
+  final String bookingRef;
+  final PaymentFixMode mode;
+  final VoidCallback onDone;
+  final MyBookingStore? store;
+
+  @override
+  State<CustomerPaymentFixScreen> createState() =>
+      _CustomerPaymentFixScreenState();
+}
+
+class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
+  String? _file;
+
+  MyBookingStore get _store => widget.store ?? myBookingStore;
+
+  // Simulated upload. Swap for file_picker / image_picker later.
+  void _pick() => setState(
+    () => _file = 'receipt-${_store.customerName.toLowerCase()}.jpg',
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final admin = _store.paymentsOf(widget.bookingRef);
+    if (admin == null) {
+      return const Scaffold(
+        backgroundColor: DesignTokens.background,
+        body: Center(child: Text('Booking not found')),
+      );
+    }
+    final pay = customerPayment(admin);
+    final isCash = widget.mode == PaymentFixMode.cash;
+
+    void submit() {
+      _store.submitPayment(
+        widget.bookingRef,
+        pay.stage,
+        isCash ? PaymentMethod.cash : PaymentMethod.qrCode,
+      );
+      widget.onDone();
+    }
+
+    final CustomerBottomBar bottom;
+    if (isCash || _file != null) {
+      bottom = CustomerBottomBar(buttonLabel: 'Complete', onPressed: submit);
+    } else {
+      bottom = CustomerBottomBar(
+        label: 'Amount to pay',
+        value: formatRm(pay.amount),
+        buttonLabel: 'Re-upload receipt',
+        buttonColor: DesignTokens.confirmedGreen,
+        buttonTextColor: Colors.white,
+        onPressed: null,
+      );
+    }
+
+    return CustomerPage(
+      title: 'Booking details',
+      fallbackLocation: '/customer/bookings/${widget.bookingRef}',
+      bottom: bottom,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Booking ref',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  Text(
+                    admin.ref,
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+            const CustomerStatusPill(
+              status: CustomerStatus.rejected,
+              detailed: true,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (isCash)
+          CashInstructions(amount: pay.amount)
+        else ...[
+          Text(
+            'Re-upload your receipt',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 12),
+          QrPaymentCard(reference: admin.ref),
+          const SizedBox(height: 16),
+          Text(
+            'Upload payment receipt',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 10),
+          ReceiptUploadBox(
+            fileName: _file,
+            height: 220,
+            onPick: _pick,
+            onRemove: () => setState(() => _file = null),
+          ),
+          const SizedBox(height: 12),
+          const Row(
+            children: [
+              Icon(Icons.info_outline, size: 20, color: Colors.white60),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Make sure your receipt is clear and matches the amount to pay.',
+                  style: TextStyle(color: Colors.white60),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
