@@ -21,6 +21,14 @@ import '../../features/customer/customer_booking_screen.dart';
 import '../../features/customer/customer_explore_screen.dart';
 import '../../features/customer/customer_home_screen.dart';
 import '../../features/customer/customer_profile_screen.dart';
+import '../../features/customer/customer_booking_detail_screen.dart';
+import '../../features/customer/customer_booking_result_screen.dart';
+import '../../features/customer/customer_calendar_screen.dart';
+import '../../features/customer/customer_package_detail_screen.dart';
+import '../../features/customer/customer_payment_fix_screen.dart';
+import '../../features/customer/customer_payment_screen.dart';
+import '../../features/customer/customer_summary_screen.dart';
+import '../../features/customer/models/my_booking.dart';
 import '../auth/auth_state.dart';
 
 final authState = AuthState();
@@ -38,7 +46,11 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
       if (isAdminArea && !auth.isAdmin) return '/admin/login';
 
       // Booking: must be signed in (browsing stays open)
-      if (loc == '/customer/booking' && !auth.isSignedIn) {
+      // Booking and checkout: must be signed in (browsing stays open)
+      final needsLogin =
+          loc.startsWith('/customer/booking') ||
+          loc.startsWith('/customer/checkout');
+      if (needsLogin && !auth.isSignedIn) {
         final from = Uri.encodeComponent(state.uri.toString());
         return '/customer/login?from=$from';
       }
@@ -176,6 +188,138 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
         ],
       ),
 
+      // ---- Customer pages without the bottom navigation --------------------
+      GoRoute(
+        path: '/customer/packages/:id',
+        redirect: (context, state) =>
+            packageStore.byId(state.pathParameters['id']!) == null
+            ? '/customer/explore'
+            : null,
+        builder: (context, state) {
+          final p = packageStore.byId(state.pathParameters['id']!)!;
+          return CustomerPackageDetailScreen(
+            package: p,
+            onBook: () => context.go(
+              '/customer/booking?category=${Uri.encodeComponent(p.category.label)}'
+              '&package=${p.id}',
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/customer/calendar',
+        builder: (context, state) => CustomerCalendarScreen(
+          hideBookings: !auth.isSignedIn,
+          onSeeDetails: (ref) => context.go('/customer/bookings/$ref'),
+        ),
+      ),
+      GoRoute(
+        path: '/customer/checkout/summary',
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          final pkg = resolvePackage(
+            packageStore,
+            id: q['package'],
+            category: q['category'],
+          );
+          final when =
+              DateTime.tryParse(q['date'] ?? '') ?? DateTime(2026, 12, 12, 17);
+          return CustomerSummaryScreen(
+            package: pkg,
+            when: when,
+            style: q['style'],
+            fromPackage: q['package'] != null,
+            onContinue: (draft) =>
+                context.go('/customer/checkout/payment', extra: draft),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/customer/checkout/payment',
+        redirect: (context, state) =>
+            state.extra is BookingDraft ? null : '/customer/home',
+        builder: (context, state) {
+          final d = state.extra as BookingDraft;
+          return CustomerPaymentScreen(
+            reference: d.ref,
+            amount: d.deposit,
+            total: d.total,
+            firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
+            onComplete: (method) {
+              myBookingStore.create(d, method);
+              context.go('/customer/checkout/done?ref=${d.ref}');
+            },
+          );
+        },
+      ),
+      GoRoute(
+        path: '/customer/checkout/done',
+        builder: (context, state) {
+          final ref = state.uri.queryParameters['ref'] ?? '';
+          final stage = state.uri.queryParameters['stage'] == 'balance'
+              ? PaymentStage.balance
+              : PaymentStage.deposit;
+          return CustomerBookingResultScreen(
+            bookingRef: ref,
+            stage: stage,
+            onViewBooking: () => context.go('/customer/bookings/$ref'),
+            onHome: () => context.go('/customer/home'),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/customer/bookings/:ref',
+        builder: (context, state) {
+          final ref = state.pathParameters['ref']!;
+          return CustomerBookingDetailScreen(
+            bookingRef: ref,
+            onReupload: () => context.go('/customer/bookings/$ref/reupload'),
+            onSwitchToCash: () => context.go('/customer/bookings/$ref/cash'),
+            onPayBalance: () => context.go('/customer/bookings/$ref/balance'),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/customer/bookings/:ref/reupload',
+        builder: (context, state) {
+          final ref = state.pathParameters['ref']!;
+          return CustomerPaymentFixScreen(
+            bookingRef: ref,
+            mode: PaymentFixMode.reupload,
+            onDone: () => context.go('/customer/checkout/done?ref=$ref'),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/customer/bookings/:ref/cash',
+        builder: (context, state) {
+          final ref = state.pathParameters['ref']!;
+          return CustomerPaymentFixScreen(
+            bookingRef: ref,
+            mode: PaymentFixMode.cash,
+            onDone: () => context.go('/customer/checkout/done?ref=$ref'),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/customer/bookings/:ref/balance',
+        builder: (context, state) {
+          final ref = state.pathParameters['ref']!;
+          final b = myBookingStore.paymentsOf(ref);
+          final amount = b?.balance.amount ?? 0;
+          return CustomerPaymentScreen(
+            title: 'Balance payment',
+            reference: ref,
+            amount: amount,
+            total: amount,
+            completeLabel: 'Complete payment',
+            onComplete: (method) {
+              myBookingStore.submitPayment(ref, PaymentStage.balance, method);
+              context.go('/customer/checkout/done?ref=$ref&stage=balance');
+            },
+          );
+        },
+      ),
       // ---- Customer shell --------------------------------------------------
       ShellRoute(
         builder: (context, state, child) =>
