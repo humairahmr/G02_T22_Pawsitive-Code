@@ -374,6 +374,7 @@ class DateBadge extends StatelessWidget {
 }
 
 /// 1 Details/Booking · 2 Summary · 3 Payment
+/// 1 Details/Booking · 2 Summary · 3 Payment
 class CheckoutStepper extends StatelessWidget {
   const CheckoutStepper({
     super.key,
@@ -395,7 +396,7 @@ class CheckoutStepper extends StatelessWidget {
             Expanded(
               child: Container(
                 height: 2,
-                margin: const EdgeInsets.symmetric(horizontal: 8),
+                margin: const EdgeInsets.symmetric(horizontal: 4),
                 color: current > i + 1
                     ? DesignTokens.studioYellow
                     : const Color(0xFF48453F),
@@ -422,6 +423,7 @@ class _Step extends StatelessWidget {
   Widget build(BuildContext context) {
     final done = number < current;
     final active = number == current;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -445,14 +447,18 @@ class _Step extends StatelessWidget {
                   ),
                 ),
         ),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(
-            color: active || done ? Colors.white : Colors.white54,
-            fontWeight: active ? FontWeight.bold : FontWeight.normal,
+        // Only the current step shows its name, so the row fits any width.
+        if (active) ...[
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 14,
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -476,7 +482,7 @@ class PaymentMethodCards extends StatelessWidget {
           child: _MethodCard(
             icon: Icons.qr_code_2,
             title: 'QR Code',
-            subtitle: 'Scan & upload receipt',
+            subtitle: 'Scan & Upload receipt',
             selected: selected == PaymentMethod.qrCode,
             onTap: () => onChanged(PaymentMethod.qrCode),
           ),

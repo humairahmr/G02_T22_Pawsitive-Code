@@ -163,6 +163,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 CustomerCalendar(
                   initialDate: DateTime(2026, 10, 8),
                   compact: true,
+                  onDateSelected: (date) => context.go(
+                    '/customer/calendar?date=${date.toIso8601String()}',
+                  ),
                 ),
                 const SizedBox(height: 22),
                 const _MiniPortraitBanner(),
