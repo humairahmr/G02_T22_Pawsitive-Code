@@ -77,13 +77,9 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
-              children: [
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+          children: [
                 Text(
                   'Explore',
                   style: theme.textTheme.headlineMedium?.copyWith(fontSize: 36),
@@ -180,8 +176,6 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
                     },
                   ),
               ],
-            ),
-          ),
         ),
       ),
     );

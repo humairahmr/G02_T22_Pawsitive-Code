@@ -121,13 +121,9 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
                 const ScreenHeader(
                   title: 'Client Details',
                   fallbackLocation: '/admin/customers',
@@ -331,8 +327,6 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                   ),
                 ],
               ],
-            ),
-          ),
         ),
       ),
     );

@@ -34,13 +34,10 @@ class SheetFrame extends StatelessWidget {
           top: false,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                     Center(
                       child: Container(
                         width: 48,
@@ -79,8 +76,6 @@ class SheetFrame extends StatelessWidget {
                     const SizedBox(height: 16),
                     child,
                   ],
-                ),
-              ),
             ),
           ),
         ),

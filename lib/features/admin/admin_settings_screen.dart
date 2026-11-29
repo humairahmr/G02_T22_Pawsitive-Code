@@ -19,6 +19,7 @@ class AdminSettingsScreen extends StatelessWidget {
     this.phone = '+60 xx-xxxxxxx',
     this.email = 'xxxxx@gmail.com',
     this.onSectionSelected,
+    this.onLogout,
   });
 
   final String accountName;
@@ -27,6 +28,7 @@ class AdminSettingsScreen extends StatelessWidget {
   final String phone;
   final String email;
   final ValueChanged<BusinessManagementSection>? onSectionSelected;
+  final VoidCallback? onLogout;
 
   static const _sections = [
     (
@@ -60,13 +62,9 @@ class AdminSettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
                 const ScreenHeader(
                   title: 'Setting',
                   fallbackLocation: '/admin/dashboard',
@@ -100,9 +98,30 @@ class AdminSettingsScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFC0392B),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: onLogout,
+                    icon: const Icon(Icons.logout, size: 20),
+                    label: const Text(
+                      'Log out',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ),
               ],
-            ),
-          ),
         ),
       ),
     );

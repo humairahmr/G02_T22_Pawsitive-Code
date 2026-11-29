@@ -41,11 +41,8 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
         return Scaffold(
           backgroundColor: DesignTokens.background,
           body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 700),
-                child: Column(
-                  children: [
+            child: Column(
+              children: [
                     Expanded(
                       child: ListView(
                         padding: const EdgeInsets.all(24),
@@ -117,8 +114,6 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                       ),
                     ),
                   ],
-                ),
-              ),
             ),
           ),
         );

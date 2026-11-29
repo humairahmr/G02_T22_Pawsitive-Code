@@ -2,8 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'models/admin_booking.dart';
+import 'models/payment_review.dart';
 
-enum ScheduleStatus { confirmed, unpaid, pendingVerification }
+enum ScheduleStatus {
+  confirmed,
+  unpaid,
+  pendingVerification,
+  rejected,
+  cancelled,
+}
+
+ScheduleStatus _scheduleStatusFromPayment(PaymentStatus status) {
+  return switch (status) {
+    PaymentStatus.paid => ScheduleStatus.confirmed,
+    PaymentStatus.pendingVerification => ScheduleStatus.pendingVerification,
+    PaymentStatus.unpaid => ScheduleStatus.unpaid,
+    PaymentStatus.rejected => ScheduleStatus.rejected,
+    PaymentStatus.cancelled => ScheduleStatus.cancelled,
+  };
+}
 
 @immutable
 class ScheduleEntry {
@@ -14,6 +32,7 @@ class ScheduleEntry {
     required this.photographer,
     required this.status,
     this.time,
+    this.bookingRef,
   });
 
   final DateTime date;
@@ -22,57 +41,88 @@ class ScheduleEntry {
   final String client;
   final String photographer;
   final ScheduleStatus status;
+  final String? bookingRef;
 
-  bool get needsAction => status != ScheduleStatus.confirmed;
+  bool get needsAction =>
+      status == ScheduleStatus.unpaid ||
+      status == ScheduleStatus.pendingVerification ||
+      status == ScheduleStatus.rejected;
+
+  ScheduleEntry copyWith({ScheduleStatus? status}) {
+    return ScheduleEntry(
+      date: date,
+      time: time,
+      sessionType: sessionType,
+      client: client,
+      photographer: photographer,
+      status: status ?? this.status,
+      bookingRef: bookingRef,
+    );
+  }
 }
 
 /// Placeholder data until the real backend exists.
 final sampleScheduleEntries = [
   ScheduleEntry(
-    date: DateTime(2026, 12, 5),
-    time: '10:00 AM',
-    sessionType: 'Maternity',
-    client: 'Siti',
-    photographer: 'Miri',
-    status: ScheduleStatus.confirmed,
-  ),
-  ScheduleEntry(
     date: DateTime(2026, 12, 12),
     time: '08:00 AM',
-    sessionType: 'Graduation',
-    client: 'Ros',
+    sessionType: 'Wedding',
+    client: 'Dayang',
     photographer: 'Miri',
     status: ScheduleStatus.confirmed,
+    bookingRef: 'BBS-261220-011',
   ),
   ScheduleEntry(
     date: DateTime(2026, 12, 12),
     time: '11:00 AM',
     sessionType: 'Wedding',
-    client: 'Umang',
+    client: 'Fong',
     photographer: 'Miri',
-    status: ScheduleStatus.confirmed,
+    status: ScheduleStatus.pendingVerification,
+    bookingRef: 'BBS-261212-014',
   ),
   ScheduleEntry(
     date: DateTime(2026, 12, 13),
     sessionType: 'Graduation',
     client: 'Ros',
     photographer: 'Miri',
-    status: ScheduleStatus.unpaid,
+    status: ScheduleStatus.rejected,
+    bookingRef: 'BBS-261213-013',
   ),
   ScheduleEntry(
     date: DateTime(2026, 12, 13),
     sessionType: 'Wedding',
     client: 'Umang',
     photographer: 'Miri',
-    status: ScheduleStatus.pendingVerification,
+    status: ScheduleStatus.unpaid,
+    bookingRef: 'BBS-261219-012',
+  ),
+  ScheduleEntry(
+    date: DateTime(2026, 12, 14),
+    time: '10:00 AM',
+    sessionType: 'Maternity',
+    client: 'Siti',
+    photographer: 'Miri',
+    status: ScheduleStatus.unpaid,
+    bookingRef: 'BBS-261214-015',
   ),
   ScheduleEntry(
     date: DateTime(2026, 12, 19),
     time: '09:00 AM',
-    sessionType: 'Pre-Wed',
-    client: 'Fong',
+    sessionType: 'Wedding',
+    client: 'Umang',
+    photographer: 'Miri',
+    status: ScheduleStatus.unpaid,
+    bookingRef: 'BBS-261219-012',
+  ),
+  ScheduleEntry(
+    date: DateTime(2026, 12, 20),
+    time: '11:00 AM',
+    sessionType: 'Wedding',
+    client: 'Dayang',
     photographer: 'Miri',
     status: ScheduleStatus.confirmed,
+    bookingRef: 'BBS-261220-011',
   ),
 ];
 
@@ -111,14 +161,18 @@ class AdminScheduleScreen extends StatefulWidget {
     List<ScheduleEntry>? entries,
     Set<DateTime>? blockedDays,
     DateTime? initialDate,
+    this.store,
     this.onEntrySelected,
-  }) : entries = entries ?? sampleScheduleEntries,
+  }) : _customEntries = entries,
+       entries = entries ?? sampleScheduleEntries,
        blockedDays = blockedDays ?? sampleBlockedDays,
        initialDate = initialDate ?? DateTime(2026, 12, 12);
 
+  final List<ScheduleEntry>? _customEntries;
   final List<ScheduleEntry> entries;
   final Set<DateTime> blockedDays;
   final DateTime initialDate;
+  final BookingStore? store;
   final ValueChanged<ScheduleEntry>? onEntrySelected;
 
   @override
@@ -130,8 +184,63 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
   late DateTime _selected = widget.initialDate;
   late DateTime _month = DateTime(_selected.year, _selected.month);
 
+  BookingStore get _store => widget.store ?? bookingStore;
+
+  List<ScheduleEntry> get _resolvedEntries {
+    final resolved = <ScheduleEntry>[];
+    final coveredRefs = <String>{};
+    for (final entry in widget.entries) {
+      final booking = _store.findForSchedule(
+        bookingRef: entry.bookingRef,
+        client: entry.client,
+        sessionType: entry.sessionType,
+      );
+      if (booking != null) {
+        coveredRefs.add(booking.ref);
+        resolved.add(
+          entry.copyWith(
+            status: _scheduleStatusFromPayment(booking.current.status),
+          ),
+        );
+      } else {
+        resolved.add(entry);
+      }
+    }
+    if (widget._customEntries == null) {
+      for (final booking in _store.bookings) {
+        if (coveredRefs.contains(booking.ref)) continue;
+        final parsed = _parseBookingDate(booking.dateLabel);
+        if (parsed == null) continue;
+        resolved.add(
+          ScheduleEntry(
+            date: parsed,
+            sessionType: booking.packageName,
+            client: booking.customerName,
+            photographer: 'Miri',
+            status: _scheduleStatusFromPayment(booking.current.status),
+            bookingRef: booking.ref,
+          ),
+        );
+      }
+    }
+    return resolved;
+  }
+
+  DateTime? _parseBookingDate(String dateLabel) {
+    final parts = dateLabel.trim().split(' ');
+    if (parts.length != 3) return null;
+    final day = int.tryParse(parts[0]);
+    final year = int.tryParse(parts[2]);
+    if (day == null || year == null) return null;
+    final monthIndex = _months.indexWhere(
+      (m) => m.substring(0, 3).toLowerCase() == parts[1].toLowerCase(),
+    );
+    if (monthIndex < 0) return null;
+    return DateTime(year, monthIndex + 1, day);
+  }
+
   List<ScheduleEntry> _entriesFor(DateTime d) =>
-      widget.entries.where((e) => _sameDay(e.date, d)).toList();
+      _resolvedEntries.where((e) => _sameDay(e.date, d)).toList();
 
   bool _isBlocked(DateTime d) => widget.blockedDays.any((b) => _sameDay(b, d));
 
@@ -152,33 +261,30 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: DesignTokens.background,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                const ScreenHeader(
-                  title: 'Schedule',
-                  fallbackLocation: '/admin/dashboard',
-                ),
-                const SizedBox(height: 20),
-                _ViewSwitcher(
-                  view: _view,
-                  onChanged: (v) => setState(() => _view = v),
-                ),
-                const SizedBox(height: 20),
-                switch (_view) {
-                  _ScheduleView.month => _buildMonth(),
-                  _ScheduleView.week => _buildWeek(),
-                  _ScheduleView.day => _buildDay(),
-                },
-              ],
-            ),
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) => Scaffold(
+        backgroundColor: DesignTokens.background,
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const ScreenHeader(
+                title: 'Schedule',
+                fallbackLocation: '/admin/dashboard',
+              ),
+              const SizedBox(height: 20),
+              _ViewSwitcher(
+                view: _view,
+                onChanged: (v) => setState(() => _view = v),
+              ),
+              const SizedBox(height: 20),
+              switch (_view) {
+                _ScheduleView.month => _buildMonth(),
+                _ScheduleView.week => _buildWeek(),
+                _ScheduleView.day => _buildDay(),
+              },
+            ],
           ),
         ),
       ),
@@ -678,48 +784,73 @@ class _EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          entry.sessionType,
+          style: const TextStyle(
+            color: DesignTokens.cardText,
+            fontWeight: FontWeight.w900,
+            fontSize: 26,
+          ),
+        ),
+        Text(
+          '${entry.client} · ${entry.photographer}',
+          style: const TextStyle(color: Color(0xFF858585), fontSize: 16),
+        ),
+      ],
+    );
+
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 18),
-        child: Row(
-          children: [
-            if (entry.time != null)
-              SizedBox(
-                width: 106,
-                child: Text(
-                  entry.time!,
-                  style: const TextStyle(
-                    color: Color(0xFF858585),
-                    fontSize: 17,
-                  ),
-                ),
-              ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 420 || entry.time == null) {
+              return Row(
                 children: [
-                  Text(
-                    entry.sessionType,
-                    style: const TextStyle(
-                      color: DesignTokens.cardText,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 26,
+                  if (entry.time != null)
+                    SizedBox(
+                      width: 106,
+                      child: Text(
+                        entry.time!,
+                        style: const TextStyle(
+                          color: Color(0xFF858585),
+                          fontSize: 17,
+                        ),
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${entry.client} · ${entry.photographer}',
-                    style: const TextStyle(
-                      color: Color(0xFF858585),
-                      fontSize: 16,
-                    ),
-                  ),
+                  Expanded(child: details),
+                  const SizedBox(width: 8),
+                  _StatusPill(status: entry.status),
                 ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            _StatusPill(status: entry.status),
-          ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Text(
+                      entry.time!,
+                      style: const TextStyle(
+                        color: Color(0xFF858585),
+                        fontSize: 15,
+                      ),
+                    ),
+                    _StatusPill(status: entry.status),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -749,6 +880,14 @@ class _StatusPill extends StatelessWidget {
         label = 'Pending verification';
         bg = DesignTokens.studioYellow;
         fg = DesignTokens.cardText;
+      case ScheduleStatus.rejected:
+        label = 'Rejected';
+        bg = _red;
+        fg = Colors.white;
+      case ScheduleStatus.cancelled:
+        label = 'Cancelled';
+        bg = const Color(0xFF757575);
+        fg = Colors.white;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
