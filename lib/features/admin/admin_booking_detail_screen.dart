@@ -16,11 +16,13 @@ class AdminBookingDetailScreen extends StatefulWidget {
     required this.bookingRef,
     this.stage = PaymentStage.deposit,
     this.store,
+    this.backLocation = '/admin/bookings',
   });
 
   final String bookingRef;
   final PaymentStage stage;
   final BookingStore? store;
+  final String backLocation;
 
   @override
   State<AdminBookingDetailScreen> createState() =>
@@ -105,19 +107,16 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
         return Scaffold(
           backgroundColor: DesignTokens.background,
           body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                        children: [
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
                           Row(
                             children: [
-                              const AppBackButton(
-                                fallbackLocation: '/admin/bookings',
+                              AppBackButton(
+                                fallbackLocation: widget.backLocation,
                               ),
                               const SizedBox(width: 8),
                               Text(
@@ -174,9 +173,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                       child: _buildActions(p),
                     ),
-                  ],
-                ),
-              ),
+              ],
             ),
           ),
         );

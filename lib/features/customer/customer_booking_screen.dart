@@ -51,106 +51,96 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-              children: [
-                const ScreenHeader(
-                  title: 'Booking',
-                  fallbackLocation: '/customer/home',
-                ),
-                Text(
-                  'Start planning your book with us!',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: Colors.white,
-                    fontSize: 18,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const ScreenHeader(
+              title: 'Booking',
+              fallbackLocation: '/customer/home',
+            ),
+            Text(
+              'Start planning your book with us!',
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: Colors.white,
+                fontSize: 18,
+              ),
+            ),
+            const SizedBox(height: 24),
+            _BookingStep(
+              number: 1,
+              title: 'Type of photoshoot',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final type in _sessionTypes)
+                    _BookingChoiceChip(
+                      label: type,
+                      selected: _sessionType == type,
+                      onSelected: () => setState(() => _sessionType = type),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _BookingStep(
+              number: 2,
+              title: 'What kind of location do you prefer?',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Setting',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: const Color.fromARGB(0, 200, 181, 9),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                _BookingStep(
-                  number: 1,
-                  title: 'Type of photoshoot',
-                  child: Wrap(
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final location in _locations)
+                        _BookingChoiceChip(
+                          label: location,
+                          selected: _location == location,
+                          onSelected: () =>
+                              setState(() => _location = location),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Time of day',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final type in _sessionTypes)
+                      for (final time in _times)
                         _BookingChoiceChip(
-                          label: type,
-                          selected: _sessionType == type,
-                          onSelected: () => setState(() => _sessionType = type),
+                          label: time,
+                          selected: _timeOfDay == time,
+                          onSelected: () => setState(() => _timeOfDay = time),
                         ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 18),
-                _BookingStep(
-                  number: 2,
-                  title: 'What kind of location do you prefer?',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Setting',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: const Color.fromARGB(0, 200, 181, 9),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final location in _locations)
-                            _BookingChoiceChip(
-                              label: location,
-                              selected: _location == location,
-                              onSelected: () =>
-                                  setState(() => _location = location),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Time of day',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final time in _times)
-                            _BookingChoiceChip(
-                              label: time,
-                              selected: _timeOfDay == time,
-                              onSelected: () =>
-                                  setState(() => _timeOfDay = time),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                _AiDayFinderCard(
-                  sessionType: _sessionType,
-                  timeOfDay: _timeOfDay,
-                ),
-                const SizedBox(height: 20),
-                CustomerCalendar(
-                  showAvailabilityLegend: true,
-                  onDateSelected: (date) {
-                    setState(() => _selectedDate = date);
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 20),
+            _AiDayFinderCard(sessionType: _sessionType, timeOfDay: _timeOfDay),
+            const SizedBox(height: 20),
+            CustomerCalendar(
+              showAvailabilityLegend: true,
+              onDateSelected: (date) {
+                setState(() => _selectedDate = date);
+              },
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: _BookingConfirmationBar(
@@ -347,7 +337,7 @@ class _BookingConfirmationBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        margin: const EdgeInsets.fromLTRB(24, 8, 24, 12),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: Colors.white,

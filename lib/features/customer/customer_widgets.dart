@@ -188,33 +188,28 @@ class CustomerPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                    children: [
-                      header ??
-                          ScreenHeader(
-                            title: title ?? '',
-                            fallbackLocation: fallbackLocation,
-                          ),
-                      const SizedBox(height: 12),
-                      if (stepper != null) ...[
-                        stepper!,
-                        const SizedBox(height: 16),
-                      ],
-                      ...children,
-                    ],
-                  ),
-                ),
-                ?bottom,
-              ],
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  header ??
+                      ScreenHeader(
+                        title: title ?? '',
+                        fallbackLocation: fallbackLocation,
+                      ),
+                  const SizedBox(height: 12),
+                  if (stepper != null) ...[
+                    stepper!,
+                    const SizedBox(height: 16),
+                  ],
+                  ...children,
+                ],
+              ),
             ),
-          ),
+            ?bottom,
+          ],
         ),
       ),
     );

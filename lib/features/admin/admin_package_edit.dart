@@ -172,11 +172,8 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: Column(
-              children: [
+        child: Column(
+          children: [
                 Expanded(
                   child: Form(
                     key: _formKey,
@@ -426,8 +423,6 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
                   ),
                 ),
               ],
-            ),
-          ),
         ),
       ),
     );

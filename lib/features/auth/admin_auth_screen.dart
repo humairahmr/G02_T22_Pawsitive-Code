@@ -71,27 +71,26 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final horizontalPadding = constraints.maxWidth < 480 ? 24.0 : 40.0;
             final footerGap = (constraints.maxHeight - (_isSignUp ? 720 : 640))
                 .clamp(48.0, 220.0)
                 .toDouble();
             return SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: 24,
-              ),
+              padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 48,
+                  minHeight: (constraints.maxHeight - 48)
+                      .clamp(0.0, double.infinity)
+                      .toDouble(),
+                  minWidth: (constraints.maxWidth - 48)
+                      .clamp(0.0, double.infinity)
+                      .toDouble(),
                 ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                           const Align(
                             alignment: Alignment.centerLeft,
                             child: AppBackButton(fallbackLocation: '/'),
@@ -228,8 +227,6 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
-                      ),
-                    ),
                   ),
                 ),
               ),

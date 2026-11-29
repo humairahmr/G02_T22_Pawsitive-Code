@@ -87,13 +87,9 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
                 Text(
                   'Customer',
                   style: Theme.of(context).textTheme.headlineMedium
@@ -144,8 +140,6 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
                   onBookingSelected: widget.onBookingSelected,
                 ),
               ],
-            ),
-          ),
         ),
       ),
     );

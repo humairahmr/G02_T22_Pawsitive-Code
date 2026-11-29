@@ -13,11 +13,15 @@ class AdminBookingsScreen extends StatefulWidget {
   const AdminBookingsScreen({
     super.key,
     this.store,
+    this.initialStatus,
     this.onBookingSelected,
     this.onPaymentSelected,
   });
 
   final BookingStore? store;
+
+  /// Optional initial status filter (for example from a dashboard alert).
+  final PaymentStatus? initialStatus;
 
   /// "See details": opens the payment that needs attention.
   final ValueChanged<AdminBooking>? onBookingSelected;
@@ -32,9 +36,17 @@ class AdminBookingsScreen extends StatefulWidget {
 class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
   final _search = TextEditingController();
   PaymentStage? _stage;
-  PaymentStatus? _status;
+  late PaymentStatus? _status = widget.initialStatus;
   PaymentMethod? _method;
   BookingSort _sort = BookingSort.newest;
+
+  @override
+  void didUpdateWidget(covariant AdminBookingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialStatus != oldWidget.initialStatus) {
+      _status = widget.initialStatus;
+    }
+  }
 
   static const _statusChips = <(PaymentStatus?, String)>[
     (null, 'All'),
@@ -114,134 +126,127 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
         return Scaffold(
           backgroundColor: DesignTokens.background,
           body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
-                child: ListView(
-                  padding: const EdgeInsets.all(24),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                const ScreenHeader(
+                  title: 'Booking',
+                  fallbackLocation: '/admin/dashboard',
+                ),
+                const SizedBox(height: 20),
+                _SearchField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  onClear: () => setState(_search.clear),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final (status, label) in _statusChips) ...[
+                        _FilterChip(
+                          label: label,
+                          selected: _status == status,
+                          onSelected: () => setState(() => _status = status),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    const ScreenHeader(
-                      title: 'Booking',
-                      fallbackLocation: '/admin/dashboard',
-                    ),
-                    const SizedBox(height: 20),
-                    _SearchField(
-                      controller: _search,
-                      onChanged: (_) => setState(() {}),
-                      onClear: () => setState(_search.clear),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          for (final (status, label) in _statusChips) ...[
-                            _FilterChip(
-                              label: label,
-                              selected: _status == status,
-                              onSelected: () =>
-                                  setState(() => _status = status),
-                            ),
-                            const SizedBox(width: 10),
-                          ],
+                    Expanded(
+                      child: _DropdownBox<PaymentMethod?>(
+                        value: _method,
+                        items: const [
+                          DropdownMenuItem(
+                            value: null,
+                            child: Text('Method: All'),
+                          ),
+                          DropdownMenuItem(
+                            value: PaymentMethod.cash,
+                            child: Text('Method: Cash'),
+                          ),
+                          DropdownMenuItem(
+                            value: PaymentMethod.qrCode,
+                            child: Text('Method: QR Code'),
+                          ),
                         ],
+                        onChanged: (v) => setState(() => _method = v),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _DropdownBox<PaymentMethod?>(
-                            value: _method,
-                            items: const [
-                              DropdownMenuItem(
-                                value: null,
-                                child: Text('Method: All'),
-                              ),
-                              DropdownMenuItem(
-                                value: PaymentMethod.cash,
-                                child: Text('Method: Cash'),
-                              ),
-                              DropdownMenuItem(
-                                value: PaymentMethod.qrCode,
-                                child: Text('Method: QR Code'),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _method = v),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _DropdownBox<PaymentStage?>(
+                        value: _stage,
+                        items: const [
+                          DropdownMenuItem(
+                            value: null,
+                            child: Text('Stage: All'),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _DropdownBox<PaymentStage?>(
-                            value: _stage,
-                            items: const [
-                              DropdownMenuItem(
-                                value: null,
-                                child: Text('Stage: All'),
-                              ),
-                              DropdownMenuItem(
-                                value: PaymentStage.deposit,
-                                child: Text('Stage: Deposit'),
-                              ),
-                              DropdownMenuItem(
-                                value: PaymentStage.balance,
-                                child: Text('Stage: Balance'),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _stage = v),
+                          DropdownMenuItem(
+                            value: PaymentStage.deposit,
+                            child: Text('Stage: Deposit'),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Tooltip(
-                          message: 'Filter & sort',
-                          child: Material(
-                            color: DesignTokens.studioYellow,
-                            borderRadius: BorderRadius.circular(16),
-                            child: InkWell(
-                              onTap: _openFilters,
-                              borderRadius: BorderRadius.circular(16),
-                              child: const SizedBox(
-                                width: 52,
-                                height: 52,
-                                child: Icon(
-                                  Icons.filter_alt_outlined,
-                                  color: DesignTokens.cardText,
-                                ),
-                              ),
+                          DropdownMenuItem(
+                            value: PaymentStage.balance,
+                            child: Text('Stage: Balance'),
+                          ),
+                        ],
+                        onChanged: (v) => setState(() => _stage = v),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Tooltip(
+                      message: 'Filter & sort',
+                      child: Material(
+                        color: DesignTokens.studioYellow,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          onTap: _openFilters,
+                          borderRadius: BorderRadius.circular(16),
+                          child: const SizedBox(
+                            width: 52,
+                            height: 52,
+                            child: Icon(
+                              Icons.filter_alt_outlined,
+                              color: DesignTokens.cardText,
                             ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Showing ${visible.length} of ${all.length} bookings',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    if (visible.isEmpty)
-                      const Card(
-                        color: Colors.white,
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text(
-                            'No bookings match your filters.',
-                            style: TextStyle(color: DesignTokens.cardText),
-                          ),
-                        ),
-                      )
-                    else
-                      for (final booking in visible)
-                        _BookingCard(
-                          booking: booking,
-                          onSelected: widget.onBookingSelected,
-                          onPaymentSelected: widget.onPaymentSelected,
-                        ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 20),
+                Text(
+                  'Showing ${visible.length} of ${all.length} bookings',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 12),
+                if (visible.isEmpty)
+                  const Card(
+                    color: Colors.white,
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'No bookings match your filters.',
+                        style: TextStyle(color: DesignTokens.cardText),
+                      ),
+                    ),
+                  )
+                else
+                  for (final booking in visible)
+                    _BookingCard(
+                      booking: booking,
+                      onSelected: widget.onBookingSelected,
+                      onPaymentSelected: widget.onPaymentSelected,
+                    ),
+              ],
             ),
           ),
         );

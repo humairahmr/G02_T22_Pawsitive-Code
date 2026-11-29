@@ -23,10 +23,8 @@ class RoleSelectionScreen extends StatelessWidget {
                   minHeight: viewportConstraints.maxHeight - 64,
                 ),
                 child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1000),
-                    child: LayoutBuilder(
-                      builder: (context, contentConstraints) {
+                  child: LayoutBuilder(
+                    builder: (context, contentConstraints) {
                         final isWide = contentConstraints.maxWidth >= 800;
 
                         // Width of one card, used to decide the compact layout.
@@ -100,7 +98,6 @@ class RoleSelectionScreen extends StatelessWidget {
                           ),
                         );
                       },
-                    ),
                   ),
                 ),
               ),

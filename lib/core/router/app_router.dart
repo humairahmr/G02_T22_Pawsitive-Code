@@ -1,4 +1,4 @@
-import 'package:go_router/go_router.dart';
+﻿import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
 import '../../features/auth/customer_auth_screen.dart';
@@ -8,12 +8,15 @@ import '../../features/admin/admin_bookings_screen.dart';
 import '../../features/admin/admin_client_detail_screen.dart';
 import '../../features/admin/admin_customers_screen.dart';
 import '../../features/admin/admin_dashboard_screen.dart';
+import '../../features/admin/admin_offers_screen.dart';
 import '../../features/admin/admin_package_edit.dart';
 import '../../features/admin/admin_packages_screen.dart';
 import '../../features/admin/admin_reviews_screen.dart';
 import '../../features/admin/admin_schedule_screen.dart';
 import '../../features/admin/admin_settings_screen.dart';
 import '../../features/admin/admin_shell.dart';
+import '../../features/admin/admin_social_media_screen.dart';
+import '../../features/admin/admin_working_hours_screen.dart';
 import '../../features/admin/models/payment_review.dart';
 import '../../features/admin/models/studio_package.dart';
 import '../../features/customer/customer_app_shell.dart';
@@ -94,16 +97,34 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
           final stage = state.uri.queryParameters['stage'] == 'balance'
               ? PaymentStage.balance
               : PaymentStage.deposit;
+          final backLocation =
+              state.uri.queryParameters['from'] ?? '/admin/bookings';
           return AdminBookingDetailScreen(
             bookingRef: state.pathParameters['ref']!,
             stage: stage,
+            backLocation: backLocation,
           );
         },
       ),
       GoRoute(
         path: '/admin/schedule',
         builder: (context, state) => AdminScheduleScreen(
-          onEntrySelected: (_) => context.go('/admin/bookings'),
+          onEntrySelected: (entry) {
+            final booking = bookingStore.findForSchedule(
+              bookingRef: entry.bookingRef,
+              client: entry.client,
+              sessionType: entry.sessionType,
+            );
+            if (booking == null) {
+              context.go('/admin/bookings');
+              return;
+            }
+            context.push(
+              '/admin/bookings/${booking.ref}'
+              '?stage=${booking.current.stage.name}'
+              '&from=${Uri.encodeQueryComponent('/admin/schedule')}',
+            );
+          },
         ),
       ),
       GoRoute(
@@ -147,21 +168,35 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             path: '/admin/dashboard',
             builder: (context, state) => AdminDashboardScreen(
               onScheduleTap: () => context.go('/admin/schedule'),
-              onPaymentReviewTap: () => context.go('/admin/bookings'),
+              onPaymentReviewTap: () =>
+                  context.go('/admin/bookings?status=pendingVerification'),
             ),
           ),
           GoRoute(
             path: '/admin/bookings',
-            builder: (context, state) => AdminBookingsScreen(
-              onBookingSelected: (booking) => context.go(
-                '/admin/bookings/${booking.ref}'
-                '?stage=${booking.current.stage.name}',
-              ),
-              onPaymentSelected: (payment) => context.go(
-                '/admin/bookings/${payment.bookingRef}'
-                '?stage=${payment.stage.name}',
-              ),
-            ),
+            builder: (context, state) {
+              final status = switch (state.uri.queryParameters['status']) {
+                'pendingVerification' => PaymentStatus.pendingVerification,
+                'unpaid' => PaymentStatus.unpaid,
+                'paid' => PaymentStatus.paid,
+                'rejected' => PaymentStatus.rejected,
+                'cancelled' => PaymentStatus.cancelled,
+                _ => null,
+              };
+              return AdminBookingsScreen(
+                initialStatus: status,
+                onBookingSelected: (booking) => context.push(
+                  '/admin/bookings/${booking.ref}'
+                  '?stage=${booking.current.stage.name}'
+                  '&from=${Uri.encodeQueryComponent(state.uri.toString())}',
+                ),
+                onPaymentSelected: (payment) => context.push(
+                  '/admin/bookings/${payment.bookingRef}'
+                  '?stage=${payment.stage.name}'
+                  '&from=${Uri.encodeQueryComponent(state.uri.toString())}',
+                ),
+              );
+            },
           ),
           GoRoute(
             path: '/admin/customers',
@@ -178,14 +213,53 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
           GoRoute(
             path: '/admin/settings',
             builder: (context, state) => AdminSettingsScreen(
+              onLogout: () {
+                auth.signOut();
+                context.go('/');
+              },
               onSectionSelected: (section) {
-                if (section == BusinessManagementSection.packagesAndPrices) {
-                  context.go('/admin/packages');
+                switch (section) {
+                  case BusinessManagementSection.packagesAndPrices:
+                    context.go('/admin/packages');
+                  case BusinessManagementSection.workingHours:
+                    context.go('/admin/working-hours');
+                  case BusinessManagementSection.offer:
+                    context.go('/admin/offers');
+                  case BusinessManagementSection.socialMedia:
+                    context.go('/admin/social-media');
                 }
               },
             ),
           ),
         ],
+      ),
+
+      // ---- Admin sub-pages (no bottom nav) ----------------------------------
+      GoRoute(
+        path: '/admin/working-hours',
+        builder: (context, state) => const AdminWorkingHoursScreen(),
+      ),
+      GoRoute(
+        path: '/admin/offers',
+        builder: (context, state) => AdminOffersScreen(
+          onScheduleNew: () => context.go('/admin/offers/new'),
+        ),
+      ),
+      GoRoute(
+        path: '/admin/offers/new',
+        builder: (context, state) => AdminOfferDetailScreen(
+          onScheduled: () => context.go('/admin/offers'),
+        ),
+      ),
+      GoRoute(
+        path: '/admin/social-media',
+        builder: (context, state) => AdminSocialMediaScreen(
+          onAddLink: () => context.push('/admin/social-media/add'),
+        ),
+      ),
+      GoRoute(
+        path: '/admin/social-media/add',
+        builder: (context, state) => const AdminAddSocialLinkScreen(),
       ),
 
       // ---- Customer pages without the bottom navigation --------------------
