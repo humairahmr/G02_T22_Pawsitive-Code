@@ -315,6 +315,7 @@ class _UpcomingShootCard extends StatelessWidget {
 
     return Card(
       color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 14),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

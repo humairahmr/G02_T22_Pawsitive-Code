@@ -31,27 +31,30 @@ class CustomerAppShell extends StatelessWidget {
       (destination) => destination.path == location,
     );
     final selectedIndex = foundIndex < 0 ? 0 : foundIndex;
-    final body = Scaffold(
+
+    const unselected = Color(0xFFD8D2C4);
+
+    return Scaffold(
+      backgroundColor: DesignTokens.background,
       body: SafeArea(
         child: Row(
           children: [
             if (isWide) ...[
               NavigationRail(
-                backgroundColor: Colors.white,
+                backgroundColor: DesignTokens.background,
+                indicatorColor: DesignTokens.studioYellow,
                 selectedIndex: selectedIndex,
                 labelType: NavigationRailLabelType.all,
                 selectedIconTheme: const IconThemeData(
                   color: DesignTokens.cardText,
                 ),
-                unselectedIconTheme: const IconThemeData(
-                  color: Color(0xFFB0B0B0),
-                ),
+                unselectedIconTheme: const IconThemeData(color: unselected),
                 selectedLabelTextStyle: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: DesignTokens.cardText),
+                    ?.copyWith(color: DesignTokens.studioYellow),
                 unselectedLabelTextStyle: Theme.of(context)
                     .textTheme
                     .labelMedium
-                    ?.copyWith(color: const Color(0xFFB0B0B0)),
+                    ?.copyWith(color: unselected),
                 onDestinationSelected: (index) {
                   context.go(_destinations[index].path);
                 },
@@ -63,7 +66,7 @@ class CustomerAppShell extends StatelessWidget {
                     ),
                 ],
               ),
-              const VerticalDivider(width: 1, color: Color(0xFFE6E6E6)),
+              const VerticalDivider(width: 1, color: Color(0xFF333333)),
             ],
             Expanded(child: child),
           ],
@@ -71,44 +74,41 @@ class CustomerAppShell extends StatelessWidget {
       ),
       bottomNavigationBar: isWide
           ? null
-          : NavigationBar(
-              backgroundColor: Colors.white,
-              indicatorColor: Colors.transparent,
-              selectedIndex: selectedIndex,
-              onDestinationSelected: (index) {
-                context.go(_destinations[index].path);
-              },
-              destinations: [
-                for (final destination in _destinations)
-                  NavigationDestination(
-                    icon: Icon(destination.icon),
-                    label: destination.label,
+          : NavigationBarTheme(
+              data: NavigationBarThemeData(
+                backgroundColor: DesignTokens.background,
+                indicatorColor: DesignTokens.studioYellow,
+                iconTheme: WidgetStateProperty.resolveWith(
+                  (states) => IconThemeData(
+                    color: states.contains(WidgetState.selected)
+                        ? DesignTokens.cardText
+                        : unselected,
                   ),
-              ],
+                ),
+                labelTextStyle: WidgetStateProperty.resolveWith(
+                  (states) => TextStyle(
+                    fontSize: 12,
+                    color: states.contains(WidgetState.selected)
+                        ? DesignTokens.studioYellow
+                        : unselected,
+                  ),
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: selectedIndex,
+                onDestinationSelected: (index) {
+                  context.go(_destinations[index].path);
+                },
+                destinations: [
+                  for (final destination in _destinations)
+                    NavigationDestination(
+                      icon: Icon(destination.icon),
+                      label: destination.label,
+                    ),
+                ],
+              ),
             ),
     );
-
-    return isWide
-        ? body
-        : NavigationBarTheme(
-            data: NavigationBarThemeData(
-              iconTheme: WidgetStateProperty.resolveWith((states) {
-                return IconThemeData(
-                  color: states.contains(WidgetState.selected)
-                      ? DesignTokens.cardText
-                      : const Color(0xFFB0B0B0),
-                );
-              }),
-              labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                return Theme.of(context).textTheme.labelMedium!.copyWith(
-                  color: states.contains(WidgetState.selected)
-                      ? DesignTokens.cardText
-                      : const Color(0xFFB0B0B0),
-                );
-              }),
-            ),
-            child: body,
-          );
   }
 }
 
