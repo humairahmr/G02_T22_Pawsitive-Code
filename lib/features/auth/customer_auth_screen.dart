@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/auth/customer_session.dart';
+
 class CustomerAuthScreen extends StatefulWidget {
   const CustomerAuthScreen({super.key, required this.onSubmit, this.onBack});
 
@@ -43,6 +45,12 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
     await Future.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
     setState(() => _loading = false);
+    CustomerSession.instance.updateFromAuth(
+      email: _emailCtrl.text.trim(),
+      name: _isSignUp ? _nameCtrl.text.trim() : '',
+      phone: _isSignUp ? _phoneCtrl.text.trim() : '',
+      isSignUp: _isSignUp,
+    );
     widget.onSubmit();
   }
 
