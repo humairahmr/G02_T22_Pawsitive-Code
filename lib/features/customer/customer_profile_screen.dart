@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
+import '../../core/auth/customer_session.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
@@ -26,7 +27,10 @@ class CustomerProfileScreen extends StatefulWidget {
 }
 
 class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
-  bool _bookingReminderEnabled = true;
+  String _profileValue(String? value, String fallback) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? fallback : trimmed;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,150 +43,175 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
-              children: [
-                const ScreenHeader(
-                  title: 'Profile',
-                  fallbackLocation: '/customer/home',
-                ),
-                const SizedBox(height: 20),
-                Row(
+            child: ListenableBuilder(
+              listenable: CustomerSession.instance,
+              builder: (context, _) {
+                final session = CustomerSession.instance;
+                final profile = session.isAuthenticated
+                    ? session.currentUser
+                    : null;
+                final name = _profileValue(profile?.name, widget.name);
+                final email = _profileValue(profile?.email, widget.email);
+                final phone = _profileValue(profile?.phone, widget.phone);
+
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
                   children: [
-                    CircleAvatar(
-                      radius: 42,
-                      backgroundColor: DesignTokens.studioYellow,
-                      foregroundColor: DesignTokens.cardText,
-                      child: Text(
-                        widget.name.isEmpty
-                            ? 'D'
-                            : widget.name[0].toUpperCase(),
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          color: DesignTokens.cardText,
-                          fontSize: 38,
-                        ),
-                      ),
+                    const ScreenHeader(
+                      title: 'Profile',
+                      fallbackLocation: '/customer/home',
                     ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 20),
+                    if (!session.isAuthenticated)
+                      Card(
+                        color: Colors.white,
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.lock_outline,
+                                size: 36,
+                                color: DesignTokens.cardText,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Sign in to view your profile',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: DesignTokens.cardText,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Please sign in or sign up first to access your customer profile.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: const Color(0xFF858585),
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else ...[
+                      Row(
                         children: [
-                          Text(
-                            widget.name,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
+                          CircleAvatar(
+                            radius: 42,
+                            backgroundColor: DesignTokens.studioYellow,
+                            foregroundColor: DesignTokens.cardText,
+                            child: Text(
+                              name.isEmpty ? 'D' : name[0].toUpperCase(),
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                color: DesignTokens.cardText,
+                                fontSize: 38,
+                              ),
                             ),
                           ),
-                          Text(
-                            widget.email,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: Colors.white,
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: Colors.white,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  email,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                _ProfileContactCard(phone: widget.phone, email: widget.email),
-                const SizedBox(height: 28),
-                Text(
-                  'Upcoming shoots',
-                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                ),
-                const SizedBox(height: 12),
-                _UpcomingShoots(signedIn: widget.signedIn),
-                const SizedBox(height: 28),
-                Text(
-                  'Settings',
-                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  color: Colors.white,
-                  child: Column(
-                    children: [
-                      _ProfileSettingRow(
-                        icon: Icons.person_outline,
-                        label: 'Personal details',
-                        onTap: () => _showMessage('Personal details'),
-                      ),
-                      _ProfileSettingRow(
-                        icon: Icons.favorite_border,
-                        label: 'Saved',
-                        onTap: () => _showMessage('Saved photoshoots'),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 4,
+                      const SizedBox(height: 22),
+                      _ProfileContactCard(phone: phone, email: email),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Upcoming shoots',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 28,
                         ),
-                        child: Row(
+                      ),
+                      const SizedBox(height: 12),
+                      _UpcomingShoots(signedIn: widget.signedIn),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Booking history',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 28,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const _BookingHistory(),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Settings',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 28,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Card(
+                        color: const Color.fromARGB(255, 255, 255, 255),
+                        child: Column(
                           children: [
-                            const Icon(
-                              Icons.notifications_none,
-                              color: DesignTokens.cardText,
+                            _ProfileSettingRow(
+                              icon: Icons.person_outline,
+                              label: 'Personal details',
+                              onTap: _editProfile,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Booking reminder',
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  color: DesignTokens.cardText,
-                                ),
+                            _ProfileSettingRow(
+                              icon: Icons.favorite_border,
+                              label: 'Saved',
+                              onTap: () => _showMessage('Saved photoshoots'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Stay connected',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 28,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Card(
+                        color: Colors.white,
+                        child: Column(
+                          children: [
+                            _SocialLinkRow(
+                              label: 'Facebook',
+                              icon: Icons.facebook,
+                              onTap: () => _openSocialLink(
+                                Uri.parse('https://www.facebook.com/'),
                               ),
                             ),
-                            MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: Switch.adaptive(
-                                value: _bookingReminderEnabled,
-                                activeTrackColor: DesignTokens.studioYellow,
-                                activeThumbColor: DesignTokens.cardText,
-                                onChanged: (value) {
-                                  setState(() {
-                                    _bookingReminderEnabled = value;
-                                  });
-                                },
+                            _SocialLinkRow(
+                              label: 'Instagram',
+                              icon: Icons.camera_alt_outlined,
+                              onTap: () => _openSocialLink(
+                                Uri.parse('https://www.instagram.com/'),
                               ),
                             ),
                           ],
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 28),
-                Text(
-                  'Stay connected',
-                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  color: Colors.white,
-                  child: Column(
-                    children: [
-                      _SocialLinkRow(
-                        label: 'Facebook',
-                        icon: Icons.facebook,
-                        onTap: () => _openSocialLink(
-                          Uri.parse('https://www.facebook.com/'),
-                        ),
-                      ),
-                      _SocialLinkRow(
-                        label: 'Instagram',
-                        icon: Icons.camera_alt_outlined,
-                        onTap: () => _openSocialLink(
-                          Uri.parse('https://www.instagram.com/'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -195,6 +224,35 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         .showSnackBar(SnackBar(content: Text('$label is coming soon.')));
   }
 
+  void _editProfile() {
+    final session = CustomerSession.instance;
+    if (!session.isAuthenticated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in or sign up to view personal details.'),
+        ),
+      );
+      return;
+    }
+
+    final profile = session.currentUser;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(DesignTokens.cardRadius),
+        ),
+      ),
+      builder: (context) => EditProfileSheet(
+        name: _profileValue(profile?.name, widget.name),
+        email: _profileValue(profile?.email, widget.email),
+        phone: _profileValue(profile?.phone, widget.phone),
+      ),
+    );
+  }
+
   Future<void> _openSocialLink(Uri uri) async {
     final didLaunch = await launchUrl(
       uri,
@@ -205,6 +263,132 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         const SnackBar(content: Text('Could not open this social link.')),
       );
     }
+  }
+}
+
+class EditProfileSheet extends StatefulWidget {
+  const EditProfileSheet({
+    super.key,
+    required this.name,
+    required this.email,
+    required this.phone,
+  });
+
+  final String name;
+  final String email;
+  final String phone;
+
+  @override
+  State<EditProfileSheet> createState() => _EditProfileSheetState();
+}
+
+class _EditProfileSheetState extends State<EditProfileSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final _nameController = TextEditingController(text: widget.name);
+  late final _phoneController = TextEditingController(text: widget.phone);
+  late final _emailController = TextEditingController(text: widget.email);
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+
+    CustomerSession.instance.updateProfile(
+      name: _nameController.text,
+      phone: _phoneController.text,
+      email: _emailController.text,
+    );
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(24, 24, 24, bottomInset + 24),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit Profile',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: DesignTokens.cardText,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                TextFormField(
+                  controller: _nameController,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: Colors.black),
+                  cursorColor: Colors.black,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    labelStyle: TextStyle(color: Colors.black54),
+                    floatingLabelStyle: TextStyle(color: Colors.black),
+                  ),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter your name'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: Colors.black),
+                  cursorColor: Colors.black,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone',
+                    labelStyle: TextStyle(color: Colors.black54),
+                    floatingLabelStyle: TextStyle(color: Colors.black),
+                  ),
+                  validator: (value) => value == null || value.trim().length < 8
+                      ? 'Enter a valid phone number'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: Colors.black),
+                  cursorColor: Colors.black,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    labelStyle: TextStyle(color: Colors.black54),
+                    floatingLabelStyle: TextStyle(color: Colors.black),
+                  ),
+                  validator: (value) {
+                    final email = value?.trim() ?? '';
+                    return !email.contains('@') || !email.contains('.')
+                        ? 'Enter a valid email'
+                        : null;
+                  },
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: _save,
+                  child: const Text('Save changes'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -296,6 +480,140 @@ class _UpcomingShoots extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _BookingHistory extends StatelessWidget {
+  const _BookingHistory();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: myBookingStore,
+      builder: (context, _) {
+        final now = DateTime.now();
+        final bookings = myBookingStore.bookings.where((booking) {
+          final adminBooking = myBookingStore.paymentsOf(booking.ref);
+          final status = adminBooking == null
+              ? CustomerStatus.paymentDue
+              : customerStatus(adminBooking);
+          return booking.when.isBefore(now) ||
+              status == CustomerStatus.cancelled;
+        }).toList()..sort((a, b) => b.when.compareTo(a.when));
+
+        if (bookings.isEmpty) {
+          return const Card(
+            color: Colors.white,
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                'No past bookings yet.',
+                style: TextStyle(color: mutedText),
+              ),
+            ),
+          );
+        }
+
+        return Column(
+          children: [
+            for (final booking in bookings)
+              _BookingHistoryCard(booking: booking, now: now),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _BookingHistoryCard extends StatelessWidget {
+  const _BookingHistoryCard({required this.booking, required this.now});
+
+  final MyBooking booking;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final adminBooking = myBookingStore.paymentsOf(booking.ref);
+    final status = adminBooking == null
+        ? CustomerStatus.paymentDue
+        : customerStatus(adminBooking);
+    final isCompleted =
+        booking.when.isBefore(now) && status == CustomerStatus.confirmed;
+    final packageName = adminBooking?.packageName ?? 'Photo session';
+
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(DesignTokens.cardRadius),
+        onTap: () => context.go('/customer/bookings/${booking.ref}'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              DateBadge(date: booking.when),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      packageName,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: DesignTokens.cardText,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${dayLabel(booking.when)} ${booking.when.year} · '
+                      '${timeLabel(booking.when)}',
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: const Color(0xFF858585)),
+                    ),
+                    Text(
+                      booking.location,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: const Color(0xFF858585)),
+                    ),
+                    const SizedBox(height: 8),
+                    if (isCompleted)
+                      const _CompletedStatusPill()
+                    else
+                      CustomerStatusPill(status: status),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: mutedText),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompletedStatusPill extends StatelessWidget {
+  const _CompletedStatusPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: DesignTokens.confirmedGreen,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: const Text(
+        'Completed',
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+        ),
+      ),
     );
   }
 }

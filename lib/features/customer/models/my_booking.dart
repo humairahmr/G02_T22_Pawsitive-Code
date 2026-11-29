@@ -203,7 +203,12 @@ class MyBookingStore extends ChangeNotifier {
   }
 
   /// Saves the booking after the first (deposit) payment is chosen.
-  void create(BookingDraft d, PaymentMethod method) {
+  void create(
+    BookingDraft d,
+    PaymentMethod method, {
+    Uint8List? receiptBytes,
+    String? receiptFileName,
+  }) {
     final qr = method == PaymentMethod.qrCode;
     final due = d.when.subtract(const Duration(days: 7));
     final deposit = PaymentReview(
@@ -215,6 +220,8 @@ class MyBookingStore extends ChangeNotifier {
       amount: d.deposit,
       status: qr ? PaymentStatus.pendingVerification : PaymentStatus.unpaid,
       receiptUploadedAt: qr ? DateTime.now() : null,
+      receiptFileName: qr ? receiptFileName : null,
+      receiptBytes: qr ? receiptBytes : null,
     );
     final balance = PaymentReview(
       bookingRef: d.ref,
@@ -251,7 +258,13 @@ class MyBookingStore extends ChangeNotifier {
   }
 
   /// Re-upload / switch to cash / pay the balance.
-  void submitPayment(String ref, PaymentStage stage, PaymentMethod method) {
+  void submitPayment(
+    String ref,
+    PaymentStage stage,
+    PaymentMethod method, {
+    Uint8List? receiptBytes,
+    String? receiptFileName,
+  }) {
     final b = payments.byRef(ref);
     if (b == null) return;
     final qr = method == PaymentMethod.qrCode;
@@ -264,6 +277,9 @@ class MyBookingStore extends ChangeNotifier {
                 ? PaymentStatus.pendingVerification
                 : PaymentStatus.unpaid,
             receiptUploadedAt: qr ? DateTime.now() : null,
+            receiptFileName: receiptFileName,
+            receiptBytes: receiptBytes,
+            clearReceipt: !qr,
           ),
     );
   }

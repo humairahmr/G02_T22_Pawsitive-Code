@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 enum PaymentMethod { cash, qrCode }
 
 enum PaymentStage { deposit, balance }
@@ -46,6 +48,8 @@ class PaymentReview {
     required this.status,
     this.stage = PaymentStage.deposit,
     this.receiptUploadedAt,
+    this.receiptFileName,
+    this.receiptBytes,
     this.receivedAmount,
     this.receivedAt,
     this.rejectionNote,
@@ -59,6 +63,8 @@ class PaymentReview {
   final double amount;
   final PaymentStatus status;
   final DateTime? receiptUploadedAt;
+  final String? receiptFileName;
+  final Uint8List? receiptBytes;
   final double? receivedAmount;
   final DateTime? receivedAt;
   final String? rejectionNote;
@@ -72,6 +78,9 @@ class PaymentReview {
     PaymentStatus? status,
     PaymentMethod? method,
     DateTime? receiptUploadedAt,
+    String? receiptFileName,
+    Uint8List? receiptBytes,
+    bool clearReceipt = false,
     double? receivedAmount,
     DateTime? receivedAt,
     String? rejectionNote,
@@ -84,7 +93,13 @@ class PaymentReview {
       stage: stage,
       amount: amount,
       status: status ?? this.status,
-      receiptUploadedAt: receiptUploadedAt ?? this.receiptUploadedAt,
+      receiptUploadedAt: clearReceipt
+          ? null
+          : receiptUploadedAt ?? this.receiptUploadedAt,
+      receiptFileName: clearReceipt
+          ? null
+          : receiptFileName ?? this.receiptFileName,
+      receiptBytes: clearReceipt ? null : receiptBytes ?? this.receiptBytes,
       receivedAmount: receivedAmount ?? this.receivedAmount,
       receivedAt: receivedAt ?? this.receivedAt,
       rejectionNote: rejectionNote ?? this.rejectionNote,

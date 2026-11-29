@@ -45,12 +45,14 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
     await Future.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
     setState(() => _loading = false);
-    CustomerSession.instance.updateFromAuth(
+    final session = CustomerSession.instance;
+    session.updateFromAuth(
       email: _emailCtrl.text.trim(),
       name: _isSignUp ? _nameCtrl.text.trim() : '',
       phone: _isSignUp ? _phoneCtrl.text.trim() : '',
       isSignUp: _isSignUp,
     );
+    session.isAuthenticated = true;
     widget.onSubmit();
   }
 
