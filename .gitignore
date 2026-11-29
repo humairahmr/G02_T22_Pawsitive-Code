@@ -56,3 +56,8 @@ coverage/
 local.properties
 blackbox_booking_app/
 blackbox_repo/
+.vs/
+.vscode/
+**/.gradle/
+**/build/
+**/local.properties
