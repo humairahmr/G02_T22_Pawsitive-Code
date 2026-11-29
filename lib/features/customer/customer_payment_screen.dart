@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../theme/design_tokens.dart';
@@ -29,7 +31,12 @@ class CustomerPaymentScreen extends StatefulWidget {
   /// null = no stepper (used for the balance payment).
   final String? firstStepLabel;
   final String completeLabel;
-  final ValueChanged<PaymentMethod> onComplete;
+  final void Function(
+    PaymentMethod method, {
+    Uint8List? receiptBytes,
+    String? receiptFileName,
+  })
+  onComplete;
 
   @override
   State<CustomerPaymentScreen> createState() => _CustomerPaymentScreenState();
@@ -37,15 +44,16 @@ class CustomerPaymentScreen extends StatefulWidget {
 
 class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   PaymentMethod _method = PaymentMethod.qrCode;
-  String? _file;
+  SelectedReceiptImage? _receipt;
 
   bool get _isQr => _method == PaymentMethod.qrCode;
-  bool get _canComplete => !_isQr || _file != null;
+  bool get _canComplete => !_isQr || _receipt != null;
 
-  // Simulated upload. Swap for file_picker / image_picker later.
-  void _pick() => setState(
-    () => _file = 'receipt-${myBookingStore.customerName.toLowerCase()}.jpg',
-  );
+  Future<void> _pick() async {
+    final receipt = await selectReceiptImage(context);
+    if (receipt == null || !mounted) return;
+    setState(() => _receipt = receipt);
+  }
 
   Widget _heading(String t) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 10),
@@ -68,7 +76,13 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         label: _isQr ? 'Total' : 'Pay on arrival',
         value: formatRm(_isQr ? widget.total : widget.amount),
         buttonLabel: widget.completeLabel,
-        onPressed: _canComplete ? () => widget.onComplete(_method) : null,
+        onPressed: _canComplete
+            ? () => widget.onComplete(
+                _method,
+                receiptBytes: _isQr ? _receipt?.bytes : null,
+                receiptFileName: _isQr ? _receipt?.name : null,
+              )
+            : null,
       ),
       children: [
         Container(
@@ -131,26 +145,28 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           QrPaymentCard(reference: widget.reference),
           _heading('Upload payment receipt'),
           ReceiptUploadBox(
-            fileName: _file,
+            fileName: _receipt?.name,
             onPick: _pick,
-            onRemove: () => setState(() => _file = null),
+            onRemove: () => setState(() => _receipt = null),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
               Icon(
-                _file == null ? Icons.info_outline : Icons.check,
+                _receipt == null ? Icons.info_outline : Icons.check,
                 size: 20,
-                color: _file == null ? Colors.white60 : const Color(0xFF5BC26A),
+                color: _receipt == null
+                    ? Colors.white60
+                    : const Color(0xFF5BC26A),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _file == null
+                  _receipt == null
                       ? '${widget.completeLabel} unlocks after you attach a receipt.'
                       : 'Receipt attached. You can complete your booking.',
                   style: TextStyle(
-                    color: _file == null
+                    color: _receipt == null
                         ? Colors.white60
                         : const Color(0xFF5BC26A),
                   ),

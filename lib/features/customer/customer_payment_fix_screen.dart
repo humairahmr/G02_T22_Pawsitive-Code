@@ -27,14 +27,15 @@ class CustomerPaymentFixScreen extends StatefulWidget {
 }
 
 class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
-  String? _file;
+  SelectedReceiptImage? _receipt;
 
   MyBookingStore get _store => widget.store ?? myBookingStore;
 
-  // Simulated upload. Swap for file_picker / image_picker later.
-  void _pick() => setState(
-    () => _file = 'receipt-${_store.customerName.toLowerCase()}.jpg',
-  );
+  Future<void> _pick() async {
+    final receipt = await selectReceiptImage(context);
+    if (receipt == null || !mounted) return;
+    setState(() => _receipt = receipt);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,12 +54,14 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
         widget.bookingRef,
         pay.stage,
         isCash ? PaymentMethod.cash : PaymentMethod.qrCode,
+        receiptBytes: isCash ? null : _receipt?.bytes,
+        receiptFileName: isCash ? null : _receipt?.name,
       );
       widget.onDone();
     }
 
     final CustomerBottomBar bottom;
-    if (isCash || _file != null) {
+    if (isCash || _receipt != null) {
       bottom = CustomerBottomBar(buttonLabel: 'Complete', onPressed: submit);
     } else {
       bottom = CustomerBottomBar(
@@ -119,10 +122,10 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
           ),
           const SizedBox(height: 10),
           ReceiptUploadBox(
-            fileName: _file,
+            fileName: _receipt?.name,
             height: 220,
             onPick: _pick,
-            onRemove: () => setState(() => _file = null),
+            onRemove: () => setState(() => _receipt = null),
           ),
           const SizedBox(height: 12),
           const Row(

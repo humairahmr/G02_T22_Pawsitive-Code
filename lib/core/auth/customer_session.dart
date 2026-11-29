@@ -21,9 +21,20 @@ class CustomerSession extends ChangeNotifier {
 
   static const String fallbackPhone = '+60 xx-xxxxxxx';
 
-  CustomerProfileData? _profile;
+  CustomerProfileData? _currentUser;
+  bool _isAuthenticated = false;
 
-  CustomerProfileData? get profile => _profile;
+  CustomerProfileData? get currentUser => _currentUser;
+
+  CustomerProfileData? get profile => _currentUser;
+
+  bool get isAuthenticated => _isAuthenticated;
+
+  set isAuthenticated(bool value) {
+    if (_isAuthenticated == value) return;
+    _isAuthenticated = value;
+    notifyListeners();
+  }
 
   void updateFromAuth({
     required String email,
@@ -32,10 +43,10 @@ class CustomerSession extends ChangeNotifier {
     required bool isSignUp,
   }) {
     final normalizedEmail = email.trim();
-    final previous = _profile;
+    final previous = _currentUser;
 
     if (isSignUp) {
-      _profile = CustomerProfileData(
+      _currentUser = CustomerProfileData(
         name: _nonEmpty(name),
         email: _nonEmpty(normalizedEmail),
         phone: _nonEmpty(phone),
@@ -50,7 +61,7 @@ class CustomerSession extends ChangeNotifier {
           ? _nonEmpty(previous?.phone)
           : null;
 
-      _profile = CustomerProfileData(
+      _currentUser = CustomerProfileData(
         name: previousName ?? _displayNameFromEmail(normalizedEmail),
         email: _nonEmpty(normalizedEmail),
         phone: previousPhone ?? fallbackPhone,
@@ -58,6 +69,20 @@ class CustomerSession extends ChangeNotifier {
       );
     }
 
+    notifyListeners();
+  }
+
+  void updateProfile({
+    required String name,
+    required String email,
+    required String phone,
+  }) {
+    _currentUser = CustomerProfileData(
+      name: _nonEmpty(name),
+      email: _nonEmpty(email),
+      phone: _nonEmpty(phone),
+      isSignUp: _currentUser?.isSignUp ?? false,
+    );
     notifyListeners();
   }
 
