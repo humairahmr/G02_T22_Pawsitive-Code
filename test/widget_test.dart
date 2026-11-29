@@ -700,10 +700,8 @@ void main() {
     await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Selected October 9, 2026 for your booking.'),
-      findsOneWidget,
-    );
+    expect(find.text('Price breakdown'), findsOneWidget);
+    expect(find.text('Continue to payment'), findsOneWidget);
   });
 
   testWidgets('customer profile includes reminder and social links', (
@@ -714,12 +712,16 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await pumpAppRouter(tester, initialLocation: '/customer/profile');
+    await pumpAppRouter(
+      tester,
+      initialLocation: '/customer/profile',
+      auth: signedInCustomer(),
+    );
 
     expect(find.byType(CustomerProfileScreen), findsOneWidget);
     expect(find.text('Dayang'), findsOneWidget);
     expect(find.text('Upcoming shoots'), findsOneWidget);
-    expect(find.text('Portrait session'), findsOneWidget);
+    expect(find.text('Wedding Classic'), findsWidgets);
     expect(find.text('Confirmed'), findsWidgets);
     await tester.scrollUntilVisible(find.text('Booking reminder'), 300);
     expect(find.text('Booking reminder'), findsOneWidget);

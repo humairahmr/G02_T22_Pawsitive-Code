@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import '../admin/models/studio_package.dart';
+import 'models/my_booking.dart';
 
 @immutable
 class _ExploreStyle {
@@ -149,9 +151,13 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
                             child: _ExploreStyleCard(
                               style: style,
                               height: index.isEven ? 260 : 200,
-                              onTap: () => context.go(
-                                '/customer/booking?category=${Uri.encodeQueryComponent(style.category)}',
-                              ),
+                              onTap: () {
+                                final pkg = resolvePackage(
+                                  packageStore,
+                                  category: style.category,
+                                );
+                                context.go('/customer/packages/${pkg.id}');
+                              },
                             ),
                           ),
                         );

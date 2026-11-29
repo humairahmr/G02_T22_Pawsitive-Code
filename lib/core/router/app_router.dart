@@ -209,6 +209,9 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
       GoRoute(
         path: '/customer/calendar',
         builder: (context, state) => CustomerCalendarScreen(
+          initialDate: DateTime.tryParse(
+            state.uri.queryParameters['date'] ?? '',
+          ),
           hideBookings: !auth.isSignedIn,
           onSeeDetails: (ref) => context.go('/customer/bookings/$ref'),
         ),
@@ -337,11 +340,13 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             path: '/customer/booking',
             builder: (context, state) => CustomerBookingScreen(
               initialSessionType: state.uri.queryParameters['category'],
+              packageId: state.uri.queryParameters['package'],
             ),
           ),
           GoRoute(
             path: '/customer/profile',
-            builder: (context, state) => const CustomerProfileScreen(),
+            builder: (context, state) =>
+                CustomerProfileScreen(signedIn: auth.isSignedIn),
           ),
         ],
       ),
