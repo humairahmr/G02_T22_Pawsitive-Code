@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'customer_calendar.dart';
 
 class CustomerBookingScreen extends StatefulWidget {
-  const CustomerBookingScreen({super.key, this.initialSessionType});
+  const CustomerBookingScreen({
+    super.key,
+    this.initialSessionType,
+    this.packageId,
+  });
 
   final String? initialSessionType;
+
+  /// Set when the customer came from a package page in Explore.
+  final String? packageId;
 
   @override
   State<CustomerBookingScreen> createState() => _CustomerBookingScreenState();
@@ -158,29 +166,23 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Selected ${_formatDate(date)} for your booking.'),
-      ),
-    );
-  }
+    final hour = switch (_timeOfDay) {
+      'Golden Hour' => 17,
+      'Evening' => 19,
+      _ => 8,
+    };
+    final when = DateTime(date.year, date.month, date.day, hour);
 
-  String _formatDate(DateTime date) {
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+    final uri = Uri(
+      path: '/customer/checkout/summary',
+      queryParameters: {
+        'date': when.toIso8601String(),
+        'category': _sessionType,
+        'style': '$_location · $_timeOfDay',
+        if (widget.packageId != null) 'package': widget.packageId!,
+      },
+    );
+    context.go(uri.toString());
   }
 }
 

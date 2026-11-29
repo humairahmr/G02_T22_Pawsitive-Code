@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../core/auth/customer_session.dart';
+import 'customer_widgets.dart';
+import 'models/my_booking.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
@@ -11,11 +13,13 @@ class CustomerProfileScreen extends StatefulWidget {
     this.name = 'Dayang',
     this.email = 'xxxx@gmail.com',
     this.phone = '+60 xx-xxxxxxx',
+    this.signedIn = true,
   });
 
   final String name;
   final String email;
   final String phone;
+  final bool signedIn;
 
   @override
   State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
@@ -26,158 +30,56 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: CustomerSession.instance,
-      builder: (context, _) {
-        final theme = Theme.of(context);
-        final profile = CustomerSession.instance.profile;
-        final name = _valueOrDefault(profile?.name, widget.name);
-        final email = _valueOrDefault(profile?.email, widget.email);
-        final phone = _valueOrDefault(profile?.phone, widget.phone);
+    final theme = Theme.of(context);
 
-        return Scaffold(
-          backgroundColor: DesignTokens.background,
-          body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+    return Scaffold(
+      backgroundColor: DesignTokens.background,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1000),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+              children: [
+                const ScreenHeader(
+                  title: 'Profile',
+                  fallbackLocation: '/customer/home',
+                ),
+                const SizedBox(height: 20),
+                Row(
                   children: [
-                    const ScreenHeader(
-                      title: 'Profile',
-                      fallbackLocation: '/customer/home',
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 42,
-                          backgroundColor: DesignTokens.studioYellow,
-                          foregroundColor: DesignTokens.cardText,
-                          child: Text(
-                            name.isEmpty ? 'D' : name[0].toUpperCase(),
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              color: DesignTokens.cardText,
-                              fontSize: 38,
-                            ),
-                          ),
+                    CircleAvatar(
+                      radius: 42,
+                      backgroundColor: DesignTokens.studioYellow,
+                      foregroundColor: DesignTokens.cardText,
+                      child: Text(
+                        widget.name.isEmpty
+                            ? 'D'
+                            : widget.name[0].toUpperCase(),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: DesignTokens.cardText,
+                          fontSize: 38,
                         ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  color: Colors.white,
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                email,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 22),
-                    _ProfileContactCard(phone: phone, email: email),
-                    const SizedBox(height: 28),
-                    Text(
-                      'Upcoming shoots',
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                    ),
-                    const SizedBox(height: 12),
-                    const _UpcomingShootCard(),
-                    const SizedBox(height: 28),
-                    Text(
-                      'Settings',
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                    ),
-                    const SizedBox(height: 12),
-                    Card(
-                      color: Colors.white,
-                      child: Column(
-                        children: [
-                          _ProfileSettingRow(
-                            icon: Icons.person_outline,
-                            label: 'Personal details',
-                            onTap: () => _showMessage('Personal details'),
-                          ),
-                          _ProfileSettingRow(
-                            icon: Icons.favorite_border,
-                            label: 'Saved',
-                            onTap: () => _showMessage('Saved photoshoots'),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 4,
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.notifications_none,
-                                  color: DesignTokens.cardText,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    'Booking reminder',
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      color: DesignTokens.cardText,
-                                    ),
-                                  ),
-                                ),
-                                MouseRegion(
-                                  cursor: SystemMouseCursors.click,
-                                  child: Switch.adaptive(
-                                    value: _bookingReminderEnabled,
-                                    activeTrackColor: DesignTokens.studioYellow,
-                                    activeThumbColor: DesignTokens.cardText,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _bookingReminderEnabled = value;
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                       ),
                     ),
-                    const SizedBox(height: 28),
-                    Text(
-                      'Stay connected',
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                    ),
-                    const SizedBox(height: 12),
-                    Card(
-                      color: Colors.white,
+                    const SizedBox(width: 18),
+                    Expanded(
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _SocialLinkRow(
-                            label: 'Facebook',
-                            icon: Icons.facebook,
-                            onTap: () => _openSocialLink(
-                              Uri.parse('https://www.facebook.com/share/1H9uAJiAdk/'),
+                          Text(
+                            widget.name,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          _SocialLinkRow(
-                            label: 'Instagram',
-                            icon: Icons.camera_alt_outlined,
-                            onTap: () => _openSocialLink(
-                              Uri.parse('https://www.instagram.com/blackboxstudioo?gwpx=MTFrcXVtejE4NmJkag=='),
+                          Text(
+                            widget.email,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white,
                             ),
                           ),
                         ],
@@ -185,17 +87,107 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 22),
+                _ProfileContactCard(phone: widget.phone, email: widget.email),
+                const SizedBox(height: 28),
+                Text(
+                  'Upcoming shoots',
+                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                ),
+                const SizedBox(height: 12),
+                _UpcomingShoots(signedIn: widget.signedIn),
+                const SizedBox(height: 28),
+                Text(
+                  'Settings',
+                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  color: Colors.white,
+                  child: Column(
+                    children: [
+                      _ProfileSettingRow(
+                        icon: Icons.person_outline,
+                        label: 'Personal details',
+                        onTap: () => _showMessage('Personal details'),
+                      ),
+                      _ProfileSettingRow(
+                        icon: Icons.favorite_border,
+                        label: 'Saved',
+                        onTap: () => _showMessage('Saved photoshoots'),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.notifications_none,
+                              color: DesignTokens.cardText,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Booking reminder',
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  color: DesignTokens.cardText,
+                                ),
+                              ),
+                            ),
+                            MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Switch.adaptive(
+                                value: _bookingReminderEnabled,
+                                activeTrackColor: DesignTokens.studioYellow,
+                                activeThumbColor: DesignTokens.cardText,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _bookingReminderEnabled = value;
+                                  });
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  'Stay connected',
+                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  color: Colors.white,
+                  child: Column(
+                    children: [
+                      _SocialLinkRow(
+                        label: 'Facebook',
+                        icon: Icons.facebook,
+                        onTap: () => _openSocialLink(
+                          Uri.parse('https://www.facebook.com/'),
+                        ),
+                      ),
+                      _SocialLinkRow(
+                        label: 'Instagram',
+                        icon: Icons.camera_alt_outlined,
+                        onTap: () => _openSocialLink(
+                          Uri.parse('https://www.instagram.com/'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
-  }
-
-  String _valueOrDefault(String? value, String fallback) {
-    final trimmed = value?.trim();
-    return trimmed == null || trimmed.isEmpty ? fallback : trimmed;
   }
 
   void _showMessage(String label) {
@@ -275,96 +267,96 @@ class _ContactLine extends StatelessWidget {
   }
 }
 
-class _UpcomingShootCard extends StatelessWidget {
-  const _UpcomingShootCard();
+class _UpcomingShoots extends StatelessWidget {
+  const _UpcomingShoots({required this.signedIn});
+
+  final bool signedIn;
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: myBookingStore,
+      builder: (context, _) {
+        final items = signedIn ? myBookingStore.upcoming : const <MyBooking>[];
+        if (items.isEmpty) {
+          return const Card(
+            color: Colors.white,
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                'No upcoming shoots yet.',
+                style: TextStyle(color: mutedText),
+              ),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            for (final booking in items) _UpcomingShootCard(booking: booking),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _UpcomingShootCard extends StatelessWidget {
+  const _UpcomingShootCard({required this.booking});
+
+  final MyBooking booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final payments = myBookingStore.paymentsOf(booking.ref);
+    final title = payments?.packageName ?? 'Photo session';
+    final status = payments == null
+        ? CustomerStatus.paymentDue
+        : customerStatus(payments);
+
     return Card(
       color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 14),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             Row(
               children: [
-                Container(
-                  width: 62,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: DesignTokens.studioYellow,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Oct',
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: DesignTokens.cardText),
-                      ),
-                      Text(
-                        '2',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: DesignTokens.cardText,
-                          fontSize: 26,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                DateBadge(date: booking.when),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Portrait session',
+                        title,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: DesignTokens.cardText,
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       Text(
-                        'Sat · 16:30 · Studio',
+                        '${weekdayShort(booking.when)} · '
+                        '${timeLabel(booking.when)} · ${booking.location}',
                         style: Theme.of(context).textTheme.bodyMedium
                             ?.copyWith(color: const Color(0xFF858585)),
                       ),
+                      const SizedBox(height: 8),
+                      CustomerStatusPill(status: status),
                     ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: DesignTokens.confirmedGreen,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    'Confirmed',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             const Divider(height: 1, color: Color(0xFFB7B0A9)),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Booking details are coming soon.'),
-                  ),
-                ),
+                onPressed: () =>
+                    context.go('/customer/bookings/${booking.ref}'),
                 style: TextButton.styleFrom(
                   foregroundColor: const Color(0xFF858585),
                 ),

@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+
+import '../../theme/design_tokens.dart';
+import '../admin/models/payment_review.dart' show formatRm;
+import '../admin/models/studio_package.dart';
+import 'customer_widgets.dart';
+import 'models/my_booking.dart';
+
+class CustomerSummaryScreen extends StatefulWidget {
+  const CustomerSummaryScreen({
+    super.key,
+    required this.package,
+    required this.when,
+    required this.onContinue,
+    this.style,
+    this.fromPackage = false,
+    this.store,
+  });
+
+  final StudioPackage package;
+  final DateTime when;
+  final String? style; // e.g. "Outdoor · Golden hour"
+  final bool fromPackage;
+  final MyBookingStore? store;
+  final ValueChanged<BookingDraft> onContinue;
+
+  @override
+  State<CustomerSummaryScreen> createState() => _CustomerSummaryScreenState();
+}
+
+class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
+  final _note = TextEditingController();
+
+  MyBookingStore get _store => widget.store ?? myBookingStore;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _continue() {
+    widget.onContinue(
+      BookingDraft(
+        ref: _store.nextRef(widget.when),
+        package: widget.package,
+        when: widget.when,
+        note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+        style: widget.style,
+        fromPackage: widget.fromPackage,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.package;
+    final w = widget.when;
+    final deposit = (p.price / 2).roundToDouble();
+    final extra = p.included.length > 1 ? ' · ${p.included[1]}' : '';
+    const border = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(16)),
+      borderSide: BorderSide(color: Colors.white, width: 1.5),
+    );
+
+    return CustomerPage(
+      title: 'Booking',
+      fallbackLocation: '/customer/booking',
+      stepper: CheckoutStepper(
+        current: 2,
+        firstLabel: widget.fromPackage ? 'Details' : 'Booking',
+      ),
+      bottom: CustomerBottomBar(
+        label: 'Total',
+        value: formatRm(p.price),
+        buttonLabel: 'Continue to payment',
+        onPressed: _continue,
+      ),
+      children: [
+        WhiteCard(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 84,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4A4640),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Icon(
+                      Icons.photo_camera_outlined,
+                      color: Colors.white38,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p.name,
+                          style: const TextStyle(
+                            color: DesignTokens.cardText,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 24,
+                          ),
+                        ),
+                        Text(
+                          '${formatHours(p.durationHours)} hours$extra',
+                          style: const TextStyle(color: mutedText),
+                        ),
+                        if (widget.style != null)
+                          Text(
+                            widget.style!,
+                            style: const TextStyle(color: mutedText),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 24, color: Color(0xFFE0E0E0)),
+              KeyValueRow(label: 'Date', value: '${dayLabel(w)} ${w.year}'),
+              KeyValueRow(label: 'Time', value: timeLabel(w)),
+              const KeyValueRow(label: 'Location', value: 'Miri'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        WhiteCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Price breakdown',
+                style: TextStyle(
+                  color: DesignTokens.cardText,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 24,
+                ),
+              ),
+              const SizedBox(height: 6),
+              KeyValueRow(label: p.name, value: formatRm(p.price)),
+              const Divider(height: 20, color: Color(0xFFE0E0E0)),
+              const Text(
+                'In order to book a slot, you have to pay the deposit first.',
+                style: TextStyle(color: mutedText, fontSize: 13),
+              ),
+              KeyValueRow(
+                label: 'Deposit',
+                value: formatRm(deposit),
+                big: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Special requests (optional)',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _note,
+          minLines: 2,
+          maxLines: 4,
+          style: const TextStyle(color: Colors.white, fontSize: 17),
+          decoration: InputDecoration(
+            hintText: 'e.g. 6 family members joining us, please bring a small backdrop',
+            hintStyle: const TextStyle(color: Colors.white54),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border.copyWith(
+              borderSide: const BorderSide(
+                color: DesignTokens.studioYellow,
+                width: 2,
+              ),
+            ),
+            contentPadding: const EdgeInsets.all(18),
+          ),
+        ),
+      ],
+    );
+  }
+}

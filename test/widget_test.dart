@@ -20,6 +20,10 @@ import 'package:pbs_pawsitivecode/features/customer/customer_home_screen.dart';
 import 'package:pbs_pawsitivecode/features/customer/customer_profile_screen.dart';
 import 'package:pbs_pawsitivecode/features/customer/customer_app_shell.dart';
 import 'package:pbs_pawsitivecode/theme/design_tokens.dart';
+import 'package:pbs_pawsitivecode/features/admin/admin_booking_detail_screen.dart';
+import 'package:pbs_pawsitivecode/features/admin/admin_packages_screen.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/studio_package.dart';
 
 AuthState signedInAdmin() => AuthState()..signInAs(AuthRole.admin);
 AuthState signedInCustomer() => AuthState()..signInAs(AuthRole.customer);
@@ -225,7 +229,7 @@ void main() {
     expect(find.text('RM x,xxx'), findsOneWidget);
     expect(find.text('Total bookings'), findsOneWidget);
     expect(find.text('Pending request'), findsOneWidget);
-    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Confirmed'), findsWidgets);
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Payment pending'), findsOneWidget);
     expect(find.text('3 payments need review'), findsOneWidget);
@@ -261,11 +265,11 @@ void main() {
     expect(tester.getSize(bookingCard).width, greaterThan(200));
   });
 
-  testWidgets('admin bookings show status, payment, and detail action', (
+  testWidgets('admin bookings show deposit, balance, filters, and details', (
     tester,
   ) async {
-    AdminBooking? selectedBooking;
-    tester.view.physicalSize = const Size(390, 844);
+    AdminBooking? selected;
+    tester.view.physicalSize = const Size(800, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -274,24 +278,99 @@ void main() {
       MaterialApp(
         theme: AppTheme.dark,
         home: AdminBookingsScreen(
-          onBookingSelected: (booking) => selectedBooking = booking,
+          store: BookingStore(),
+          onBookingSelected: (b) => selected = b,
         ),
       ),
     );
 
-    expect(find.text('Booking'), findsOneWidget);
+    expect(find.text('Showing 5 of 5 bookings'), findsOneWidget);
     expect(find.text('Fong'), findsOneWidget);
-    expect(find.text('Dayang'), findsOneWidget);
-    expect(find.text('Wedding Photo'), findsNWidgets(2));
-    expect(find.text('Pending'), findsOneWidget);
-    expect(find.text('Confirmed'), findsOneWidget);
-    expect(find.text('30 August 2026 · 10:00 AM'), findsOneWidget);
-    expect(find.text('Payment pending'), findsOneWidget);
-    expect(find.text('Payment completed'), findsOneWidget);
-    expect(find.text('See details'), findsNWidgets(2));
+    expect(find.text('Siti'), findsOneWidget);
+    expect(find.text('Wedding Classic · RM 1,400'), findsNWidgets(3));
+    expect(find.text('Locked'), findsNWidgets(3));
+    expect(find.text('See details'), findsNWidgets(5));
 
+    await tester.tap(find.text('Rejected').first); // filter chip
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 1 of 5 bookings'), findsOneWidget);
+    expect(find.text('Ros'), findsOneWidget);
+    expect(find.text('Fong'), findsNothing);
+
+    await tester.tap(find.text('All').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('See details').first);
-    expect(selectedBooking?.customerName, 'Fong');
+    expect(selected?.customerName, 'Fong');
+  });
+
+  testWidgets('admin can approve a QR deposit and it turns paid', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final store = BookingStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: AdminBookingDetailScreen(
+          bookingRef: 'BBS-261212-014',
+          store: store,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Approve deposit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review deposit'), findsOneWidget);
+
+    final checks = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(CheckboxListTile),
+    );
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(checks.at(i));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Approve deposit'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deposit payment approved'), findsOneWidget);
+    expect(find.text('Back to booking'), findsOneWidget);
+    expect(store.byRef('BBS-261212-014')!.deposit.status, PaymentStatus.paid);
+  });
+
+  testWidgets('packages list shows prices and filters by category', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: AdminPackagesScreen(store: PackageStore()),
+      ),
+    );
+
+    expect(find.text('Wedding Classic'), findsOneWidget);
+    expect(find.text('RM 1,200 · 2 hr'), findsOneWidget);
+    expect(find.text('Hidden'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Maternity').first);
+    await tester.tap(find.text('Maternity').first); // filter chip
+    await tester.pumpAndSettle();
+    expect(find.text('Wedding Classic'), findsNothing);
+    expect(find.text('Maternity Glow'), findsOneWidget);
   });
 
   testWidgets('Booking destination opens AdminBookingsScreen', (tester) async {
@@ -334,7 +413,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('ALL'), findsOneWidget);
     expect(find.text('Upcoming'), findsOneWidget);
-    expect(find.text('Unpaid'), findsOneWidget);
+    expect(find.text('Unpaid'), findsWidgets);
     expect(find.text('Past'), findsOneWidget);
     expect(find.text('Dayang'), findsOneWidget);
     expect(find.text('Fong'), findsOneWidget);
@@ -582,23 +661,47 @@ void main() {
     );
 
     expect(find.byType(CustomerBookingScreen), findsOneWidget);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+
+    // Scroll until AI Day Finder is visible.
+    await tester.scrollUntilVisible(
+      find.text('AI day finder'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
+
     expect(find.text('AI day finder'), findsOneWidget);
+
+    // Find the calendar availability information.
+    await tester.scrollUntilVisible(
+      find.text('Fully booked'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('Fully booked'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView).first, const Offset(0, -250));
+    // Select October 9.
+    await tester.scrollUntilVisible(
+      find.text('9'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
+
     await tester.ensureVisible(find.text('9'));
     await tester.tap(find.text('9'));
     await tester.pumpAndSettle();
+
     expect(find.text('9 Oct 2026'), findsOneWidget);
+
+    // Confirm booking.
     await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Selected October 9, 2026 for your booking.'),
-      findsOneWidget,
-    );
+
+    expect(find.text('Price breakdown'), findsOneWidget);
+    expect(find.text('Continue to payment'), findsOneWidget);
   });
 
   testWidgets('customer profile includes reminder and social links', (
@@ -609,13 +712,17 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await pumpAppRouter(tester, initialLocation: '/customer/profile');
+    await pumpAppRouter(
+      tester,
+      initialLocation: '/customer/profile',
+      auth: signedInCustomer(),
+    );
 
     expect(find.byType(CustomerProfileScreen), findsOneWidget);
     expect(find.text('Dayang'), findsOneWidget);
     expect(find.text('Upcoming shoots'), findsOneWidget);
-    expect(find.text('Portrait session'), findsOneWidget);
-    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Wedding Classic'), findsWidgets);
+    expect(find.text('Confirmed'), findsWidgets);
     await tester.scrollUntilVisible(find.text('Booking reminder'), 300);
     expect(find.text('Booking reminder'), findsOneWidget);
     expect(find.byType(Switch), findsOneWidget);
@@ -781,5 +888,28 @@ void main() {
     expect(textTheme.labelLarge?.fontFamily, GoogleFonts.ptSans().fontFamily);
     expect(AppTheme.dark.scaffoldBackgroundColor, const Color(0xFF1A1A1A));
     expect(AppTheme.dark.colorScheme.primary, const Color(0xFFFFD600));
+  });
+
+  testWidgets('See full schedule opens the admin schedule', (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await pumpAppRouter(
+      tester,
+      initialLocation: '/admin/dashboard',
+      auth: signedInAdmin(),
+    );
+
+    await tester.ensureVisible(find.text('See full schedule'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('See full schedule'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Schedule'), findsOneWidget);
+    expect(find.text('December 2026'), findsOneWidget);
+    expect(find.text('2 bookings'), findsOneWidget);
   });
 }

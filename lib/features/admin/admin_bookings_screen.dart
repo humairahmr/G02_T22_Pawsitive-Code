@@ -2,87 +2,336 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'admin_filter.dart';
+import 'models/admin_booking.dart';
+import 'models/payment_review.dart';
+import 'admin_payment_status_pill.dart';
 
-enum BookingStatus { pending, confirmed }
+export 'models/admin_booking.dart';
 
-@immutable
-class AdminBooking {
-  const AdminBooking({
-    required this.customerName,
-    required this.sessionType,
-    required this.status,
-    required this.dateTime,
-    required this.paymentStatus,
-  });
-
-  final String customerName;
-  final String sessionType;
-  final BookingStatus status;
-  final String dateTime;
-  final String paymentStatus;
-}
-
-const sampleAdminBookings = [
-  AdminBooking(
-    customerName: 'Fong',
-    sessionType: 'Wedding Photo',
-    status: BookingStatus.pending,
-    dateTime: '30 August 2026 · 10:00 AM',
-    paymentStatus: 'Payment pending',
-  ),
-  AdminBooking(
-    customerName: 'Dayang',
-    sessionType: 'Wedding Photo',
-    status: BookingStatus.confirmed,
-    dateTime: '26 August 2026 · 10:00 AM',
-    paymentStatus: 'Payment completed',
-  ),
-];
-
-class AdminBookingsScreen extends StatelessWidget {
+class AdminBookingsScreen extends StatefulWidget {
   const AdminBookingsScreen({
     super.key,
-    this.bookings = sampleAdminBookings,
+    this.store,
     this.onBookingSelected,
+    this.onPaymentSelected,
   });
 
-  final List<AdminBooking> bookings;
+  final BookingStore? store;
+
+  /// "See details": opens the payment that needs attention.
   final ValueChanged<AdminBooking>? onBookingSelected;
+
+  /// Tap on the Deposit or Balance row.
+  final ValueChanged<PaymentReview>? onPaymentSelected;
+
+  @override
+  State<AdminBookingsScreen> createState() => _AdminBookingsScreenState();
+}
+
+class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
+  final _search = TextEditingController();
+  PaymentStage? _stage;
+  PaymentStatus? _status;
+  PaymentMethod? _method;
+  BookingSort _sort = BookingSort.newest;
+
+  static const _statusChips = <(PaymentStatus?, String)>[
+    (null, 'All'),
+    (PaymentStatus.pendingVerification, 'Pending verification'),
+    (PaymentStatus.unpaid, 'Unpaid'),
+    (PaymentStatus.paid, 'Paid'),
+    (PaymentStatus.rejected, 'Rejected'),
+    (PaymentStatus.cancelled, 'Cancelled'),
+  ];
+
+  BookingStore get _store => widget.store ?? bookingStore;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<AdminBooking> _visible(List<AdminBooking> all) {
+    final query = _search.text.trim().toLowerCase();
+    final list = all.where((b) {
+      final parts = _stage == null
+          ? [b.deposit, b.balance]
+          : [b.paymentFor(_stage!)];
+      if (_status != null && !parts.any((p) => p.status == _status)) {
+        return false;
+      }
+      if (_method != null && !parts.any((p) => p.method == _method)) {
+        return false;
+      }
+      if (query.isNotEmpty &&
+          !b.customerName.toLowerCase().contains(query) &&
+          !b.ref.toLowerCase().contains(query) &&
+          !b.packageName.toLowerCase().contains(query)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    list.sort((a, b) {
+      switch (_sort) {
+        case BookingSort.newest:
+          return b.sortKey.compareTo(a.sortKey);
+        case BookingSort.oldest:
+          return a.sortKey.compareTo(b.sortKey);
+        case BookingSort.balanceDue:
+          return a.dueKey.compareTo(b.dueKey);
+        case BookingSort.amountHighToLow:
+          return b.total.compareTo(a.total);
+      }
+    });
+    return list;
+  }
+
+  Future<void> _openFilters() async {
+    final result = await showBookingFilterSheet(
+      context,
+      initial: (stage: _stage, status: _status, method: _method, sort: _sort),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _stage = result.stage;
+      _status = result.status;
+      _method = result.method;
+      _sort = result.sort;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: DesignTokens.background,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                const ScreenHeader(
-                  title: 'Booking',
-                  fallbackLocation: '/admin/dashboard',
-                ),
-                const SizedBox(height: 28),
-                Card(
-                  color: Colors.white,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        final all = _store.bookings;
+        final visible = _visible(all);
+
+        return Scaffold(
+          backgroundColor: DesignTokens.background,
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1000),
+                child: ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    const ScreenHeader(
+                      title: 'Booking',
+                      fallbackLocation: '/admin/dashboard',
+                    ),
+                    const SizedBox(height: 20),
+                    _SearchField(
+                      controller: _search,
+                      onChanged: (_) => setState(() {}),
+                      onClear: () => setState(_search.clear),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          for (final (status, label) in _statusChips) ...[
+                            _FilterChip(
+                              label: label,
+                              selected: _status == status,
+                              onSelected: () =>
+                                  setState(() => _status = status),
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
                       children: [
-                        for (var index = 0; index < bookings.length; index++)
-                          _BookingListItem(
-                            booking: bookings[index],
-                            onSelected: onBookingSelected,
-                            showDivider: index < bookings.length - 1,
+                        Expanded(
+                          child: _DropdownBox<PaymentMethod?>(
+                            value: _method,
+                            items: const [
+                              DropdownMenuItem(
+                                value: null,
+                                child: Text('Method: All'),
+                              ),
+                              DropdownMenuItem(
+                                value: PaymentMethod.cash,
+                                child: Text('Method: Cash'),
+                              ),
+                              DropdownMenuItem(
+                                value: PaymentMethod.qrCode,
+                                child: Text('Method: QR Code'),
+                              ),
+                            ],
+                            onChanged: (v) => setState(() => _method = v),
                           ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _DropdownBox<PaymentStage?>(
+                            value: _stage,
+                            items: const [
+                              DropdownMenuItem(
+                                value: null,
+                                child: Text('Stage: All'),
+                              ),
+                              DropdownMenuItem(
+                                value: PaymentStage.deposit,
+                                child: Text('Stage: Deposit'),
+                              ),
+                              DropdownMenuItem(
+                                value: PaymentStage.balance,
+                                child: Text('Stage: Balance'),
+                              ),
+                            ],
+                            onChanged: (v) => setState(() => _stage = v),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Tooltip(
+                          message: 'Filter & sort',
+                          child: Material(
+                            color: DesignTokens.studioYellow,
+                            borderRadius: BorderRadius.circular(16),
+                            child: InkWell(
+                              onTap: _openFilters,
+                              borderRadius: BorderRadius.circular(16),
+                              child: const SizedBox(
+                                width: 52,
+                                height: 52,
+                                child: Icon(
+                                  Icons.filter_alt_outlined,
+                                  color: DesignTokens.cardText,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Showing ${visible.length} of ${all.length} bookings',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    if (visible.isEmpty)
+                      const Card(
+                        color: Colors.white,
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'No bookings match your filters.',
+                            style: TextStyle(color: DesignTokens.cardText),
+                          ),
+                        ),
+                      )
+                    else
+                      for (final booking in visible)
+                        _BookingCard(
+                          booking: booking,
+                          onSelected: widget.onBookingSelected,
+                          onPaymentSelected: widget.onPaymentSelected,
+                        ),
+                  ],
                 ),
-              ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      style: const TextStyle(color: DesignTokens.cardText, fontSize: 18),
+      decoration: InputDecoration(
+        hintText: 'Search',
+        hintStyle: const TextStyle(color: Color(0xFF757575), fontSize: 18),
+        filled: true,
+        fillColor: Colors.white,
+        prefixIcon: const Icon(Icons.search, color: DesignTokens.cardText),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close, color: DesignTokens.cardText),
+                onPressed: onClear,
+              ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 20),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(40),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(40),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(40),
+          borderSide: const BorderSide(
+            color: DesignTokens.studioYellow,
+            width: 2,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? DesignTokens.studioYellow : const Color(0xFF48453F),
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          onTap: onSelected,
+          borderRadius: BorderRadius.circular(999),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? DesignTokens.cardText : Colors.white,
+                fontSize: 13,
+                letterSpacing: 1,
+              ),
             ),
           ),
         ),
@@ -91,149 +340,187 @@ class AdminBookingsScreen extends StatelessWidget {
   }
 }
 
-class _BookingListItem extends StatelessWidget {
-  const _BookingListItem({
+class _DropdownBox<T> extends StatelessWidget {
+  const _DropdownBox({
+    required this.value,
+    required this.items,
+    required this.onChanged,
+  });
+
+  final T value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isExpanded: true,
+          dropdownColor: Colors.white,
+          icon: const Icon(
+            Icons.keyboard_arrow_down,
+            color: DesignTokens.cardText,
+          ),
+          style: const TextStyle(color: DesignTokens.cardText, fontSize: 15),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+class _BookingCard extends StatelessWidget {
+  const _BookingCard({
     required this.booking,
     required this.onSelected,
-    required this.showDivider,
+    required this.onPaymentSelected,
   });
 
   final AdminBooking booking;
   final ValueChanged<AdminBooking>? onSelected;
-  final bool showDivider;
+  final ValueChanged<PaymentReview>? onPaymentSelected;
 
   @override
   Widget build(BuildContext context) {
-    final isConfirmed = booking.status == BookingStatus.confirmed;
-    final badgeColor = isConfirmed
-        ? DesignTokens.confirmedGreen
-        : DesignTokens.studioYellow;
+    final deposit = booking.deposit;
+    final balance = booking.balance;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 18),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      booking.customerName,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: DesignTokens.cardText,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    booking.customerName,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: DesignTokens.cardText,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      booking.sessionType,
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(color: Color(0xFF858585), fontSize: 15),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              _StatusChip(
-                label: isConfirmed ? 'Confirmed' : 'Pending',
-                color: badgeColor,
-                foregroundColor: isConfirmed
-                    ? Colors.white
-                    : DesignTokens.cardText,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _BookingInfoRow(
-          icon: Icons.calendar_month_outlined,
-          text: booking.dateTime,
-        ),
-        const SizedBox(height: 8),
-        _BookingInfoRow(
-          icon: Icons.credit_card_outlined,
-          text: booking.paymentStatus,
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () => onSelected?.call(booking),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF858585),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              visualDensity: VisualDensity.compact,
+                Text(
+                  booking.dateLabel,
+                  style: const TextStyle(color: Color(0xFF858585)),
+                ),
+              ],
             ),
-            iconAlignment: IconAlignment.end,
-            icon: const Icon(Icons.chevron_right, size: 22),
-            label: const Text('See details'),
-          ),
+            const SizedBox(height: 4),
+            Text(
+              '${booking.packageName} · ${formatRm(booking.total)}',
+              style: const TextStyle(color: Color(0xFF858585), fontSize: 15),
+            ),
+            const Divider(height: 24, color: Color(0xFFE0E0E0)),
+            _PaymentRow(
+              payment: deposit,
+              subtitle: deposit.method == PaymentMethod.qrCode ? 'QR' : 'Cash',
+              onTap: () => onPaymentSelected?.call(deposit),
+            ),
+            const SizedBox(height: 4),
+            _PaymentRow(
+              payment: balance,
+              subtitle: 'due ${booking.balanceDue}',
+              locked: booking.balanceLocked,
+              onTap: booking.balanceLocked
+                  ? null
+                  : () => onPaymentSelected?.call(balance),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => onSelected?.call(booking),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF858585),
+                  visualDensity: VisualDensity.compact,
+                ),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.chevron_right, size: 22),
+                label: const Text('See details'),
+              ),
+            ),
+          ],
         ),
-        if (showDivider) const Divider(height: 1, color: Color(0xFFE0E0E0)),
-        if (!showDivider) const SizedBox(height: 4),
-      ],
+      ),
     );
   }
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({
-    required this.label,
-    required this.color,
-    required this.foregroundColor,
+class _PaymentRow extends StatelessWidget {
+  const _PaymentRow({
+    required this.payment,
+    required this.subtitle,
+    required this.onTap,
+    this.locked = false,
   });
 
-  final String label;
-  final Color color;
-  final Color foregroundColor;
+  final PaymentReview payment;
+  final String subtitle;
+  final VoidCallback? onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(999),
-      ),
+    final showIcon = payment.stage == PaymentStage.deposit || !locked;
+    final isQr = payment.method == PaymentMethod.qrCode;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: foregroundColor,
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
-          ),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (showIcon)
+                    Icon(
+                      isQr ? Icons.qr_code_2 : Icons.payments_outlined,
+                      size: 22,
+                      color: DesignTokens.cardText,
+                    ),
+                  Text(
+                    '${payment.stageLabel} ${formatRm(payment.amount)}',
+                    style: const TextStyle(
+                      color: DesignTokens.cardText,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(color: Color(0xFF858585)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            PaymentStatusPill(
+              status: payment.status,
+              small: true,
+              locked: locked,
+            ),
+          ],
         ),
       ),
-    );
-  }
-}
-
-class _BookingInfoRow extends StatelessWidget {
-  const _BookingInfoRow({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 22, color: const Color(0xFFB0B0B0)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            text,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: const Color(0xFFB0B0B0), fontSize: 14),
-          ),
-        ),
-      ],
     );
   }
 }
