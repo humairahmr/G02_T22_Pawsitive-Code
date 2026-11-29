@@ -30,137 +30,130 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: CustomerSession.instance,
-      builder: (context, _) {
-        final theme = Theme.of(context);
-        final profile = CustomerSession.instance.profile;
-        final name = _valueOrDefault(profile?.name, widget.name);
-        final email = _valueOrDefault(profile?.email, widget.email);
-        final phone = _valueOrDefault(profile?.phone, widget.phone);
+    final theme = Theme.of(context);
 
-        return Scaffold(
-          backgroundColor: DesignTokens.background,
-          body: SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+    return Scaffold(
+      backgroundColor: DesignTokens.background,
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1000),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+              children: [
+                const ScreenHeader(
+                  title: 'Profile',
+                  fallbackLocation: '/customer/home',
+                ),
+                const SizedBox(height: 20),
+                Row(
                   children: [
-                    const ScreenHeader(
-                      title: 'Profile',
-                      fallbackLocation: '/customer/home',
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 42,
-                          backgroundColor: DesignTokens.studioYellow,
-                          foregroundColor: DesignTokens.cardText,
-                          child: Text(
-                            name.isEmpty ? 'D' : name[0].toUpperCase(),
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              color: DesignTokens.cardText,
-                              fontSize: 38,
-                            ),
-                          ),
+                    CircleAvatar(
+                      radius: 42,
+                      backgroundColor: DesignTokens.studioYellow,
+                      foregroundColor: DesignTokens.cardText,
+                      child: Text(
+                        widget.name.isEmpty
+                            ? 'D'
+                            : widget.name[0].toUpperCase(),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: DesignTokens.cardText,
+                          fontSize: 38,
                         ),
-                        const SizedBox(width: 18),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  color: Colors.white,
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                email,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 22),
-                    _ProfileContactCard(phone: phone, email: email),
-                    const SizedBox(height: 28),
-                    Text(
-                      'Upcoming shoots',
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                    ),
-                    const SizedBox(height: 12),
-                    const _UpcomingShootCard(),
-                    const SizedBox(height: 28),
-                    Text(
-                      'Settings',
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                    ),
-                    const SizedBox(height: 12),
-                    Card(
-                      color: Colors.white,
+                    const SizedBox(width: 18),
+                    Expanded(
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _ProfileSettingRow(
-                            icon: Icons.person_outline,
-                            label: 'Personal details',
-                            onTap: () => _showMessage('Personal details'),
-                          ),
-                          _ProfileSettingRow(
-                            icon: Icons.favorite_border,
-                            label: 'Saved',
-                            onTap: () => _showMessage('Saved photoshoots'),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 4,
+                          Text(
+                            widget.name,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
                             ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.notifications_none,
-                                  color: DesignTokens.cardText,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    'Booking reminder',
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      color: DesignTokens.cardText,
-                                    ),
-                                  ),
-                                ),
-                                MouseRegion(
-                                  cursor: SystemMouseCursors.click,
-                                  child: Switch.adaptive(
-                                    value: _bookingReminderEnabled,
-                                    activeTrackColor: DesignTokens.studioYellow,
-                                    activeThumbColor: DesignTokens.cardText,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _bookingReminderEnabled = value;
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ],
+                          ),
+                          Text(
+                            widget.email,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 22),
+                _ProfileContactCard(phone: widget.phone, email: widget.email),
+                const SizedBox(height: 28),
+                Text(
+                  'Upcoming shoots',
+                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                ),
+                const SizedBox(height: 12),
+                _UpcomingShoots(signedIn: widget.signedIn),
+                const SizedBox(height: 28),
+                Text(
+                  'Settings',
+                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  color: Colors.white,
+                  child: Column(
+                    children: [
+                      _ProfileSettingRow(
+                        icon: Icons.person_outline,
+                        label: 'Personal details',
+                        onTap: () => _showMessage('Personal details'),
+                      ),
+                      _ProfileSettingRow(
+                        icon: Icons.favorite_border,
+                        label: 'Saved',
+                        onTap: () => _showMessage('Saved photoshoots'),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.notifications_none,
+                              color: DesignTokens.cardText,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Booking reminder',
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  color: DesignTokens.cardText,
+                                ),
+                              ),
+                            ),
+                            MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Switch.adaptive(
+                                value: _bookingReminderEnabled,
+                                activeTrackColor: DesignTokens.studioYellow,
+                                activeThumbColor: DesignTokens.cardText,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _bookingReminderEnabled = value;
+                                  });
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 28),
                 Text(
@@ -195,11 +188,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         ),
       ),
     );
-  }
-
-  String _valueOrDefault(String? value, String fallback) {
-    final trimmed = value?.trim();
-    return trimmed == null || trimmed.isEmpty ? fallback : trimmed;
   }
 
   void _showMessage(String label) {
