@@ -482,7 +482,7 @@ class PaymentMethodCards extends StatelessWidget {
           child: _MethodCard(
             icon: Icons.qr_code_2,
             title: 'QR Code',
-            subtitle: 'Scan & upload receipt',
+            subtitle: 'Scan & Upload receipt',
             selected: selected == PaymentMethod.qrCode,
             onTap: () => onChanged(PaymentMethod.qrCode),
           ),
