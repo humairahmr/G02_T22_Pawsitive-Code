@@ -1,4 +1,4 @@
-﻿import 'package:go_router/go_router.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
 import '../../features/auth/customer_auth_screen.dart';
@@ -248,8 +248,13 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             amount: d.deposit,
             total: d.total,
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
-            onComplete: (method) {
-              myBookingStore.create(d, method);
+            onComplete: (method, {receiptBytes, receiptFileName}) {
+              myBookingStore.create(
+                d,
+                method,
+                receiptBytes: receiptBytes,
+                receiptFileName: receiptFileName,
+              );
               context.go('/customer/checkout/done?ref=${d.ref}');
             },
           );
@@ -316,8 +321,14 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             amount: amount,
             total: amount,
             completeLabel: 'Complete payment',
-            onComplete: (method) {
-              myBookingStore.submitPayment(ref, PaymentStage.balance, method);
+            onComplete: (method, {receiptBytes, receiptFileName}) {
+              myBookingStore.submitPayment(
+                ref,
+                PaymentStage.balance,
+                method,
+                receiptBytes: receiptBytes,
+                receiptFileName: receiptFileName,
+              );
               context.go('/customer/checkout/done?ref=$ref&stage=balance');
             },
           );

@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:pbs_pawsitivecode/main.dart';
 import 'package:pbs_pawsitivecode/core/auth/auth_state.dart';
+import 'package:pbs_pawsitivecode/core/auth/customer_session.dart';
 import 'package:pbs_pawsitivecode/core/router/app_router.dart';
 import 'package:pbs_pawsitivecode/core/theme/app_theme.dart';
 import 'package:pbs_pawsitivecode/features/auth/admin_auth_screen.dart';
@@ -704,9 +705,19 @@ void main() {
     expect(find.text('Continue to payment'), findsOneWidget);
   });
 
-  testWidgets('customer profile includes reminder and social links', (
+  testWidgets('customer profile includes booking history and social links', (
     tester,
   ) async {
+    final customerSession = CustomerSession.instance;
+    customerSession.updateFromAuth(
+      email: 'dayang@example.com',
+      name: 'Dayang',
+      phone: '+60 12-3456789',
+      isSignUp: true,
+    );
+    customerSession.isAuthenticated = true;
+    addTearDown(() => customerSession.isAuthenticated = false);
+
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -723,13 +734,13 @@ void main() {
     expect(find.text('Upcoming shoots'), findsOneWidget);
     expect(find.text('Wedding Classic'), findsWidgets);
     expect(find.text('Confirmed'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('Booking reminder'), 300);
-    expect(find.text('Booking reminder'), findsOneWidget);
-    expect(find.byType(Switch), findsOneWidget);
-    final reminderEnabled = tester.widget<Switch>(find.byType(Switch)).value;
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(find.byType(Switch)).value, !reminderEnabled);
+    await tester.scrollUntilVisible(find.text('Booking history'), 300);
+    expect(find.text('Booking history'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('No past bookings yet.'), 300);
+    expect(find.text('No past bookings yet.'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Settings'), 300);
+    expect(find.text('Booking reminder'), findsNothing);
+    expect(find.byType(Switch), findsNothing);
     await tester.scrollUntilVisible(find.text('Facebook'), 300);
     expect(find.text('Facebook'), findsOneWidget);
     expect(find.text('Instagram'), findsOneWidget);

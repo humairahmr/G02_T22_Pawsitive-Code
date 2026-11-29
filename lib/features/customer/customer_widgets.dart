@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +13,63 @@ const mutedText = Color(0xFF858585);
 void showSoon(BuildContext context, String what) {
   ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text('$what will be connected later.')));
+}
+
+class SelectedReceiptImage {
+  const SelectedReceiptImage({required this.name, required this.bytes});
+
+  final String name;
+  final Uint8List bytes;
+}
+
+Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
+  try {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png'],
+    );
+    if (!context.mounted) return null;
+    if (file == null) return null;
+
+    final size = await file.length();
+    if (!context.mounted) return null;
+    if (size == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read the selected receipt.')),
+      );
+      return null;
+    }
+    if (size > 5 * 1024 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Receipt image must be 5 MB or smaller.')),
+      );
+      return null;
+    }
+
+    final bytes = await file.readAsBytes();
+    if (!context.mounted) return null;
+    if (bytes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read the selected receipt.')),
+      );
+      return null;
+    }
+
+    return SelectedReceiptImage(name: file.name, bytes: bytes);
+  } on PlatformException catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.message == null
+                ? 'Could not select the receipt image.'
+                : 'Could not select the receipt image: ${error.message}',
+          ),
+        ),
+      );
+    }
+    return null;
+  }
 }
 
 class CustomerStatusPill extends StatelessWidget {
@@ -749,7 +807,7 @@ class ReceiptUploadBox extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'JPG, PNG or PDF · max 5 MB',
+                  'JPG or PNG · max 5 MB',
                   style: TextStyle(color: mutedText),
                 ),
               ],

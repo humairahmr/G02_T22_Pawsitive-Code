@@ -6,6 +6,68 @@ import '../admin/models/payment_review.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
 
+void _showReceiptPreview(BuildContext context, PaymentReview payment) {
+  final bytes = payment.receiptBytes;
+  final previewSize = (MediaQuery.sizeOf(context).width * 0.8)
+      .clamp(0.0, 480.0)
+      .toDouble();
+
+  showDialog<void>(
+    context: context,
+    builder: (dialogContext) => Dialog(
+      backgroundColor: Colors.black,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    payment.receiptFileName ?? 'Uploaded receipt',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                ),
+              ],
+            ),
+            if (payment.receiptUploadedAt != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  formatDateTime(payment.receiptUploadedAt!),
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ),
+            const SizedBox(height: 12),
+            SizedBox.square(
+              dimension: previewSize,
+              child: InteractiveViewer(
+                child: bytes == null
+                    ? const _ReceiptUnavailable()
+                    : Image.memory(
+                        bytes,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const _ReceiptUnavailable(),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class CustomerBookingDetailScreen extends StatelessWidget {
   const CustomerBookingDetailScreen({
     super.key,
@@ -107,21 +169,35 @@ class CustomerBookingDetailScreen extends StatelessWidget {
             _SessionCard(mine: mine, packageName: admin.packageName),
             const SizedBox(height: 16),
             if (full)
-              const WhiteCard(
+              WhiteCard(
                 padding: EdgeInsets.symmetric(vertical: 28, horizontal: 20),
                 child: Column(
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.check_circle_outline,
                       size: 60,
                       color: Color(0xFF8A8A8A),
                     ),
-                    SizedBox(height: 10),
-                    Text(
+                    const SizedBox(height: 10),
+                    const Text(
                       'You’ve completed your full payment',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: mutedText, fontSize: 19),
                     ),
+                    if (admin.deposit.receiptUploadedAt != null) ...[
+                      const SizedBox(height: 16),
+                      _ReceiptLink(
+                        payment: admin.deposit,
+                        label: 'View uploaded receipt',
+                      ),
+                    ],
+                    if (admin.balance.receiptUploadedAt != null) ...[
+                      const SizedBox(height: 8),
+                      _ReceiptLink(
+                        payment: admin.balance,
+                        label: 'View balance receipt',
+                      ),
+                    ],
                   ],
                 ),
               )
@@ -301,33 +377,10 @@ class _PaymentCard extends StatelessWidget {
             subtitle: depositPaid ? 'Paid' : 'Pay within 24 hours of booking',
           ),
           if (d.method == PaymentMethod.qrCode && d.receiptUploadedAt != null)
-            InkWell(
-              onTap: () => showSoon(context, 'Receipt viewing'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.download_outlined,
-                      color: d.status == PaymentStatus.rejected
-                          ? customerRed
-                          : mutedText,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'View uploaded receipt',
-                        style: TextStyle(
-                          color: d.status == PaymentStatus.rejected
-                              ? customerRed
-                              : mutedText,
-                        ),
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right, color: mutedText),
-                  ],
-                ),
-              ),
+            _ReceiptLink(
+              payment: d,
+              label: 'View uploaded receipt',
+              rejected: d.status == PaymentStatus.rejected,
             ),
           if (d.status == PaymentStatus.rejected &&
               d.method == PaymentMethod.qrCode)
@@ -342,6 +395,12 @@ class _PaymentCard extends StatelessWidget {
             subtitle: 'Due ${admin.balanceDue} · 1 week before your shoot',
             locked: !depositPaid,
           ),
+          if (b.method == PaymentMethod.qrCode && b.receiptUploadedAt != null)
+            _ReceiptLink(
+              payment: b,
+              label: 'View balance receipt',
+              rejected: b.status == PaymentStatus.rejected,
+            ),
           if (depositPaid &&
               b.status == PaymentStatus.rejected &&
               b.method == PaymentMethod.qrCode)
@@ -358,6 +417,65 @@ class _PaymentCard extends StatelessWidget {
                 text: 'Bring ${formatRm(b.amount)} on your session day.',
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReceiptLink extends StatelessWidget {
+  const _ReceiptLink({
+    required this.payment,
+    required this.label,
+    this.rejected = false,
+  });
+
+  final PaymentReview payment;
+  final String label;
+  final bool rejected;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = rejected ? customerRed : mutedText;
+    return InkWell(
+      onTap: () => _showReceiptPreview(context, payment),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            Icon(Icons.visibility_outlined, color: color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(label, style: TextStyle(color: color)),
+            ),
+            const Icon(Icons.chevron_right, color: mutedText),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReceiptUnavailable extends StatelessWidget {
+  const _ReceiptUnavailable();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF4A4640),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.photo_camera_outlined, color: Colors.white54, size: 48),
+          SizedBox(height: 12),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              'No receipt image is stored for this payment.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70),
+            ),
+          ),
         ],
       ),
     );
