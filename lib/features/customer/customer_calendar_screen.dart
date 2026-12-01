@@ -100,31 +100,25 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
       builder: (context, _) => Scaffold(
         backgroundColor: DesignTokens.background,
         body: SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  const ScreenHeader(
-                    title: 'Calendar',
-                    fallbackLocation: '/customer/home',
-                  ),
-                  const SizedBox(height: 20),
-                  _Switcher(
-                    view: _view,
-                    onChanged: (v) => setState(() => _view = v),
-                  ),
-                  const SizedBox(height: 20),
-                  switch (_view) {
-                    _View.month => _month_(),
-                    _View.week => _week(),
-                    _View.day => _day(),
-                  },
-                ],
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const ScreenHeader(
+                title: 'Calendar',
+                fallbackLocation: '/customer/home',
               ),
-            ),
+              const SizedBox(height: 20),
+              _Switcher(
+                view: _view,
+                onChanged: (v) => setState(() => _view = v),
+              ),
+              const SizedBox(height: 20),
+              switch (_view) {
+                _View.month => _month_(),
+                _View.week => _week(),
+                _View.day => _day(),
+              },
+            ],
           ),
         ),
       ),

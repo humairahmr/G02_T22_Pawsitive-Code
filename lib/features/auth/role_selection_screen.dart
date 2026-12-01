@@ -23,84 +23,79 @@ class RoleSelectionScreen extends StatelessWidget {
                   minHeight: viewportConstraints.maxHeight - 64,
                 ),
                 child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1000),
-                    child: LayoutBuilder(
-                      builder: (context, contentConstraints) {
-                        final isWide = contentConstraints.maxWidth >= 800;
+                  child: LayoutBuilder(
+                    builder: (context, contentConstraints) {
+                      final isWide = contentConstraints.maxWidth >= 800;
 
-                        // Width of one card, used to decide the compact layout.
-                        final cardWidth = isWide
-                            ? (contentConstraints.maxWidth - 24) / 2
-                            : contentConstraints.maxWidth;
-                        final isCompact = cardWidth < 320;
+                      // Width of one card, used to decide the compact layout.
+                      final cardWidth = isWide
+                          ? (contentConstraints.maxWidth - 24) / 2
+                          : contentConstraints.maxWidth;
+                      final isCompact = cardWidth < 320;
 
-                        final customerCard = _RoleCard(
-                          title: 'Customer',
-                          description: 'Browse styles, check dates and book your photoshoot',
-                          icon: Icons.account_circle_outlined,
-                          isCompact: isCompact,
-                          minHeight: isWide ? 0 : 200,
-                          onTap: () => onRoleSelected?.call(UserRole.customer),
-                        );
-                        final adminCard = _RoleCard(
-                          title: 'Admin',
-                          description: 'Manage orders, calendar and customers',
-                          icon: Icons.manage_accounts_outlined,
-                          requiresPassword: true,
-                          isCompact: isCompact,
-                          minHeight: isWide ? 0 : 200,
-                          onTap: () => onRoleSelected?.call(UserRole.admin),
-                        );
+                      final customerCard = _RoleCard(
+                        title: 'Customer',
+                        description: 'Browse styles, check dates and book your photoshoot',
+                        icon: Icons.account_circle_outlined,
+                        isCompact: isCompact,
+                        minHeight: isWide ? 0 : 200,
+                        onTap: () => onRoleSelected?.call(UserRole.customer),
+                      );
+                      final adminCard = _RoleCard(
+                        title: 'Admin',
+                        description: 'Manage orders, calendar and customers',
+                        icon: Icons.manage_accounts_outlined,
+                        requiresPassword: true,
+                        isCompact: isCompact,
+                        minHeight: isWide ? 0 : 200,
+                        onTap: () => onRoleSelected?.call(UserRole.admin),
+                      );
 
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 36),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Welcome!',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium
-                                    ?.copyWith(fontSize: 44),
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                'How would you like to continue?',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.titleLarge
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.normal,
-                                      fontSize: 20,
-                                    ),
-                              ),
-                              const SizedBox(height: 48),
-                              if (isWide)
-                                // IntrinsicHeight + stretch makes both cards
-                                // the same height (the taller one wins).
-                                IntrinsicHeight(
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Expanded(child: customerCard),
-                                      const SizedBox(width: 24),
-                                      Expanded(child: adminCard),
-                                    ],
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 36),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Welcome!',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(fontSize: 44),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'How would you like to continue?',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.normal,
+                                    fontSize: 20,
                                   ),
-                                )
-                              else ...[
-                                customerCard,
-                                const SizedBox(height: 24),
-                                adminCard,
-                              ],
+                            ),
+                            const SizedBox(height: 48),
+                            if (isWide)
+                              // IntrinsicHeight + stretch makes both cards
+                              // the same height (the taller one wins).
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(child: customerCard),
+                                    const SizedBox(width: 24),
+                                    Expanded(child: adminCard),
+                                  ],
+                                ),
+                              )
+                            else ...[
+                              customerCard,
+                              const SizedBox(height: 24),
+                              adminCard,
                             ],
-                          ),
-                        );
-                      },
-                    ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

@@ -121,218 +121,203 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const ScreenHeader(
+              title: 'Client Details',
+              fallbackLocation: '/admin/customers',
+            ),
+            const SizedBox(height: 24),
+            Row(
               children: [
-                const ScreenHeader(
-                  title: 'Client Details',
-                  fallbackLocation: '/admin/customers',
+                CircleAvatar(
+                  radius: 46,
+                  backgroundColor: DesignTokens.studioYellow,
+                  child: Text(
+                    d.name.isEmpty ? '?' : d.name[0].toUpperCase(),
+                    style: const TextStyle(
+                      color: DesignTokens.cardText,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 44,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 46,
-                      backgroundColor: DesignTokens.studioYellow,
-                      child: Text(
-                        d.name.isEmpty ? '?' : d.name[0].toUpperCase(),
-                        style: const TextStyle(
-                          color: DesignTokens.cardText,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 44,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            d.name,
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 38,
-                                ),
-                          ),
-                          Text('Customer since ${d.since}'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    _ActionTile(
-                      icon: Icons.phone,
-                      label: 'Call',
-                      onTap: () => _soon('Calling'),
-                    ),
-                    const SizedBox(width: 12),
-                    _ActionTile(
-                      icon: Icons.chat_bubble,
-                      label: 'Message',
-                      onTap: () => _soon('Messaging'),
-                    ),
-                    const SizedBox(width: 12),
-                    _ActionTile(
-                      icon: Icons.email,
-                      label: 'Email',
-                      onTap: () => _soon('Email'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: _cardDecoration,
+                const SizedBox(width: 16),
+                Expanded(
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _InfoRow(label: 'Phone', value: d.phone),
-                      const SizedBox(height: 12),
-                      _InfoRow(label: 'Email', value: d.email),
+                      Text(
+                        d.name,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 38,
+                            ),
+                      ),
+                      Text('Customer since ${d.since}'),
                     ],
                   ),
                 ),
-                const SizedBox(height: 28),
-                Text(
-                  'History',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                  decoration: _cardDecoration,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < d.sessions.length; i++) ...[
-                        _SessionTile(
-                          session: d.sessions[i],
-                          onReceipt: () => _soon('Receipt viewing'),
-                        ),
-                        if (i < d.sessions.length - 1)
-                          const Divider(height: 1, color: Color(0xFFE0E0E0)),
-                      ],
-                    ],
-                  ),
-                ),
-                if (review != null) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: _cardDecoration,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    review.session,
-                                    style: const TextStyle(
-                                      color: DesignTokens.cardText,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 22,
-                                    ),
-                                  ),
-                                  Text(
-                                    review.when,
-                                    style: const TextStyle(
-                                      color: Color(0xFF858585),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    for (var i = 1; i <= 5; i++)
-                                      Icon(
-                                        Icons.star,
-                                        size: 20,
-                                        color: i <= review.rating
-                                            ? DesignTokens.studioYellow
-                                            : const Color(0xFFBDBDBD),
-                                      ),
-                                  ],
-                                ),
-                                Text(
-                                  'Rated ${review.rating}.0/5.0 by users',
-                                  style: const TextStyle(
-                                    color: Color(0xFF757575),
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          '"${review.text}"',
-                          style: const TextStyle(
-                            color: DesignTokens.cardText,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        const Divider(
-                          height: 1,
-                          color: DesignTokens.studioYellow,
-                        ),
-                        Row(
-                          children: [
-                            TextButton.icon(
-                              onPressed: widget.onReply,
-                              style: TextButton.styleFrom(
-                                foregroundColor: DesignTokens.cardText,
-                                padding: EdgeInsets.zero,
-                              ),
-                              icon: const Icon(Icons.reply, size: 18),
-                              label: const Text('Reply'),
-                            ),
-                            const Spacer(),
-                            const Text(
-                              'Show on public profile',
-                              style: TextStyle(
-                                color: Color(0xFF858585),
-                                fontSize: 13,
-                              ),
-                            ),
-                            Switch.adaptive(
-                              value: _public,
-                              onChanged: (v) => setState(() => _public = v),
-                              activeTrackColor: DesignTokens.studioYellow,
-                              activeThumbColor: Colors.white,
-                              inactiveTrackColor: const Color(0xFFB0B0B0),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
-          ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                _ActionTile(
+                  icon: Icons.phone,
+                  label: 'Call',
+                  onTap: () => _soon('Calling'),
+                ),
+                const SizedBox(width: 12),
+                _ActionTile(
+                  icon: Icons.chat_bubble,
+                  label: 'Message',
+                  onTap: () => _soon('Messaging'),
+                ),
+                const SizedBox(width: 12),
+                _ActionTile(
+                  icon: Icons.email,
+                  label: 'Email',
+                  onTap: () => _soon('Email'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: _cardDecoration,
+              child: Column(
+                children: [
+                  _InfoRow(label: 'Phone', value: d.phone),
+                  const SizedBox(height: 12),
+                  _InfoRow(label: 'Email', value: d.email),
+                ],
+              ),
+            ),
+            const SizedBox(height: 28),
+            Text('History', style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              decoration: _cardDecoration,
+              child: Column(
+                children: [
+                  for (var i = 0; i < d.sessions.length; i++) ...[
+                    _SessionTile(
+                      session: d.sessions[i],
+                      onReceipt: () => _soon('Receipt viewing'),
+                    ),
+                    if (i < d.sessions.length - 1)
+                      const Divider(height: 1, color: Color(0xFFE0E0E0)),
+                  ],
+                ],
+              ),
+            ),
+            if (review != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: _cardDecoration,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                review.session,
+                                style: const TextStyle(
+                                  color: DesignTokens.cardText,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 22,
+                                ),
+                              ),
+                              Text(
+                                review.when,
+                                style: const TextStyle(
+                                  color: Color(0xFF858585),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (var i = 1; i <= 5; i++)
+                                  Icon(
+                                    Icons.star,
+                                    size: 20,
+                                    color: i <= review.rating
+                                        ? DesignTokens.studioYellow
+                                        : const Color(0xFFBDBDBD),
+                                  ),
+                              ],
+                            ),
+                            Text(
+                              'Rated ${review.rating}.0/5.0 by users',
+                              style: const TextStyle(
+                                color: Color(0xFF757575),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '"${review.text}"',
+                      style: const TextStyle(
+                        color: DesignTokens.cardText,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Divider(height: 1, color: DesignTokens.studioYellow),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: widget.onReply,
+                          style: TextButton.styleFrom(
+                            foregroundColor: DesignTokens.cardText,
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: const Icon(Icons.reply, size: 18),
+                          label: const Text('Reply'),
+                        ),
+                        const Spacer(),
+                        const Text(
+                          'Show on public profile',
+                          style: TextStyle(
+                            color: Color(0xFF858585),
+                            fontSize: 13,
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: _public,
+                          onChanged: (v) => setState(() => _public = v),
+                          activeTrackColor: DesignTokens.studioYellow,
+                          activeThumbColor: Colors.white,
+                          inactiveTrackColor: const Color(0xFFB0B0B0),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

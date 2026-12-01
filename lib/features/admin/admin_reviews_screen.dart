@@ -154,78 +154,69 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
         child: Column(
           children: [
             Expanded(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1100),
-                  child: ListView(
-                    padding: const EdgeInsets.all(24),
-                    children: [
-                      ScreenHeader(
-                        title: 'Reviews',
-                        fallbackLocation: '/admin/dashboard',
-                        onBack: widget.onBack,
-                      ),
-                      const SizedBox(height: 28),
-                      const _RatingSummaryCard(),
-                      const SizedBox(height: 28),
-                      SizedBox(
-                        height: 40,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            for (final (category, label) in _filters) ...[
-                              _ReviewFilterChip(
-                                label: label,
-                                selected: _selectedCategory == category,
-                                onSelected: () {
-                                  setState(() {
-                                    _selectedCategory = category;
-                                  });
-                                },
-                              ),
-                              if (category != ReviewCategory.convocation)
-                                const SizedBox(width: 10),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      if (visibleReviews.isEmpty)
-                        const Card(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text(
-                              'No reviews in this category yet.',
-                              style: TextStyle(color: DesignTokens.cardText),
-                            ),
-                          ),
-                        )
-                      else
-                        for (final review in visibleReviews) ...[
-                          _ReviewCard(
-                            review: review,
-                            reply: _replies[review.id] ?? review.adminReply,
-                            isEditing: _editingId == review.id,
-                            replyController: _replyController,
-                            isPublic:
-                                _publicVisibility[review.id] ?? review.isPublic,
-                            onReplyPressed: () => _startEditing(review),
-                            onPublicProfileChanged: (value) {
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  ScreenHeader(
+                    title: 'Reviews',
+                    fallbackLocation: '/admin/dashboard',
+                    onBack: widget.onBack,
+                  ),
+                  const SizedBox(height: 28),
+                  const _RatingSummaryCard(),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    height: 40,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final (category, label) in _filters) ...[
+                          _ReviewFilterChip(
+                            label: label,
+                            selected: _selectedCategory == category,
+                            onSelected: () {
                               setState(() {
-                                _publicVisibility[review.id] = value;
+                                _selectedCategory = category;
                               });
-                              widget.onPublicProfileChanged?.call(
-                                review,
-                                value,
-                              );
                             },
                           ),
-                          const SizedBox(height: 20),
+                          if (category != ReviewCategory.convocation)
+                            const SizedBox(width: 10),
                         ],
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 20),
+                  if (visibleReviews.isEmpty)
+                    const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'No reviews in this category yet.',
+                          style: TextStyle(color: DesignTokens.cardText),
+                        ),
+                      ),
+                    )
+                  else
+                    for (final review in visibleReviews) ...[
+                      _ReviewCard(
+                        review: review,
+                        reply: _replies[review.id] ?? review.adminReply,
+                        isEditing: _editingId == review.id,
+                        replyController: _replyController,
+                        isPublic:
+                            _publicVisibility[review.id] ?? review.isPublic,
+                        onReplyPressed: () => _startEditing(review),
+                        onPublicProfileChanged: (value) {
+                          setState(() {
+                            _publicVisibility[review.id] = value;
+                          });
+                          widget.onPublicProfileChanged?.call(review, value);
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+                ],
               ),
             ),
             if (_editingId != null)
@@ -247,47 +238,42 @@ class _ReplyActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 56,
-                  child: FilledButton(
-                    onPressed: onCancel,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFC0392B),
-                      foregroundColor: Colors.white,
-                    ),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
+      child: Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 56,
+              child: FilledButton(
+                onPressed: onCancel,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFC0392B),
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: SizedBox(
-                  height: 56,
-                  child: FilledButton(
-                    onPressed: onSend,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: DesignTokens.studioYellow,
-                      foregroundColor: DesignTokens.cardText,
-                    ),
-                    child: const Text(
-                      'Send reply',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: SizedBox(
+              height: 56,
+              child: FilledButton(
+                onPressed: onSend,
+                style: FilledButton.styleFrom(
+                  backgroundColor: DesignTokens.studioYellow,
+                  foregroundColor: DesignTokens.cardText,
+                ),
+                child: const Text(
+                  'Send reply',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

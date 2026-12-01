@@ -69,15 +69,22 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
               ),
             ),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48)
+                    .clamp(0.0, double.infinity)
+                    .toDouble(),
+                minWidth: (constraints.maxWidth - 48)
+                    .clamp(0.0, double.infinity)
+                    .toDouble(),
+              ),
               child: Form(
                 key: _formKey,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(

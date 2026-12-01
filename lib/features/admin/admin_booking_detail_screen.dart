@@ -18,11 +18,13 @@ class AdminBookingDetailScreen extends StatefulWidget {
     required this.bookingRef,
     this.stage = PaymentStage.deposit,
     this.store,
+    this.backLocation = '/admin/bookings',
   });
 
   final String bookingRef;
   final PaymentStage stage;
   final BookingStore? store;
+  final String backLocation;
 
   @override
   State<AdminBookingDetailScreen> createState() =>
@@ -192,78 +194,60 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
         return Scaffold(
           backgroundColor: DesignTokens.background,
           body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              const AppBackButton(
-                                fallbackLocation: '/admin/bookings',
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Booking',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          if (_banner != null) ...[
-                            _Banner(text: _banner!, success: _bannerIsSuccess),
-                            const SizedBox(height: 16),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Booking ref',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium,
-                                    ),
-                                    Text(
-                                      p.bookingRef,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              PaymentStatusPill(status: p.status),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _CustomerCard(payment: p),
-                          const SizedBox(height: 16),
-                          _PaymentCard(
-                            payment: p,
-                            onExpandReceipt: _expandReceipt,
+                          AppBackButton(fallbackLocation: widget.backLocation),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Booking',
+                            style: Theme.of(context).textTheme.headlineMedium,
                           ),
                         ],
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: _buildActions(p),
-                    ),
-                  ],
+                      const SizedBox(height: 12),
+                      if (_banner != null) ...[
+                        _Banner(text: _banner!, success: _bannerIsSuccess),
+                        const SizedBox(height: 16),
+                      ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Booking ref',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                Text(
+                                  p.bookingRef,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PaymentStatusPill(status: p.status),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _CustomerCard(payment: p),
+                      const SizedBox(height: 16),
+                      _PaymentCard(payment: p, onExpandReceipt: _expandReceipt),
+                    ],
+                  ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  child: _buildActions(p),
+                ),
+              ],
             ),
           ),
         );

@@ -8,6 +8,7 @@ import 'models/my_booking.dart';
 import '../../core/auth/customer_session.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import '../admin/admin_social_media_screen.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({
@@ -40,133 +41,93 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListenableBuilder(
-              listenable: CustomerSession.instance,
-              builder: (context, _) {
-                final session = CustomerSession.instance;
-                final profile = session.isAuthenticated
-                    ? session.currentUser
-                    : null;
-                final name = _profileValue(profile?.name, widget.name);
-                final email = _profileValue(profile?.email, widget.email);
-                final phone = _profileValue(profile?.phone, widget.phone);
+        child: ListenableBuilder(
+          listenable: CustomerSession.instance,
+          builder: (context, _) {
+            final session = CustomerSession.instance;
+            final profile = session.isAuthenticated
+                ? session.currentUser
+                : null;
+            final name = _profileValue(profile?.name, widget.name);
+            final email = _profileValue(profile?.email, widget.email);
+            final phone = _profileValue(profile?.phone, widget.phone);
 
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
-                  children: [
-                    const ScreenHeader(
-                      title: 'Profile',
-                      fallbackLocation: '/customer/home',
-                    ),
-                    const SizedBox(height: 20),
-                    if (!session.isAuthenticated)
-                      Card(
-                        color: Colors.white,
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            children: [
-                              const Icon(
-                                Icons.lock_outline,
-                                size: 36,
-                                color: DesignTokens.cardText,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Sign in to view your profile',
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  color: DesignTokens.cardText,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Please sign in or sign up first to access your customer profile.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: const Color(0xFF858585),
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else ...[
-                      Row(
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+              children: [
+                const ScreenHeader(
+                  title: 'Profile',
+                  fallbackLocation: '/customer/home',
+                ),
+                const SizedBox(height: 20),
+                if (!session.isAuthenticated)
+                  Card(
+                    color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
                         children: [
-                          CircleAvatar(
-                            radius: 42,
-                            backgroundColor: DesignTokens.studioYellow,
-                            foregroundColor: DesignTokens.cardText,
-                            child: Text(
-                              name.isEmpty ? 'D' : name[0].toUpperCase(),
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                color: DesignTokens.cardText,
-                                fontSize: 38,
-                              ),
-                            ),
+                          const Icon(
+                            Icons.lock_outline,
+                            size: 36,
+                            color: DesignTokens.cardText,
                           ),
-                          const SizedBox(width: 18),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  name,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    color: Colors.white,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  email,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: 12),
+                          Text(
+                            'Sign in to view your profile',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: DesignTokens.cardText,
+                              fontWeight: FontWeight.bold,
                             ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Please sign in or sign up first to access your customer profile.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: const Color(0xFF858585),
+                            ),
+                            textAlign: TextAlign.center,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 22),
-                      _ProfileContactCard(phone: phone, email: email),
-                      const SizedBox(height: 28),
-                      Text(
-                        'Upcoming shoots',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontSize: 28,
+                    ),
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 42,
+                        backgroundColor: DesignTokens.studioYellow,
+                        foregroundColor: DesignTokens.cardText,
+                        child: Text(
+                          name.isEmpty ? 'D' : name[0].toUpperCase(),
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: DesignTokens.cardText,
+                            fontSize: 38,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      _UpcomingShoots(signedIn: widget.signedIn),
-                      const SizedBox(height: 28),
-                      Text(
-                        'Booking history',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontSize: 28,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const _BookingHistory(),
-                      const SizedBox(height: 28),
-                      Text(
-                        'Settings',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontSize: 28,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Card(
-                        color: const Color.fromARGB(255, 255, 255, 255),
+                      const SizedBox(width: 18),
+                      Expanded(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text(
+                              name,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                color: DesignTokens.cardText,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              email,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: const Color(0xFF858585),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
                             _ProfileSettingRow(
                               icon: Icons.person_outline,
                               label: 'Personal details',
@@ -180,41 +141,105 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 28),
-                      Text(
-                        'Stay connected',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontSize: 28,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Card(
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    'Stay connected',
+                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                  ),
+                  const SizedBox(height: 12),
+                  ListenableBuilder(
+                    listenable: SocialLinkStore.instance,
+                    builder: (context, _) {
+                      final publicLinks = SocialLinkStore.instance.publicLinks;
+                      if (publicLinks.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Card(
                         color: Colors.white,
                         child: Column(
-                          children: [
-                            _SocialLinkRow(
-                              label: 'Facebook',
-                              icon: Icons.facebook,
-                              onTap: () => _openSocialLink(
-                                Uri.parse('https://www.facebook.com/'),
-                              ),
-                            ),
-                            _SocialLinkRow(
-                              label: 'Instagram',
-                              icon: Icons.camera_alt_outlined,
-                              onTap: () => _openSocialLink(
-                                Uri.parse('https://www.instagram.com/'),
-                              ),
-                            ),
-                          ],
+                          children: publicLinks.map((link) {
+                            return _SocialLinkRow(
+                              label: link.app,
+                              icon: _iconForApp(link.app),
+                              onTap: () => _openSocialLink(Uri.parse(link.url)),
+                            );
+                          }).toList(),
                         ),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 22),
+                  _ProfileContactCard(phone: phone, email: email),
+                  const SizedBox(height: 28),
+                  Text(
+                    'Upcoming shoots',
+                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                  ),
+                  const SizedBox(height: 12),
+                  _UpcomingShoots(signedIn: widget.signedIn),
+                  const SizedBox(height: 28),
+                  Text(
+                    'Booking history',
+                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                  ),
+                  const SizedBox(height: 12),
+                  const _BookingHistory(),
+                  const SizedBox(height: 28),
+                  Text(
+                    'Settings',
+                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    color: const Color.fromARGB(255, 255, 255, 255),
+                    child: Column(
+                      children: [
+                        _ProfileSettingRow(
+                          icon: Icons.person_outline,
+                          label: 'Personal details',
+                          onTap: _editProfile,
+                        ),
+                        _ProfileSettingRow(
+                          icon: Icons.favorite_border,
+                          label: 'Saved',
+                          onTap: () => _showMessage('Saved photoshoots'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    'Stay connected',
+                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    color: Colors.white,
+                    child: Column(
+                      children: [
+                        _SocialLinkRow(
+                          label: 'Facebook',
+                          icon: Icons.facebook,
+                          onTap: () => _openSocialLink(
+                            Uri.parse('https://www.facebook.com/'),
+                          ),
+                        ),
+                        _SocialLinkRow(
+                          label: 'Instagram',
+                          icon: Icons.camera_alt_outlined,
+                          onTap: () => _openSocialLink(
+                            Uri.parse('https://www.instagram.com/'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -264,6 +289,17 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         const SnackBar(content: Text('Could not open this social link.')),
       );
     }
+  }
+
+  IconData _iconForApp(String app) {
+    return switch (app) {
+      'Instagram' => Icons.camera_alt_outlined,
+      'Facebook' => Icons.facebook,
+      'WhatsApp' => Icons.chat_outlined,
+      'YouTube' => Icons.play_circle_outline,
+      'Website' => Icons.language,
+      _ => Icons.link,
+    };
   }
 }
 

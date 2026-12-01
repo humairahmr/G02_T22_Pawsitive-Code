@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import 'customer_calendar.dart';
 
@@ -20,6 +19,12 @@ class CustomerHomeScreen extends StatefulWidget {
 }
 
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
+  static const _promotions = [
+    ('Wedding Season', Icons.favorite, Color(0xFF786256)),
+    ('Family Moments', Icons.family_restroom, Color(0xFF7C8B6B)),
+    ('Graduation Day', Icons.school, Color(0xFF5C7882)),
+  ];
+
   static const _categories = [
     ('Wedding', Icons.favorite, Color(0xFF786256), Color(0xFF352C29)),
     ('Maternity', Icons.child_friendly, Color(0xFF7C8B6B), Color(0xFF3B4A3C)),
@@ -42,151 +47,121 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Good morning, ${widget.username}!',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: Colors.white,
-                              fontSize: 16,
-                            ),
-                          ),
-                          Text(
-                            'Capture your moments',
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontSize: 34,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    CircleAvatar(
-                      radius: 34,
-                      backgroundColor: DesignTokens.studioYellow,
-                      foregroundColor: DesignTokens.cardText,
-                      child: Text(
-                        widget.avatarInitial,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: DesignTokens.cardText,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Good morning, ${widget.username}!',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: Colors.white,
+                          fontSize: 16,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                ListenableBuilder(
-                  listenable: studioRepository,
-                  builder: (context, _) {
-                    final promotions = studioRepository.promotions;
-                    if (promotions.isEmpty) return const SizedBox.shrink();
-                    final current = _currentBanner
-                        .clamp(0, promotions.length - 1)
-                        .toInt();
-                    return Column(
-                      children: [
-                        SizedBox(
-                          height: 164,
-                          child: PageView.builder(
-                            controller: _bannerController,
-                            itemCount: promotions.length,
-                            onPageChanged: (index) {
-                              setState(() => _currentBanner = index);
-                            },
-                            itemBuilder: (context, index) {
-                              final promotion = promotions[index];
-                              return _PromotionCarouselCard(
-                                title: promotion.offer == null
-                                    ? promotion.title
-                                    : '${promotion.title} · ${promotion.offer}',
-                                icon: promotion.icon,
-                                startColor: promotion.startColor,
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (
-                              var index = 0;
-                              index < promotions.length;
-                              index++
-                            )
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                width: index == current ? 18 : 8,
-                                height: 8,
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: index == current
-                                      ? DesignTokens.studioYellow
-                                      : Colors.white54,
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 30),
-                Text(
-                  'Book for photoshoots',
-                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    for (
-                      var index = 0;
-                      index < _categories.length;
-                      index++
-                    ) ...[
-                      if (index > 0) const SizedBox(width: 12),
-                      Expanded(
-                        child: _PhotoCategoryCard(
-                          title: _categories[index].$1,
-                          icon: _categories[index].$2,
-                          startColor: _categories[index].$3,
-                          endColor: _categories[index].$4,
-                          onTap: () => context.go(
-                            '/customer/booking?category=${Uri.encodeQueryComponent(_categories[index].$1)}',
-                          ),
+                      Text(
+                        'Capture your moments',
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          fontSize: 34,
                         ),
                       ),
                     ],
-                  ],
-                ),
-                const SizedBox(height: 28),
-                CustomerCalendar(
-                  initialDate: DateTime(2026, 10, 8),
-                  compact: true,
-                  onDateSelected: (date) => context.go(
-                    '/customer/calendar?date=${date.toIso8601String()}',
                   ),
                 ),
-                const SizedBox(height: 22),
-                const _MiniPortraitBanner(),
+                CircleAvatar(
+                  radius: 34,
+                  backgroundColor: DesignTokens.studioYellow,
+                  foregroundColor: DesignTokens.cardText,
+                  child: Text(
+                    widget.avatarInitial,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: DesignTokens.cardText,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
               ],
             ),
-          ),
+            const SizedBox(height: 22),
+            SizedBox(
+              height: 164,
+              child: PageView.builder(
+                controller: _bannerController,
+                itemCount: _promotions.length,
+                onPageChanged: (index) {
+                  setState(() {
+                    _currentBanner = index;
+                  });
+                },
+                itemBuilder: (context, index) {
+                  final promotion = _promotions[index];
+                  return _PromotionCarouselCard(
+                    title: promotion.$1,
+                    icon: promotion.$2,
+                    startColor: promotion.$3,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var index = 0; index < _promotions.length; index++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: index == _currentBanner ? 18 : 8,
+                    height: 8,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      color: index == _currentBanner
+                          ? DesignTokens.studioYellow
+                          : Colors.white54,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 30),
+            Text(
+              'Book for photoshoots',
+              style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                for (var index = 0; index < _categories.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 12),
+                  Expanded(
+                    child: _PhotoCategoryCard(
+                      title: _categories[index].$1,
+                      icon: _categories[index].$2,
+                      startColor: _categories[index].$3,
+                      endColor: _categories[index].$4,
+                      onTap: () => context.go(
+                        '/customer/booking?category=${Uri.encodeQueryComponent(_categories[index].$1)}',
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 28),
+            CustomerCalendar(
+              initialDate: DateTime(2026, 10, 8),
+              compact: true,
+              onDateSelected: (date) => context.go(
+                '/customer/calendar?date=${date.toIso8601String()}',
+              ),
+            ),
+            const SizedBox(height: 22),
+            const _MiniPortraitBanner(),
+          ],
         ),
       ),
     );

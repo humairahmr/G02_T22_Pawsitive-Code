@@ -50,38 +50,32 @@ class AdminDashboardScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                _DashboardHeader(
-                  username: trimmedUsername,
-                  avatarLetter: avatarLetter,
-                ),
-                const SizedBox(height: 28),
-                const _MetricsGrid(),
-                const SizedBox(height: 32),
-                Text(
-                  'Needs attention',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontSize: 30),
-                ),
-                const SizedBox(height: 14),
-                _PaymentAlert(onTap: onPaymentReviewTap),
-                const SizedBox(height: 32),
-                Text(
-                  'Today’s schedule',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontSize: 30),
-                ),
-                const SizedBox(height: 14),
-                _TodaySchedule(schedule: _schedule, onTap: onScheduleTap),
-              ],
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            _DashboardHeader(
+              username: trimmedUsername,
+              avatarLetter: avatarLetter,
             ),
-          ),
+            const SizedBox(height: 28),
+            const _MetricsGrid(),
+            const SizedBox(height: 32),
+            Text(
+              'Needs attention',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontSize: 30),
+            ),
+            const SizedBox(height: 14),
+            _PaymentAlert(onTap: onPaymentReviewTap),
+            const SizedBox(height: 32),
+            Text(
+              'Today’s schedule',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontSize: 30),
+            ),
+            const SizedBox(height: 14),
+            _TodaySchedule(schedule: _schedule, onTap: onScheduleTap),
+          ],
         ),
       ),
     );
@@ -271,7 +265,7 @@ class _PaymentAlert extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Payment pending',
+                      'Pending verification',
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: DesignTokens.cardText,
                         fontSize: 20,

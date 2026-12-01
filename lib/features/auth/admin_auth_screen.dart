@@ -71,165 +71,159 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final horizontalPadding = constraints.maxWidth < 480 ? 24.0 : 40.0;
             final footerGap = (constraints.maxHeight - (_isSignUp ? 720 : 640))
                 .clamp(48.0, 220.0)
                 .toDouble();
             return SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: 24,
-              ),
+              padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 48,
+                  minHeight: (constraints.maxHeight - 48)
+                      .clamp(0.0, double.infinity)
+                      .toDouble(),
+                  minWidth: (constraints.maxWidth - 48)
+                      .clamp(0.0, double.infinity)
+                      .toDouble(),
                 ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Align(
-                            alignment: Alignment.centerLeft,
-                            child: AppBackButton(fallbackLocation: '/'),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _isSignUp ? 'Get Started Now' : 'Welcome back!',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(fontSize: 38),
-                          ),
-                          const SizedBox(height: 36),
-                          // Logo (shows the old text wordmark if the image
-                          // path is wrong, so the screen never breaks)
-                          Image.asset(
-                            'Assets/image/Logo.png',
-                            height: 120,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const _StudioWordmark(),
-                          ),
-                          const SizedBox(height: 40),
-                          Text(
-                            _isSignUp
-                                ? 'Sign up to book your photography session'
-                                : 'Sign in to book your photography session',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(fontSize: 18),
-                          ),
-                          const SizedBox(height: 28),
-                          if (_isSignUp) ...[
-                            _AuthField(
-                              label: 'Name',
-                              hint: 'Enter your name',
-                              controller: _nameController,
-                              textInputAction: TextInputAction.next,
-                              validator: (value) =>
-                                  value == null || value.trim().isEmpty
-                                  ? 'Enter your name'
-                                  : null,
-                            ),
-                            const SizedBox(height: 20),
-                          ],
-                          _AuthField(
-                            label: 'Email address',
-                            hint: 'Enter your email',
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            textInputAction: TextInputAction.next,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                            ],
-                            validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                  .hasMatch(email)) {
-                                return 'Enter a valid email address';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 20),
-                          _AuthField(
-                            label: 'Password',
-                            hint: 'Enter your password',
-                            controller: _passwordController,
-                            obscureText: _obscurePassword,
-                            textInputAction: TextInputAction.done,
-                            suffixIcon: IconButton(
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                              tooltip: _obscurePassword
-                                  ? 'Show password'
-                                  : 'Hide password',
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                                color: Colors.white70,
-                              ),
-                            ),
-                            validator: (value) {
-                              if ((value ?? '').length < 8) {
-                                return 'Use at least 8 characters';
-                              }
-                              return null;
-                            },
-                            onFieldSubmitted: (_) => _submit(),
-                          ),
-                          const SizedBox(height: 16),
-                          if (_isSignUp)
-                            _TermsConsent(
-                              accepted: _acceptedTerms,
-                              onChanged: (value) {
-                                setState(() {
-                                  _acceptedTerms = value ?? false;
-                                });
-                              },
-                              onTermsTap: widget.onTermsTap,
-                              onPrivacyTap: widget.onPrivacyTap,
-                            )
-                          else
-                            _RememberCheckbox(
-                              value: _rememberFor30Days,
-                              onChanged: (value) {
-                                setState(() {
-                                  _rememberFor30Days = value ?? false;
-                                });
-                              },
-                            ),
-                          const SizedBox(height: 24),
-                          SizedBox(
-                            height: 56,
-                            child: FilledButton(
-                              onPressed: _submit,
-                              child: Text(
-                                _isSignUp ? 'Sign Up' : 'Login',
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                              ),
-                            ),
-                          ),
-                          SizedBox(height: footerGap),
-                          _ModeSwitcher(
-                            isSignUp: _isSignUp,
-                            onTap: _toggleMode,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: AppBackButton(fallbackLocation: '/'),
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _isSignUp ? 'Get Started Now' : 'Welcome back!',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontSize: 38),
+                      ),
+                      const SizedBox(height: 36),
+                      // Logo (shows the old text wordmark if the image
+                      // path is wrong, so the screen never breaks)
+                      Image.asset(
+                        'Assets/image/Logo.png',
+                        height: 120,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const _StudioWordmark(),
+                      ),
+                      const SizedBox(height: 40),
+                      Text(
+                        _isSignUp
+                            ? 'Sign up to book your photography session'
+                            : 'Sign in to book your photography session',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyLarge
+                            ?.copyWith(fontSize: 18),
+                      ),
+                      const SizedBox(height: 28),
+                      if (_isSignUp) ...[
+                        _AuthField(
+                          label: 'Name',
+                          hint: 'Enter your name',
+                          controller: _nameController,
+                          textInputAction: TextInputAction.next,
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Enter your name'
+                              : null,
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      _AuthField(
+                        label: 'Email address',
+                        hint: 'Enter your email',
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                        ],
+                        validator: (value) {
+                          final email = value?.trim() ?? '';
+                          if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                              .hasMatch(email)) {
+                            return 'Enter a valid email address';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      _AuthField(
+                        label: 'Password',
+                        hint: 'Enter your password',
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        textInputAction: TextInputAction.done,
+                        suffixIcon: IconButton(
+                          onPressed: () {
+                            setState(() {
+                              _obscurePassword = !_obscurePassword;
+                            });
+                          },
+                          tooltip: _obscurePassword
+                              ? 'Show password'
+                              : 'Hide password',
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        validator: (value) {
+                          if ((value ?? '').length < 8) {
+                            return 'Use at least 8 characters';
+                          }
+                          return null;
+                        },
+                        onFieldSubmitted: (_) => _submit(),
+                      ),
+                      const SizedBox(height: 16),
+                      if (_isSignUp)
+                        _TermsConsent(
+                          accepted: _acceptedTerms,
+                          onChanged: (value) {
+                            setState(() {
+                              _acceptedTerms = value ?? false;
+                            });
+                          },
+                          onTermsTap: widget.onTermsTap,
+                          onPrivacyTap: widget.onPrivacyTap,
+                        )
+                      else
+                        _RememberCheckbox(
+                          value: _rememberFor30Days,
+                          onChanged: (value) {
+                            setState(() {
+                              _rememberFor30Days = value ?? false;
+                            });
+                          },
+                        ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        height: 56,
+                        child: FilledButton(
+                          onPressed: _submit,
+                          child: Text(
+                            _isSignUp ? 'Sign Up' : 'Login',
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: footerGap),
+                      _ModeSwitcher(isSignUp: _isSignUp, onTap: _toggleMode),
+                      const SizedBox(height: 12),
+                    ],
                   ),
                 ),
               ),

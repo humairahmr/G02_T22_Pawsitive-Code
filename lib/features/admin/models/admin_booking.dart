@@ -253,6 +253,28 @@ class BookingStore extends ChangeNotifier {
     return null;
   }
 
+  /// Resolves a schedule entry to its booking, matching by ref first, then by
+  /// client and session type.
+  AdminBooking? findForSchedule({
+    String? bookingRef,
+    required String client,
+    required String sessionType,
+  }) {
+    if (bookingRef != null) {
+      final byId = byRef(bookingRef);
+      if (byId != null) return byId;
+    }
+    final clientLower = client.trim().toLowerCase();
+    final typeLower = sessionType.trim().toLowerCase();
+    AdminBooking? clientMatch;
+    for (final b in _bookings) {
+      if (b.customerName.trim().toLowerCase() != clientLower) continue;
+      if (b.packageName.toLowerCase().contains(typeLower)) return b;
+      clientMatch ??= b;
+    }
+    return clientMatch;
+  }
+
   void add(AdminBooking booking) {
     _bookings.insert(0, booking);
     notifyListeners();

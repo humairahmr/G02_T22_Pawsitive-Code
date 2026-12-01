@@ -192,18 +192,20 @@ void main() {
     expect(submitted?.acceptedTerms, isTrue);
   });
 
-  testWidgets('auth fields remain constrained on wide layouts', (tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'auth fields expand across full available width on wide layouts',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: AdminAuthScreen()));
+      await tester.pumpWidget(const MaterialApp(home: AdminAuthScreen()));
 
-    final fieldWidth = tester.getSize(find.byType(TextFormField).first).width;
-    expect(fieldWidth, lessThanOrEqualTo(520));
-    expect(fieldWidth, greaterThan(400));
-  });
+      final fieldWidth = tester.getSize(find.byType(TextFormField).first).width;
+      expect(fieldWidth, 1280 - 48);
+    },
+  );
 
   testWidgets('admin dashboard shows metrics, alerts, and schedule actions', (
     tester,
@@ -232,11 +234,11 @@ void main() {
     expect(find.text('Pending request'), findsOneWidget);
     expect(find.text('Confirmed'), findsWidgets);
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.text('Payment pending'), findsOneWidget);
+    expect(find.text('Pending verification'), findsOneWidget);
     expect(find.text('3 payments need review'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Payment pending'));
-    await tester.tap(find.text('Payment pending'));
+    await tester.ensureVisible(find.text('Pending verification'));
+    await tester.tap(find.text('Pending verification'));
     expect(paymentReviewTapped, isTrue);
 
     await tester.scrollUntilVisible(find.text('Graduation'), 300);
@@ -247,6 +249,30 @@ void main() {
     await tester.tap(find.text('See full schedule'));
     expect(scheduleTapped, isTrue);
   });
+
+  testWidgets(
+    'dashboard Pending verification opens bookings filtered to pending verification',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await pumpAppRouter(
+        tester,
+        initialLocation: '/admin/dashboard',
+        auth: signedInAdmin(),
+      );
+
+      await tester.tap(find.text('Pending verification'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdminBookingsScreen), findsOneWidget);
+      expect(find.text('Showing 1 of 5 bookings'), findsOneWidget);
+      expect(find.text('Fong'), findsOneWidget);
+      expect(find.text('Nisa'), findsNothing);
+    },
+  );
 
   testWidgets('admin dashboard metrics expand on wide screens', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -923,4 +949,42 @@ void main() {
     expect(find.text('December 2026'), findsOneWidget);
     expect(find.text('2 bookings'), findsOneWidget);
   });
+
+  testWidgets(
+    'tapping a schedule entry shows matching status, opens booking detail, and back returns to schedule',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await pumpAppRouter(
+        tester,
+        initialLocation: '/admin/schedule',
+        auth: signedInAdmin(),
+      );
+
+      await tester.tap(find.text('13'));
+      await tester.pumpAndSettle();
+
+      // Ros's status on the schedule matches BookingStore (Rejected).
+      expect(find.text('Rejected'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Graduation'));
+      await tester.tap(find.text('Graduation'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdminBookingDetailScreen), findsOneWidget);
+      expect(find.text('BBS-261213-013'), findsOneWidget);
+      expect(find.text('Ros'), findsOneWidget);
+      expect(find.text('Rejected'), findsWidgets);
+
+      // Pressing the back (<) button returns to the schedule page.
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Schedule'), findsOneWidget);
+      expect(find.text('Graduation'), findsOneWidget);
+    },
+  );
 }

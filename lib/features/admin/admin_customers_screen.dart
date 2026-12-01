@@ -87,65 +87,59 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                Text(
-                  'Customer',
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontSize: 36),
-                ),
-                const SizedBox(height: 28),
-                _SearchBar(
-                  controller: _searchController,
-                  fallbackLocation: '/admin/dashboard',
-                  onBack: widget.onBack,
-                  onChanged: (value) {
-                    setState(() {
-                      _searchQuery = value;
-                    });
-                  },
-                  onClear: () {
-                    _searchController.clear();
-                    setState(() {
-                      _searchQuery = '';
-                    });
-                  },
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  height: 40,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final (filter, label) in _filters) ...[
-                        _FilterChip(
-                          label: label,
-                          selected: _selectedFilter == filter,
-                          onSelected: () {
-                            setState(() {
-                              _selectedFilter = filter;
-                            });
-                          },
-                        ),
-                        if (filter != CustomerBookingFilter.past)
-                          const SizedBox(width: 10),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 28),
-                _CustomerBookingsCard(
-                  bookings: bookings,
-                  onBookingSelected: widget.onBookingSelected,
-                ),
-              ],
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(
+              'Customer',
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(fontSize: 36),
             ),
-          ),
+            const SizedBox(height: 28),
+            _SearchBar(
+              controller: _searchController,
+              fallbackLocation: '/admin/dashboard',
+              onBack: widget.onBack,
+              onChanged: (value) {
+                setState(() {
+                  _searchQuery = value;
+                });
+              },
+              onClear: () {
+                _searchController.clear();
+                setState(() {
+                  _searchQuery = '';
+                });
+              },
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final (filter, label) in _filters) ...[
+                    _FilterChip(
+                      label: label,
+                      selected: _selectedFilter == filter,
+                      onSelected: () {
+                        setState(() {
+                          _selectedFilter = filter;
+                        });
+                      },
+                    ),
+                    if (filter != CustomerBookingFilter.past)
+                      const SizedBox(width: 10),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 28),
+            _CustomerBookingsCard(
+              bookings: bookings,
+              onBookingSelected: widget.onBookingSelected,
+            ),
+          ],
         ),
       ),
     );
