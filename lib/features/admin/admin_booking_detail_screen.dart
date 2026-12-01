@@ -87,19 +87,16 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
       PaymentStatus.paid => 'Booking confirmed',
       PaymentStatus.rejected => 'Booking rejected & calendar slot freed',
       PaymentStatus.cancelled => 'Booking cancelled & calendar slot freed',
-      PaymentStatus.unpaid || PaymentStatus.pendingVerification =>
-        '${next.stageLabel} status updated',
+      PaymentStatus.unpaid ||
+      PaymentStatus.pendingVerification => '${next.stageLabel} status updated',
     };
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<bool> _confirmSlotConflict(PaymentReview payment) async {
     if (payment.stage != PaymentStage.deposit) return true;
-    final booking = studioRepository.customerBookings.byRef(
-      payment.bookingRef,
-    );
+    final booking = studioRepository.customerBookings.byRef(payment.bookingRef);
     if (booking == null ||
         studioRepository.isSlotAvailable(
           booking.when,
@@ -111,21 +108,21 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     }
 
     await showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Schedule conflict'),
-            content: const Text(
-              'This booking overlaps another shoot or a studio blockout. '
-              'Resolve the conflict before confirming it.',
-            ),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Got it'),
-              ),
-            ],
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Schedule conflict'),
+        content: const Text(
+          'This booking overlaps another shoot or a studio blockout. '
+          'Resolve the conflict before confirming it.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
           ),
-        );
+        ],
+      ),
+    );
     return false;
   }
 

@@ -676,7 +676,7 @@ class _StarRating extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-        return Semantics(
+    return Semantics(
       label: 'Rated $rating out of 5 stars',
       excludeSemantics: true,
       child: Column(

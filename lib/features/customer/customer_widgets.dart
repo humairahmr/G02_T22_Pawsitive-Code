@@ -286,9 +286,7 @@ class CustomerBottomBar extends StatelessWidget {
                           children: [
                             SizedBox.square(
                               dimension: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                              ),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                             SizedBox(width: 10),
                             Text(
@@ -830,24 +828,24 @@ class ReceiptUploadBox extends StatelessWidget {
                     ),
                   ),
                 ] else ...[
-                const Icon(
-                  Icons.upload_outlined,
-                  color: DesignTokens.studioYellow,
-                  size: 40,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Tap to upload receipt',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
+                  const Icon(
+                    Icons.upload_outlined,
+                    color: DesignTokens.studioYellow,
+                    size: 40,
                   ),
-                ),
-                Text(
-                  'JPG or PNG · max 5 MB',
-                  style: TextStyle(color: mutedText),
-                ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tap to upload receipt',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
+                    ),
+                  ),
+                  Text(
+                    'JPG or PNG · max 5 MB',
+                    style: TextStyle(color: mutedText),
+                  ),
                 ],
               ],
             ),

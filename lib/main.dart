@@ -3,14 +3,14 @@ import 'package:flutter/material.dart';
 import 'core/state/studio_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
+
 import 'package:firebase_core/firebase_core.dart';
+
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await studioRepository.load();
   runApp(const BlackboxStudioApp());
 }

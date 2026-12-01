@@ -80,9 +80,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
     if (!_canComplete) {
       const message = 'Please attach a payment receipt before continuing.';
       setState(() => _inputError = message);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(message)));
       return;
     }
 
@@ -99,9 +98,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         )) {
       const message =
           'This slot has just been booked or blocked by the studio. Please select another time.';
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(message)));
       return;
     }
 
@@ -245,8 +243,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                 child: Text(
                   _inputError ??
                       (_receipt == null
-                      ? '${widget.completeLabel} unlocks after you attach a receipt.'
-                      : 'Receipt attached. You can complete your booking.'),
+                          ? '${widget.completeLabel} unlocks after you attach a receipt.'
+                          : 'Receipt attached. You can complete your booking.'),
                   style: TextStyle(
                     color: _inputError != null
                         ? customerRed
