@@ -174,6 +174,13 @@ class MyBookingStore extends ChangeNotifier {
     return null;
   }
 
+  void replaceAll(List<MyBooking> bookings) {
+    _mine
+      ..clear()
+      ..addAll(bookings);
+    notifyListeners();
+  }
+
   AdminBooking? paymentsOf(String ref) => payments.byRef(ref);
 
   List<MyBooking> on(DateTime day) =>
@@ -187,6 +194,18 @@ class MyBookingStore extends ChangeNotifier {
           a != null &&
           customerStatus(a) != CustomerStatus.cancelled;
     }).toList();
+  }
+
+  List<MyBooking> historyAt(DateTime now) {
+    final history = bookings.where((booking) {
+      final adminBooking = paymentsOf(booking.ref);
+      final status = adminBooking == null
+          ? CustomerStatus.paymentDue
+          : customerStatus(adminBooking);
+      return booking.when.isBefore(now) || status == CustomerStatus.cancelled;
+    }).toList();
+    history.sort((a, b) => b.when.compareTo(a.when));
+    return history;
   }
 
   String nextRef(DateTime when) {
@@ -282,6 +301,12 @@ class MyBookingStore extends ChangeNotifier {
             clearReceipt: !qr,
           ),
     );
+  }
+
+  @override
+  void dispose() {
+    payments.removeListener(notifyListeners);
+    super.dispose();
   }
 }
 

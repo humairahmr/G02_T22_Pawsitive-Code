@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import 'customer_calendar.dart';
 
@@ -19,12 +20,6 @@ class CustomerHomeScreen extends StatefulWidget {
 }
 
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
-  static const _promotions = [
-    ('Make it timeless', Icons.favorite_outline, Color(0xFF465047)),
-    ('Every frame tells a story', Icons.camera_alt_outlined, Color(0xFF70594A)),
-    ('Memories to keep', Icons.auto_awesome_outlined, Color(0xFF5C5360)),
-  ];
-
   static const _categories = [
     ('Wedding', Icons.favorite, Color(0xFF786256), Color(0xFF352C29)),
     ('Maternity', Icons.child_friendly, Color(0xFF7C8B6B), Color(0xFF3B4A3C)),
@@ -92,44 +87,64 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   ],
                 ),
                 const SizedBox(height: 22),
-                SizedBox(
-                  height: 164,
-                  child: PageView.builder(
-                    controller: _bannerController,
-                    itemCount: _promotions.length,
-                    onPageChanged: (index) {
-                      setState(() {
-                        _currentBanner = index;
-                      });
-                    },
-                    itemBuilder: (context, index) {
-                      final promotion = _promotions[index];
-                      return _PromotionCarouselCard(
-                        title: promotion.$1,
-                        icon: promotion.$2,
-                        startColor: promotion.$3,
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var index = 0; index < _promotions.length; index++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: index == _currentBanner ? 18 : 8,
-                        height: 8,
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        decoration: BoxDecoration(
-                          color: index == _currentBanner
-                              ? DesignTokens.studioYellow
-                              : Colors.white54,
-                          borderRadius: BorderRadius.circular(99),
+                ListenableBuilder(
+                  listenable: studioRepository,
+                  builder: (context, _) {
+                    final promotions = studioRepository.promotions;
+                    if (promotions.isEmpty) return const SizedBox.shrink();
+                    final current = _currentBanner
+                        .clamp(0, promotions.length - 1)
+                        .toInt();
+                    return Column(
+                      children: [
+                        SizedBox(
+                          height: 164,
+                          child: PageView.builder(
+                            controller: _bannerController,
+                            itemCount: promotions.length,
+                            onPageChanged: (index) {
+                              setState(() => _currentBanner = index);
+                            },
+                            itemBuilder: (context, index) {
+                              final promotion = promotions[index];
+                              return _PromotionCarouselCard(
+                                title: promotion.offer == null
+                                    ? promotion.title
+                                    : '${promotion.title} · ${promotion.offer}',
+                                icon: promotion.icon,
+                                startColor: promotion.startColor,
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                  ],
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (
+                              var index = 0;
+                              index < promotions.length;
+                              index++
+                            )
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                width: index == current ? 18 : 8,
+                                height: 8,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: index == current
+                                      ? DesignTokens.studioYellow
+                                      : Colors.white54,
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 30),
                 Text(

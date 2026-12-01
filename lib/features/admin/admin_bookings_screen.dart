@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'admin_filter.dart';
@@ -45,7 +46,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     (PaymentStatus.cancelled, 'Cancelled'),
   ];
 
-  BookingStore get _store => widget.store ?? bookingStore;
+  BookingStore get _store => widget.store ?? studioRepository.bookings;
 
   @override
   void dispose() {
@@ -106,7 +107,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _store,
+      listenable: widget.store == null ? studioRepository : _store,
       builder: (context, _) {
         final all = _store.bookings;
         final visible = _visible(all);

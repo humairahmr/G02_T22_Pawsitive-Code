@@ -247,6 +247,11 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             reference: d.ref,
             amount: d.deposit,
             total: d.total,
+            slotDate: d.when,
+            timeSlot: timeLabel(d.when),
+            slotDuration: Duration(
+              minutes: (d.package.durationHours * 60).round(),
+            ),
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
             onComplete: (method, {receiptBytes, receiptFileName}) {
               myBookingStore.create(

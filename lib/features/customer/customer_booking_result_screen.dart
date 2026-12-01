@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
 import 'customer_widgets.dart';
@@ -23,9 +24,9 @@ class CustomerBookingResultScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = store ?? myBookingStore;
+    final s = store ?? studioRepository.customerBookings;
     return ListenableBuilder(
-      listenable: s,
+      listenable: store == null ? studioRepository : s,
       builder: (context, _) {
         final mine = s.byRef(bookingRef);
         final admin = s.paymentsOf(bookingRef);

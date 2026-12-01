@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/payment_review.dart' show formatRm;
@@ -19,7 +20,7 @@ class AdminPackagesScreen extends StatefulWidget {
 class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
   PackageCategory? _filter;
 
-  PackageStore get _store => widget.store ?? packageStore;
+  PackageStore get _store => widget.store ?? studioRepository.packages;
 
   static const _filters = <(PackageCategory?, String)>[
     (null, 'All'),
@@ -32,7 +33,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _store,
+      listenable: widget.store == null ? studioRepository : _store,
       builder: (context, _) {
         final items = _store.packages
             .where((p) => _filter == null || p.category == _filter)

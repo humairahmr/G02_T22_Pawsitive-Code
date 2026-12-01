@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
-import '../admin/models/studio_package.dart';
 import 'models/my_booking.dart';
 
 @immutable
@@ -153,7 +153,7 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
                               height: index.isEven ? 260 : 200,
                               onTap: () {
                                 final pkg = resolvePackage(
-                                  packageStore,
+                                  studioRepository.packages,
                                   category: style.category,
                                 );
                                 context.go('/customer/packages/${pkg.id}');

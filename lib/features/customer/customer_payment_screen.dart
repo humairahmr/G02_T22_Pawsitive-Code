@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
 import 'customer_widgets.dart';
@@ -17,6 +18,9 @@ class CustomerPaymentScreen extends StatefulWidget {
     this.title = 'Payment',
     this.firstStepLabel,
     this.completeLabel = 'Complete booking',
+    this.slotDate,
+    this.timeSlot,
+    this.slotDuration = const Duration(hours: 1),
   });
 
   final String reference;
@@ -31,6 +35,9 @@ class CustomerPaymentScreen extends StatefulWidget {
   /// null = no stepper (used for the balance payment).
   final String? firstStepLabel;
   final String completeLabel;
+  final DateTime? slotDate;
+  final String? timeSlot;
+  final Duration slotDuration;
   final void Function(
     PaymentMethod method, {
     Uint8List? receiptBytes,
@@ -45,14 +52,92 @@ class CustomerPaymentScreen extends StatefulWidget {
 class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   PaymentMethod _method = PaymentMethod.qrCode;
   SelectedReceiptImage? _receipt;
+  bool _isPickingReceipt = false;
+  bool _isSubmitting = false;
+  String? _inputError;
 
   bool get _isQr => _method == PaymentMethod.qrCode;
   bool get _canComplete => !_isQr || _receipt != null;
 
   Future<void> _pick() async {
-    final receipt = await selectReceiptImage(context);
-    if (receipt == null || !mounted) return;
-    setState(() => _receipt = receipt);
+    if (_isPickingReceipt || _isSubmitting) return;
+    setState(() {
+      _isPickingReceipt = true;
+      _inputError = null;
+    });
+    try {
+      final receipt = await selectReceiptImage(context);
+      if (receipt != null && mounted) {
+        setState(() => _receipt = receipt);
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingReceipt = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting || _isPickingReceipt) return;
+    if (!_canComplete) {
+      const message = 'Please attach a payment receipt before continuing.';
+      setState(() => _inputError = message);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(message)));
+      return;
+    }
+
+    final reservationId = widget.reference;
+    final date = widget.slotDate;
+    final time = widget.timeSlot;
+    if (date != null &&
+        time != null &&
+        !studioRepository.tryReserveSlot(
+          reservationId,
+          date,
+          time,
+          duration: widget.slotDuration,
+        )) {
+      const message =
+          'This slot has just been booked or blocked by the studio. Please select another time.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(message)));
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _inputError = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      widget.onComplete(
+        _method,
+        receiptBytes: _isQr ? _receipt?.bytes : null,
+        receiptFileName: _isQr ? _receipt?.name : null,
+      );
+      await studioRepository.flush();
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              date == null
+                  ? 'Payment submitted.'
+                  : 'Booking submitted! Awaiting verification.',
+            ),
+          ),
+        );
+      }
+    } on StudioPersistenceException catch (error) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Could not save your booking: $error')),
+        );
+      }
+    } finally {
+      studioRepository.releaseSlotReservation(reservationId);
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   Widget _heading(String t) => Padding(
@@ -76,13 +161,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         label: _isQr ? 'Total' : 'Pay on arrival',
         value: formatRm(_isQr ? widget.total : widget.amount),
         buttonLabel: widget.completeLabel,
-        onPressed: _canComplete
-            ? () => widget.onComplete(
-                _method,
-                receiptBytes: _isQr ? _receipt?.bytes : null,
-                receiptFileName: _isQr ? _receipt?.name : null,
-              )
-            : null,
+        isLoading: _isSubmitting,
+        onPressed: _isSubmitting ? null : _submit,
       ),
       children: [
         Container(
@@ -148,6 +228,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
             fileName: _receipt?.name,
             onPick: _pick,
             onRemove: () => setState(() => _receipt = null),
+            isLoading: _isPickingReceipt,
           ),
           const SizedBox(height: 12),
           Row(
@@ -162,11 +243,14 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _receipt == null
+                  _inputError ??
+                      (_receipt == null
                       ? '${widget.completeLabel} unlocks after you attach a receipt.'
-                      : 'Receipt attached. You can complete your booking.',
+                      : 'Receipt attached. You can complete your booking.'),
                   style: TextStyle(
-                    color: _receipt == null
+                    color: _inputError != null
+                        ? customerRed
+                        : _receipt == null
                         ? Colors.white60
                         : const Color(0xFF5BC26A),
                   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/payment_review.dart' show formatRm;
@@ -49,7 +50,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
   late bool _visible = widget.package?.visible ?? true;
 
   bool get _isEdit => widget.package != null;
-  PackageStore get _store => widget.store ?? packageStore;
+  PackageStore get _store => widget.store ?? studioRepository.packages;
 
   @override
   void dispose() {

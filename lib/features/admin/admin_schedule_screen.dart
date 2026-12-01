@@ -1,82 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'models/studio_schedule.dart';
 
-enum ScheduleStatus { confirmed, unpaid, pendingVerification }
-
-@immutable
-class ScheduleEntry {
-  const ScheduleEntry({
-    required this.date,
-    required this.sessionType,
-    required this.client,
-    required this.photographer,
-    required this.status,
-    this.time,
-  });
-
-  final DateTime date;
-  final String? time; // e.g. '08:00 AM'. Null for "action" items.
-  final String sessionType;
-  final String client;
-  final String photographer;
-  final ScheduleStatus status;
-
-  bool get needsAction => status != ScheduleStatus.confirmed;
-}
-
-/// Placeholder data until the real backend exists.
-final sampleScheduleEntries = [
-  ScheduleEntry(
-    date: DateTime(2026, 12, 5),
-    time: '10:00 AM',
-    sessionType: 'Maternity',
-    client: 'Siti',
-    photographer: 'Miri',
-    status: ScheduleStatus.confirmed,
-  ),
-  ScheduleEntry(
-    date: DateTime(2026, 12, 12),
-    time: '08:00 AM',
-    sessionType: 'Graduation',
-    client: 'Ros',
-    photographer: 'Miri',
-    status: ScheduleStatus.confirmed,
-  ),
-  ScheduleEntry(
-    date: DateTime(2026, 12, 12),
-    time: '11:00 AM',
-    sessionType: 'Wedding',
-    client: 'Umang',
-    photographer: 'Miri',
-    status: ScheduleStatus.confirmed,
-  ),
-  ScheduleEntry(
-    date: DateTime(2026, 12, 13),
-    sessionType: 'Graduation',
-    client: 'Ros',
-    photographer: 'Miri',
-    status: ScheduleStatus.unpaid,
-  ),
-  ScheduleEntry(
-    date: DateTime(2026, 12, 13),
-    sessionType: 'Wedding',
-    client: 'Umang',
-    photographer: 'Miri',
-    status: ScheduleStatus.pendingVerification,
-  ),
-  ScheduleEntry(
-    date: DateTime(2026, 12, 19),
-    time: '09:00 AM',
-    sessionType: 'Pre-Wed',
-    client: 'Fong',
-    photographer: 'Miri',
-    status: ScheduleStatus.confirmed,
-  ),
-];
-
-final sampleBlockedDays = {DateTime(2026, 12, 25), DateTime(2026, 12, 26)};
+export 'models/studio_schedule.dart';
 
 const _red = Color(0xFFC0392B);
 const _months = [
@@ -112,10 +41,12 @@ class AdminScheduleScreen extends StatefulWidget {
     Set<DateTime>? blockedDays,
     DateTime? initialDate,
     this.onEntrySelected,
-  }) : entries = entries ?? sampleScheduleEntries,
+  }) : _usesRepository = entries == null && blockedDays == null,
+       entries = entries ?? sampleScheduleEntries,
        blockedDays = blockedDays ?? sampleBlockedDays,
        initialDate = initialDate ?? DateTime(2026, 12, 12);
 
+  final bool _usesRepository;
   final List<ScheduleEntry> entries;
   final Set<DateTime> blockedDays;
   final DateTime initialDate;
@@ -131,9 +62,15 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
   late DateTime _month = DateTime(_selected.year, _selected.month);
 
   List<ScheduleEntry> _entriesFor(DateTime d) =>
-      widget.entries.where((e) => _sameDay(e.date, d)).toList();
+      (widget._usesRepository
+              ? studioRepository.scheduleEntries
+              : widget.entries)
+          .where((e) => _sameDay(e.date, d))
+          .toList();
 
-  bool _isBlocked(DateTime d) => widget.blockedDays.any((b) => _sameDay(b, d));
+  bool _isBlocked(DateTime d) => widget._usesRepository
+      ? studioRepository.isBlocked(d)
+      : widget.blockedDays.any((b) => _sameDay(b, d));
 
   void _select(DateTime d) => setState(() {
     _selected = d;
@@ -152,6 +89,14 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget._usesRepository) return _buildSchedule(context);
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) => _buildSchedule(context),
+    );
+  }
+
+  Widget _buildSchedule(BuildContext context) {
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
@@ -718,7 +663,7 @@ class _EntryTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            _StatusPill(status: entry.status),
+            Flexible(child: _StatusPill(status: entry.status)),
           ],
         ),
       ),

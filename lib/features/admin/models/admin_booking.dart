@@ -258,10 +258,27 @@ class BookingStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void replaceAll(List<AdminBooking> bookings) {
+    _bookings
+      ..clear()
+      ..addAll(bookings);
+    notifyListeners();
+  }
+
   void updatePayment(PaymentReview payment) {
     final i = _bookings.indexWhere((b) => b.ref == payment.bookingRef);
     if (i == -1) return;
     _bookings[i] = _bookings[i].withPayment(payment);
+    notifyListeners();
+  }
+
+  void setStatus(String ref, PaymentStatus status) {
+    final i = _bookings.indexWhere((b) => b.ref == ref);
+    if (i == -1) return;
+    final booking = _bookings[i];
+    _bookings[i] = booking
+        .withPayment(booking.deposit.copyWith(status: status))
+        .withPayment(booking.balance.copyWith(status: status));
     notifyListeners();
   }
 }

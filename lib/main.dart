@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/state/studio_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -10,6 +11,7 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  await studioRepository.load();
   runApp(const BlackboxStudioApp());
 }
 
