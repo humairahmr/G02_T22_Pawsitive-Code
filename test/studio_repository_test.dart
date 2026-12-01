@@ -1,0 +1,315 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pbs_pawsitivecode/core/auth/customer_session.dart';
+import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/studio_package.dart';
+import 'package:pbs_pawsitivecode/features/customer/customer_home_screen.dart';
+import 'package:pbs_pawsitivecode/features/customer/models/my_booking.dart';
+
+AdminBooking _booking(String ref, PaymentStatus status) {
+  PaymentReview payment(PaymentStage stage) => PaymentReview(
+    bookingRef: ref,
+    customerName: 'Customer',
+    email: 'customer@example.com',
+    method: PaymentMethod.cash,
+    stage: stage,
+    amount: 100,
+    status: status,
+  );
+
+  return AdminBooking(
+    ref: ref,
+    customerName: 'Customer',
+    packageName: 'Portrait',
+    total: 200,
+    dateLabel: '1 Dec 2026',
+    sortKey: 1,
+    dueKey: 20261124,
+    balanceDue: '24 Nov',
+    deposit: payment(PaymentStage.deposit),
+    balance: payment(PaymentStage.balance),
+  );
+}
+
+void main() {
+  test('booking history includes only past shoots and cancellations', () {
+    final now = DateTime(2026, 12, 1, 12);
+    final records = [
+      (
+        ref: 'past-confirmed',
+        when: now.subtract(const Duration(days: 2)),
+        status: PaymentStatus.paid,
+      ),
+      (
+        ref: 'past-rejected',
+        when: now.subtract(const Duration(days: 1)),
+        status: PaymentStatus.rejected,
+      ),
+      (
+        ref: 'future-cancelled',
+        when: now.add(const Duration(days: 3)),
+        status: PaymentStatus.cancelled,
+      ),
+      (
+        ref: 'future-pending',
+        when: now.add(const Duration(days: 1)),
+        status: PaymentStatus.pendingVerification,
+      ),
+      (
+        ref: 'future-confirmed',
+        when: now.add(const Duration(days: 2)),
+        status: PaymentStatus.paid,
+      ),
+    ];
+    final payments = BookingStore([
+      for (final record in records) _booking(record.ref, record.status),
+    ]);
+    final store = MyBookingStore(
+      payments: payments,
+      initial: [
+        for (final record in records)
+          MyBooking(ref: record.ref, when: record.when),
+      ],
+    );
+
+    expect(store.historyAt(now).map((booking) => booking.ref).toList(), [
+      'future-cancelled',
+      'past-rejected',
+      'past-confirmed',
+    ]);
+
+    store.dispose();
+  });
+
+  test('shared repository frees rejected and cancelled booking dates', () {
+    final when = DateTime(2026, 12, 12, 17);
+    final booking = _booking('booking-1', PaymentStatus.pendingVerification);
+    final payments = BookingStore([booking]);
+    final customerBookings = MyBookingStore(
+      payments: payments,
+      initial: [MyBooking(ref: booking.ref, when: when)],
+    );
+    final repository = StudioRepository(
+      bookings: payments,
+      packages: PackageStore([]),
+      customerBookings: customerBookings,
+      initialSchedule: [],
+      blockedDays: [],
+      promotions: [],
+    );
+
+    var notifications = 0;
+    repository.addListener(() => notifications++);
+    expect(repository.isBusy(when), isTrue);
+    expect(repository.scheduleEntries, hasLength(1));
+
+    repository.setBookingStatus(booking.ref, PaymentStatus.rejected);
+    expect(repository.isBusy(when), isFalse);
+    expect(repository.scheduleEntries, isEmpty);
+
+    repository.setBookingStatus(booking.ref, PaymentStatus.paid);
+    expect(repository.isBusy(when), isTrue);
+    repository.cancelBooking(booking.ref);
+    expect(repository.isBusy(when), isFalse);
+    expect(notifications, greaterThanOrEqualTo(3));
+
+    repository.dispose();
+    customerBookings.dispose();
+  });
+
+  test('promotion and schedule availability changes notify listeners', () {
+    final payments = BookingStore([]);
+    final customerBookings = MyBookingStore(payments: payments, initial: []);
+    final repository = StudioRepository(
+      bookings: payments,
+      packages: PackageStore([]),
+      customerBookings: customerBookings,
+      initialSchedule: [],
+      blockedDays: [],
+      busyDays: [],
+      promotions: [],
+    );
+    var notifications = 0;
+    repository.addListener(() => notifications++);
+
+    final date = DateTime(2026, 12, 20, 10);
+    repository.setBlockedDay(date, true);
+    repository.setBusyDay(date, true);
+    repository.addPromotion(
+      const StudioPromotion(
+        id: 'offer',
+        title: 'Winter offer',
+        icon: Icons.camera_alt,
+        startColor: Colors.blue,
+        offer: '10% off',
+      ),
+    );
+
+    expect(repository.isUnavailable(date), isTrue);
+    expect(repository.promotions.single.offer, '10% off');
+    expect(notifications, 3);
+
+    repository.dispose();
+    customerBookings.dispose();
+  });
+
+  test(
+    'repository persists bookings, blockouts, promotions, and profile',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final booking = _booking(
+        'saved-booking',
+        PaymentStatus.pendingVerification,
+      );
+      final date = DateTime(2026, 12, 12, 10);
+      final payments = BookingStore([booking]);
+      final customerBookings = MyBookingStore(
+        payments: payments,
+        initial: [MyBooking(ref: booking.ref, when: date)],
+      );
+      final session = CustomerSession();
+      session.isAuthenticated = true;
+      session.updateProfile(
+        name: 'Customer',
+        email: 'customer@example.com',
+        phone: '+60123456789',
+      );
+      final repository = StudioRepository(
+        bookings: payments,
+        packages: PackageStore([
+          samplePackages.first.copyWith(name: 'Portrait', visible: false),
+        ]),
+        customerBookings: customerBookings,
+        customerSession: session,
+        initialSchedule: [],
+        blockedDays: [],
+        busyDays: [],
+        promotions: [],
+      );
+
+      await repository.load();
+      repository.setBlockedDay(date, true);
+      repository.setBusyDay(date.add(const Duration(days: 1)), true);
+      repository.addPromotion(
+        const StudioPromotion(
+          id: 'persisted',
+          title: 'Saved offer',
+          icon: Icons.camera_alt,
+          startColor: Colors.blue,
+          offer: '20% off',
+        ),
+      );
+      await repository.flush();
+      repository.dispose();
+      customerBookings.dispose();
+
+      final restoredPayments = BookingStore([]);
+      final restoredBookings = MyBookingStore(
+        payments: restoredPayments,
+        initial: [],
+      );
+      final restoredSession = CustomerSession();
+      final restoredRepository = StudioRepository(
+        bookings: restoredPayments,
+        packages: PackageStore([]),
+        customerBookings: restoredBookings,
+        customerSession: restoredSession,
+        initialSchedule: [],
+        blockedDays: [],
+        busyDays: [],
+        promotions: [],
+      );
+      await restoredRepository.load();
+
+      expect(
+        restoredPayments.byRef('saved-booking')?.deposit.status,
+        PaymentStatus.pendingVerification,
+      );
+      expect(restoredBookings.byRef('saved-booking')?.when, date);
+      expect(restoredRepository.isBlocked(date), isTrue);
+      expect(
+        restoredRepository.isBusy(date.add(const Duration(days: 1))),
+        isTrue,
+      );
+      expect(restoredRepository.promotions.single.offer, '20% off');
+      expect(restoredRepository.packages.packages.single.visible, isFalse);
+      expect(restoredSession.currentUser?.email, 'customer@example.com');
+      expect(restoredSession.isAuthenticated, isFalse);
+
+      restoredRepository.dispose();
+      restoredBookings.dispose();
+    },
+  );
+
+  test('slot validation prevents overlap and reservations race', () {
+    final bookingDate = DateTime(2026, 12, 12, 10);
+    final booking = _booking(
+      'occupied-slot',
+      PaymentStatus.pendingVerification,
+    );
+    final payments = BookingStore([booking]);
+    final customerBookings = MyBookingStore(
+      payments: payments,
+      initial: [MyBooking(ref: booking.ref, when: bookingDate)],
+    );
+    final repository = StudioRepository(
+      bookings: payments,
+      packages: PackageStore([
+        samplePackages.first.copyWith(name: 'Portrait', durationHours: 2),
+      ]),
+      customerBookings: customerBookings,
+      initialSchedule: [],
+      blockedDays: [],
+      busyDays: [],
+      promotions: [],
+    );
+
+    expect(
+      repository.isSlotAvailable(
+        bookingDate,
+        timeLabel(bookingDate),
+        excludeBookingRef: booking.ref,
+      ),
+      isTrue,
+    );
+    expect(repository.isSlotAvailable(bookingDate, '11:00 AM'), isFalse);
+    expect(repository.isSlotAvailable(bookingDate, '12:00 PM'), isTrue);
+    expect(repository.tryReserveSlot('first', bookingDate, '12:00 PM'), isTrue);
+    expect(
+      repository.tryReserveSlot('second', bookingDate, '12:00 PM'),
+      isFalse,
+    );
+
+    repository.setBlockedDay(bookingDate.add(const Duration(days: 1)), true);
+    expect(
+      repository.isSlotAvailable(
+        bookingDate.add(const Duration(days: 1)),
+        '10:00 AM',
+      ),
+      isFalse,
+    );
+
+    repository.dispose();
+    customerBookings.dispose();
+  });
+
+  testWidgets('customer promotion banner updates from the shared repository', (
+    tester,
+  ) async {
+    final promotion = studioRepository.promotions.first;
+    addTearDown(() => studioRepository.updatePromotion(promotion));
+
+    await tester.pumpWidget(const MaterialApp(home: CustomerHomeScreen()));
+    expect(find.text(promotion.title), findsOneWidget);
+
+    studioRepository.updatePromotion(
+      promotion.copyWith(title: 'Reactive offer', offer: '10% off'),
+    );
+    await tester.pump();
+
+    expect(find.text('Reactive offer · 10% off'), findsOneWidget);
+  });
+}

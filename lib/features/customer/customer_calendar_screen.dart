@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'customer_widgets.dart';
@@ -32,9 +33,11 @@ class CustomerCalendarScreen extends StatefulWidget {
     this.store,
     this.hideBookings = false,
     this.onSeeDetails,
-  }) : initialDate = initialDate ?? DateTime.now(),
+  }) : _useRepositoryAvailability = blockedDays == null && store == null,
+       initialDate = initialDate ?? DateTime.now(),
        blockedDays = blockedDays ?? _defaultBlocked;
 
+  final bool _useRepositoryAvailability;
   final DateTime initialDate;
   final Set<DateTime> blockedDays;
   final MyBookingStore? store;
@@ -54,15 +57,26 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
 
   MyBookingStore get _store => widget.store ?? myBookingStore;
 
-  List<MyBooking> _on(DateTime d) =>
-      widget.hideBookings ? const [] : _store.on(d);
+  List<MyBooking> _on(DateTime d) => widget.hideBookings
+      ? const []
+      : _store.on(d).where((booking) {
+          final status = _statusOf(booking);
+          return status != CustomerStatus.cancelled &&
+              status != CustomerStatus.rejected;
+        }).toList();
 
   CustomerStatus _statusOf(MyBooking b) {
     final a = _store.paymentsOf(b.ref);
     return a == null ? CustomerStatus.paymentDue : customerStatus(a);
   }
 
-  bool _blocked(DateTime d) => widget.blockedDays.any((b) => sameDay(b, d));
+  bool _blocked(DateTime d) => widget._useRepositoryAvailability
+      ? studioRepository.isBlocked(d)
+      : widget.blockedDays.any((b) => sameDay(b, d));
+
+  bool _busy(DateTime d) => widget._useRepositoryAvailability
+      ? studioRepository.isBusy(d)
+      : _on(d).isNotEmpty;
 
   void _select(DateTime d) => setState(() {
     _selected = d;
@@ -82,7 +96,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _store,
+      listenable: widget._useRepositoryAvailability ? studioRepository : _store,
       builder: (context, _) => Scaffold(
         backgroundColor: DesignTokens.background,
         body: SafeArea(
@@ -228,7 +242,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
         : DesignTokens.confirmedGreen;
     final selected = sameDay(date, _selected);
     final today = sameDay(date, DateTime.now());
-    final blocked = _blocked(date);
+    final blocked = _blocked(date) || _busy(date);
 
     return InkWell(
       onTap: () => _select(date),
@@ -310,6 +324,8 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
                 Text(
                   _blocked(date)
                       ? 'The studio is closed'
+                      : _busy(date)
+                      ? 'The photographer is busy'
                       : 'Nothing is scheduled today',
                   style: const TextStyle(color: mutedText, fontSize: 18),
                 ),

@@ -225,6 +225,7 @@ class CustomerBottomBar extends StatelessWidget {
     this.value,
     this.buttonColor,
     this.buttonTextColor,
+    this.isLoading = false,
   });
 
   final String buttonLabel;
@@ -233,6 +234,7 @@ class CustomerBottomBar extends StatelessWidget {
   final String? value;
   final Color? buttonColor;
   final Color? buttonTextColor;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -273,13 +275,31 @@ class CustomerBottomBar extends StatelessWidget {
                     disabledBackgroundColor: const Color(0xFFDADADA),
                     disabledForegroundColor: const Color(0xFF8A8A8A),
                   ),
-                  child: Text(
-                    buttonLabel,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 17,
-                    ),
-                  ),
+                  child: isLoading
+                      ? const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Processing...',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 17,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          buttonLabel,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -766,45 +786,62 @@ class ReceiptUploadBox extends StatelessWidget {
     required this.onPick,
     required this.onRemove,
     this.height = 150,
+    this.isLoading = false,
   });
 
   final String? fileName;
   final VoidCallback onPick;
   final VoidCallback onRemove;
   final double height;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     if (fileName == null) {
       return InkWell(
-        onTap: onPick,
+        onTap: isLoading ? null : onPick,
         borderRadius: BorderRadius.circular(24),
         child: CustomPaint(
           painter: _DashedPainter(),
           child: SizedBox(
             height: height,
             width: double.infinity,
-            child: const Column(
+            child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.upload_outlined,
-                  color: DesignTokens.studioYellow,
-                  size: 40,
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Tap to upload receipt',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
+                if (isLoading) ...[
+                  const SizedBox.square(
+                    dimension: 32,
+                    child: CircularProgressIndicator(strokeWidth: 3),
                   ),
-                ),
-                Text(
-                  'JPG or PNG · max 5 MB',
-                  style: TextStyle(color: mutedText),
-                ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Attaching receipt...',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ] else ...[
+                  const Icon(
+                    Icons.upload_outlined,
+                    color: DesignTokens.studioYellow,
+                    size: 40,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Tap to upload receipt',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
+                    ),
+                  ),
+                  Text(
+                    'JPG or PNG · max 5 MB',
+                    style: TextStyle(color: mutedText),
+                  ),
+                ],
               ],
             ),
           ),

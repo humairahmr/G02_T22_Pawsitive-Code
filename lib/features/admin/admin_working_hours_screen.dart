@@ -8,7 +8,7 @@ import '../../theme/design_tokens.dart';
 class TimeSlot {
   TimeSlot({required this.start, required this.end});
   String start; // e.g. '09:00 AM'
-  String end;   // e.g. '06:00 PM'
+  String end; // e.g. '06:00 PM'
 }
 
 class DaySchedule {
@@ -25,12 +25,27 @@ class WorkingHoursStore extends ChangeNotifier {
 
   /// Index 0 = Mon … 6 = Sun
   final List<DaySchedule> _days = [
-    DaySchedule(slots: [TimeSlot(start: '09:00 AM', end: '02:00 PM'), TimeSlot(start: '04:00 AM', end: '06:00 PM')]),
-    DaySchedule(slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')]),
-    DaySchedule(slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')]),
-    DaySchedule(slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')]),
-    DaySchedule(slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')]),
-    DaySchedule(slots: [TimeSlot(start: '10:00 AM', end: '04:00 PM')]),
+    DaySchedule(
+      slots: [
+        TimeSlot(start: '09:00 AM', end: '02:00 PM'),
+        TimeSlot(start: '04:00 AM', end: '06:00 PM'),
+      ],
+    ),
+    DaySchedule(
+      slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')],
+    ),
+    DaySchedule(
+      slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')],
+    ),
+    DaySchedule(
+      slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')],
+    ),
+    DaySchedule(
+      slots: [TimeSlot(start: '09:00 AM', end: '06:00 PM')],
+    ),
+    DaySchedule(
+      slots: [TimeSlot(start: '10:00 AM', end: '04:00 PM')],
+    ),
     DaySchedule(slots: [], closed: true),
   ];
 
@@ -51,17 +66,29 @@ class WorkingHoursStore extends ChangeNotifier {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const _dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months   = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-                   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 List<String> _buildTimeOptions() {
   final list = <String>[];
   for (var h = 0; h < 24; h++) {
     for (var m = 0; m < 60; m += 30) {
       final hour12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
-      final ampm   = h < 12 ? 'AM' : 'PM';
-      final hh     = hour12.toString().padLeft(2, '0');
-      final mm     = m.toString().padLeft(2, '0');
+      final ampm = h < 12 ? 'AM' : 'PM';
+      final hh = hour12.toString().padLeft(2, '0');
+      final mm = m.toString().padLeft(2, '0');
       list.add('$hh:$mm $ampm');
     }
   }
@@ -70,8 +97,7 @@ List<String> _buildTimeOptions() {
 
 final _timeOptions = _buildTimeOptions();
 
-String _formatDate(DateTime d) =>
-    '${d.day} ${_months[d.month - 1]} ${d.year}';
+String _formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
@@ -100,7 +126,10 @@ class AdminWorkingHoursScreen extends StatelessWidget {
                 const SizedBox(height: 20),
                 // ── summary card ──────────────────────────────────────────
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
@@ -136,8 +165,9 @@ class AdminWorkingHoursScreen extends StatelessWidget {
                       return Chip(
                         label: Text(_formatDate(d)),
                         backgroundColor: Colors.white,
-                        labelStyle:
-                            const TextStyle(color: DesignTokens.cardText),
+                        labelStyle: const TextStyle(
+                          color: DesignTokens.cardText,
+                        ),
                       );
                     }).toList(),
                   ),
@@ -206,10 +236,7 @@ class AdminWorkingHoursScreen extends StatelessWidget {
 // ─── Summary row ─────────────────────────────────────────────────────────────
 
 class _DaySummaryRow extends StatelessWidget {
-  const _DaySummaryRow({
-    required this.dayName,
-    required this.schedule,
-  });
+  const _DaySummaryRow({required this.dayName, required this.schedule});
 
   final String dayName;
   final DaySchedule schedule;
@@ -573,10 +600,8 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
                     label: Text(_formatDate(d)),
                     backgroundColor: const Color(0xFFEEEEEE),
                     deleteIcon: const Icon(Icons.close, size: 16),
-                    onDeleted: () =>
-                        setState(() => _blocked.remove(d)),
-                    labelStyle:
-                        const TextStyle(color: DesignTokens.cardText),
+                    onDeleted: () => setState(() => _blocked.remove(d)),
+                    labelStyle: const TextStyle(color: DesignTokens.cardText),
                   );
                 }).toList(),
               ),
@@ -676,12 +701,7 @@ class _TimeDropdown extends StatelessWidget {
             size: 18,
           ),
           items: _timeOptions
-              .map(
-                (t) => DropdownMenuItem(
-                  value: t,
-                  child: Text(t),
-                ),
-              )
+              .map((t) => DropdownMenuItem(value: t, child: Text(t)))
               .toList(),
           onChanged: (t) {
             if (t != null) onChanged(t);

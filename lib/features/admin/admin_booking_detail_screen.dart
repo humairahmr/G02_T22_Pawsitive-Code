@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
+import '../customer/models/my_booking.dart';
 import 'admin_payment_sheets.dart';
 import 'admin_payment_status_pill.dart';
 
@@ -33,17 +35,101 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
   String? _banner;
   bool _bannerIsSuccess = true;
 
-  BookingStore get _store => widget.store ?? bookingStore;
+  BookingStore get _store => widget.store ?? studioRepository.bookings;
+
+  Duration _durationForBooking(String ref) {
+    final booking = studioRepository.bookings.byRef(ref);
+    final durationHours = booking == null
+        ? 1.0
+        : studioRepository.packages.packages
+                  .where((item) => item.name == booking.packageName)
+                  .fold<double?>(
+                    null,
+                    (duration, item) => duration ?? item.durationHours,
+                  ) ??
+              1.0;
+    return Duration(minutes: (durationHours * 60).round());
+  }
 
   void _apply(PaymentReview next, {required bool ok}) {
-    _store.updatePayment(next);
+    final booking = studioRepository.customerBookings.byRef(next.bookingRef);
+    final reservationId = 'admin:${next.bookingRef}';
+    if (next.status == PaymentStatus.paid &&
+        booking != null &&
+        !studioRepository.tryReserveSlot(
+          reservationId,
+          booking.when,
+          timeLabel(booking.when),
+          duration: _durationForBooking(next.bookingRef),
+          excludeBookingRef: booking.ref,
+        )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'The slot is no longer available. Review the studio schedule '
+            'before confirming this booking.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      _store.updatePayment(next);
+    } finally {
+      if (next.status == PaymentStatus.paid) {
+        studioRepository.releaseSlotReservation(reservationId);
+      }
+    }
     setState(() {
       _banner = '${next.stageLabel} payment ${ok ? 'approved' : 'rejected'}';
       _bannerIsSuccess = ok;
     });
+    final message = switch (next.status) {
+      PaymentStatus.paid => 'Booking confirmed',
+      PaymentStatus.rejected => 'Booking rejected & calendar slot freed',
+      PaymentStatus.cancelled => 'Booking cancelled & calendar slot freed',
+      PaymentStatus.unpaid ||
+      PaymentStatus.pendingVerification => '${next.stageLabel} status updated',
+    };
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<bool> _confirmSlotConflict(PaymentReview payment) async {
+    if (payment.stage != PaymentStage.deposit) return true;
+    final booking = studioRepository.customerBookings.byRef(payment.bookingRef);
+    if (booking == null ||
+        studioRepository.isSlotAvailable(
+          booking.when,
+          timeLabel(booking.when),
+          excludeBookingRef: booking.ref,
+          duration: _durationForBooking(payment.bookingRef),
+        )) {
+      return true;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Schedule conflict'),
+        content: const Text(
+          'This booking overlaps another shoot or a studio blockout. '
+          'Resolve the conflict before confirming it.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+    return false;
   }
 
   Future<void> _markCashPaid(PaymentReview p) async {
+    if (!await _confirmSlotConflict(p) || !mounted) return;
     final result = await showReviewCashSheet(context, payment: p);
     if (result == null || !mounted) return;
     _apply(
@@ -57,6 +143,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
   }
 
   Future<void> _approveQr(PaymentReview p) async {
+    if (!await _confirmSlotConflict(p) || !mounted) return;
     final ok = await showApprovePaymentSheet(context, payment: p);
     if (ok != true || !mounted) return;
     _apply(p.copyWith(status: PaymentStatus.paid), ok: true);
@@ -94,7 +181,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _store,
+      listenable: widget.store == null ? studioRepository : _store,
       builder: (context, _) {
         final p = _store.byRef(widget.bookingRef)?.paymentFor(widget.stage);
         if (p == null) {
@@ -113,66 +200,53 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(24),
                     children: [
-                          Row(
-                            children: [
-                              AppBackButton(
-                                fallbackLocation: widget.backLocation,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Booking',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          if (_banner != null) ...[
-                            _Banner(text: _banner!, success: _bannerIsSuccess),
-                            const SizedBox(height: 16),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Booking ref',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium,
-                                    ),
-                                    Text(
-                                      p.bookingRef,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              PaymentStatusPill(status: p.status),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _CustomerCard(payment: p),
-                          const SizedBox(height: 16),
-                          _PaymentCard(
-                            payment: p,
-                            onExpandReceipt: _expandReceipt,
+                      Row(
+                        children: [
+                          AppBackButton(fallbackLocation: widget.backLocation),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Booking',
+                            style: Theme.of(context).textTheme.headlineMedium,
                           ),
                         ],
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: _buildActions(p),
-                    ),
+                      const SizedBox(height: 12),
+                      if (_banner != null) ...[
+                        _Banner(text: _banner!, success: _bannerIsSuccess),
+                        const SizedBox(height: 16),
+                      ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Booking ref',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                Text(
+                                  p.bookingRef,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PaymentStatusPill(status: p.status),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _CustomerCard(payment: p),
+                      const SizedBox(height: 16),
+                      _PaymentCard(payment: p, onExpandReceipt: _expandReceipt),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  child: _buildActions(p),
+                ),
               ],
             ),
           ),

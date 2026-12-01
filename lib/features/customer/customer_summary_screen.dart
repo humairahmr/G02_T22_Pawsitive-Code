@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart' show formatRm;
 import '../admin/models/studio_package.dart';
@@ -31,7 +32,8 @@ class CustomerSummaryScreen extends StatefulWidget {
 class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
   final _note = TextEditingController();
 
-  MyBookingStore get _store => widget.store ?? myBookingStore;
+  MyBookingStore get _store =>
+      widget.store ?? studioRepository.customerBookings;
 
   @override
   void dispose() {
@@ -43,7 +45,8 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
     widget.onContinue(
       BookingDraft(
         ref: _store.nextRef(widget.when),
-        package: widget.package,
+        package:
+            studioRepository.packages.byId(widget.package.id) ?? widget.package,
         when: widget.when,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
         style: widget.style,
@@ -54,7 +57,16 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.package;
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) => _buildSummary(
+        context,
+        studioRepository.packages.byId(widget.package.id) ?? widget.package,
+      ),
+    );
+  }
+
+  Widget _buildSummary(BuildContext context, StudioPackage p) {
     final w = widget.when;
     final deposit = (p.price / 2).roundToDouble();
     final extra = p.included.length > 1 ? ' · ${p.included[1]}' : '';

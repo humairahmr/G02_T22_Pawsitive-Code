@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 
 class CustomerCalendar extends StatefulWidget {
@@ -36,7 +37,6 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     'November',
     'December',
   ];
-  static const _fullyBookedDays = {6, 7, 13};
   static const _aiPickDays = {9, 15, 17};
 
   late DateTime _visibleMonth;
@@ -52,6 +52,13 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) => _buildCalendar(context),
+    );
+  }
+
+  Widget _buildCalendar(BuildContext context) {
     final theme = Theme.of(context);
     final firstWeekday = DateTime(
       _visibleMonth.year,
@@ -167,25 +174,24 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
   Widget _buildDay(BuildContext context, DateTime date) {
     final isSelected = _isSameDay(date, _selectedDate);
     final isToday = _isSameDay(date, DateTime.now());
-    final isFullyBooked =
-        widget.showAvailabilityLegend &&
-        date.year == _visibleMonth.year &&
-        date.month == _visibleMonth.month &&
-        _fullyBookedDays.contains(date.day);
+    final isFullyBooked = studioRepository.isUnavailable(date);
     final isAiPick =
+        !isFullyBooked &&
         widget.showAvailabilityLegend &&
         date.year == _visibleMonth.year &&
         date.month == _visibleMonth.month &&
         _aiPickDays.contains(date.day);
 
-    final backgroundColor = isSelected || isToday
-        ? DesignTokens.studioYellow
-        : isFullyBooked
+    final backgroundColor = isFullyBooked
         ? const Color(0xFFD8D8D8)
+        : isSelected || isToday
+        ? DesignTokens.studioYellow
         : isAiPick
         ? DesignTokens.confirmedGreen
         : Colors.transparent;
-    final foregroundColor = isSelected || isToday
+    final foregroundColor = isFullyBooked
+        ? const Color(0xFF666666)
+        : isSelected || isToday
         ? DesignTokens.cardText
         : isAiPick
         ? Colors.white

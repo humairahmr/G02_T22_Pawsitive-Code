@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/payment_review.dart' show formatRm;
@@ -49,7 +50,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
   late bool _visible = widget.package?.visible ?? true;
 
   bool get _isEdit => widget.package != null;
-  PackageStore get _store => widget.store ?? packageStore;
+  PackageStore get _store => widget.store ?? studioRepository.packages;
 
   @override
   void dispose() {
@@ -174,255 +175,249 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
       body: SafeArea(
         child: Column(
           children: [
-                Expanded(
-                  child: Form(
-                    key: _formKey,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+            Expanded(
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                  children: [
+                    ScreenHeader(
+                      title: _isEdit ? 'Edit package' : 'Add package',
+                      fallbackLocation: '/admin/packages',
+                    ),
+                    _label('Package name'),
+                    TextFormField(
+                      controller: _name,
+                      style: white,
+                      decoration: _dec(hint: 'e.g. Wedding Classic'),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Enter a package name'
+                          : null,
+                    ),
+                    _label('Category'),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
                       children: [
-                        ScreenHeader(
-                          title: _isEdit ? 'Edit package' : 'Add package',
-                          fallbackLocation: '/admin/packages',
-                        ),
-                        _label('Package name'),
-                        TextFormField(
-                          controller: _name,
-                          style: white,
-                          decoration: _dec(hint: 'e.g. Wedding Classic'),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Enter a package name'
-                              : null,
-                        ),
-                        _label('Category'),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: [
-                            for (final c in PackageCategory.values)
-                              ChoiceChip(
-                                label: Text(c.label),
-                                selected: _category == c,
-                                showCheckmark: false,
-                                selectedColor: DesignTokens.studioYellow,
-                                backgroundColor: const Color(0xFF48453F),
-                                side: BorderSide.none,
-                                labelStyle: TextStyle(
-                                  color: _category == c
-                                      ? DesignTokens.cardText
-                                      : Colors.white,
-                                  fontSize: 16,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                onSelected: (_) =>
-                                    setState(() => _category = c),
-                              ),
-                          ],
-                        ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _label('Price (RM)'),
-                                  TextFormField(
-                                    controller: _price,
-                                    style: white,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.allow(
-                                        RegExp(r'[0-9.,]'),
-                                      ),
-                                    ],
-                                    decoration: _dec(hint: '0'),
-                                    validator: (v) {
-                                      final n = _number(v);
-                                      return (n == null || n <= 0)
-                                          ? 'Enter a price'
-                                          : null;
-                                    },
+                        for (final c in PackageCategory.values)
+                          ChoiceChip(
+                            label: Text(c.label),
+                            selected: _category == c,
+                            showCheckmark: false,
+                            selectedColor: DesignTokens.studioYellow,
+                            backgroundColor: const Color(0xFF48453F),
+                            side: BorderSide.none,
+                            labelStyle: TextStyle(
+                              color: _category == c
+                                  ? DesignTokens.cardText
+                                  : Colors.white,
+                              fontSize: 16,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            onSelected: (_) => setState(() => _category = c),
+                          ),
+                      ],
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _label('Price (RM)'),
+                              TextFormField(
+                                controller: _price,
+                                style: white,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'[0-9.,]'),
                                   ),
                                 ],
+                                decoration: _dec(hint: '0'),
+                                validator: (v) {
+                                  final n = _number(v);
+                                  return (n == null || n <= 0)
+                                      ? 'Enter a price'
+                                      : null;
+                                },
                               ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _label('Duration'),
-                                  TextFormField(
-                                    controller: _duration,
-                                    style: white,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.allow(
-                                        RegExp(r'[0-9.]'),
-                                      ),
-                                    ],
-                                    decoration: _dec(
-                                      hint: '0',
-                                      suffix: 'hours',
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _label('Duration'),
+                              TextFormField(
+                                controller: _duration,
+                                style: white,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
                                     ),
-                                    validator: (v) {
-                                      final n = _number(v);
-                                      return (n == null || n <= 0)
-                                          ? 'Enter hours'
-                                          : null;
-                                    },
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'[0-9.]'),
                                   ),
                                 ],
+                                decoration: _dec(hint: '0', suffix: 'hours'),
+                                validator: (v) {
+                                  final n = _number(v);
+                                  return (n == null || n <= 0)
+                                      ? 'Enter hours'
+                                      : null;
+                                },
                               ),
-                            ),
-                          ],
-                        ),
-                        _label('Description'),
-                        TextFormField(
-                          controller: _description,
-                          style: white,
-                          minLines: 3,
-                          maxLines: 5,
-                          decoration: _dec(hint: 'Describe this package'),
-                        ),
-                        _label('What’s included'),
-                        for (var i = 0; i < _included.length; i++)
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF4A4640),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.check,
-                                  color: DesignTokens.studioYellow,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Text(_included[i], style: white),
-                                ),
-                                IconButton(
-                                  tooltip: 'Remove',
-                                  icon: const Icon(
-                                    Icons.close,
-                                    color: Colors.white70,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _included.removeAt(i)),
-                                ),
-                              ],
-                            ),
+                            ],
                           ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: _addItem,
-                            style: TextButton.styleFrom(
-                              foregroundColor: DesignTokens.studioYellow,
-                            ),
-                            icon: const Icon(Icons.add),
-                            label: const Text(
-                              'Add item',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 18,
-                              ),
-                            ),
-                          ),
-                        ),
-                        _label('Photos'),
-                        Wrap(
-                          spacing: 14,
-                          runSpacing: 14,
-                          children: [
-                            _PhotoTile(
-                              add: true,
-                              onTap: () => ScaffoldMessenger.of(context)
-                                  .showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Photo upload will work once storage '
-                                        'is connected.',
-                                      ),
-                                    ),
-                                  ),
-                            ),
-                            const _PhotoTile(),
-                            const _PhotoTile(),
-                            const _PhotoTile(),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text('Visible to customers', style: white),
-                            ),
-                            Switch.adaptive(
-                              value: _visible,
-                              onChanged: (v) => setState(() => _visible = v),
-                              activeTrackColor: DesignTokens.studioYellow,
-                              activeThumbColor: Colors.white,
-                            ),
-                          ],
                         ),
                       ],
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 56,
-                          child: FilledButton(
-                            onPressed: widget.onDone,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFC0392B),
-                              foregroundColor: Colors.white,
+                    _label('Description'),
+                    TextFormField(
+                      controller: _description,
+                      style: white,
+                      minLines: 3,
+                      maxLines: 5,
+                      decoration: _dec(hint: 'Describe this package'),
+                    ),
+                    _label('What’s included'),
+                    for (var i = 0; i < _included.length; i++)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF4A4640),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.check,
+                              color: DesignTokens.studioYellow,
                             ),
-                            child: const Text(
-                              'Cancel',
-                              style: TextStyle(fontWeight: FontWeight.bold),
+                            const SizedBox(width: 14),
+                            Expanded(child: Text(_included[i], style: white)),
+                            IconButton(
+                              tooltip: 'Remove',
+                              icon: const Icon(
+                                Icons.close,
+                                color: Colors.white70,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _included.removeAt(i)),
                             ),
+                          ],
+                        ),
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _addItem,
+                        style: TextButton.styleFrom(
+                          foregroundColor: DesignTokens.studioYellow,
+                        ),
+                        icon: const Icon(Icons.add),
+                        label: const Text(
+                          'Add item',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: SizedBox(
-                          height: 56,
-                          child: FilledButton(
-                            onPressed: _save,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: DesignTokens.studioYellow,
-                              foregroundColor: DesignTokens.cardText,
-                            ),
-                            child: const Text(
-                              'Save package',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
+                    ),
+                    _label('Photos'),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 14,
+                      children: [
+                        _PhotoTile(
+                          add: true,
+                          onTap: () => ScaffoldMessenger.of(context)
+                              .showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Photo upload will work once storage '
+                                    'is connected.',
+                                  ),
+                                ),
+                              ),
+                        ),
+                        const _PhotoTile(),
+                        const _PhotoTile(),
+                        const _PhotoTile(),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text('Visible to customers', style: white),
+                        ),
+                        Switch.adaptive(
+                          value: _visible,
+                          onChanged: (v) => setState(() => _visible = v),
+                          activeTrackColor: DesignTokens.studioYellow,
+                          activeThumbColor: Colors.white,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: FilledButton(
+                        onPressed: widget.onDone,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFC0392B),
+                          foregroundColor: Colors.white,
+                        ),
+                        child: const Text(
+                          'Cancel',
+                          style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: FilledButton(
+                        onPressed: _save,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: DesignTokens.studioYellow,
+                          foregroundColor: DesignTokens.cardText,
+                        ),
+                        child: const Text(
+                          'Save package',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

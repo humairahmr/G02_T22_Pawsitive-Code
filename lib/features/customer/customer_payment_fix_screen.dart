@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
 import 'customer_widgets.dart';
@@ -29,7 +30,8 @@ class CustomerPaymentFixScreen extends StatefulWidget {
 class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
   SelectedReceiptImage? _receipt;
 
-  MyBookingStore get _store => widget.store ?? myBookingStore;
+  MyBookingStore get _store =>
+      widget.store ?? studioRepository.customerBookings;
 
   Future<void> _pick() async {
     final receipt = await selectReceiptImage(context);
@@ -39,6 +41,13 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.store == null ? studioRepository : _store,
+      builder: (context, _) => _buildPaymentFix(context),
+    );
+  }
+
+  Widget _buildPaymentFix(BuildContext context) {
     final admin = _store.paymentsOf(widget.bookingRef);
     if (admin == null) {
       return const Scaffold(

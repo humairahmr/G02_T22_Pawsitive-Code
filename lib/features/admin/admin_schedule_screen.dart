@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/admin_booking.dart';
@@ -162,6 +163,7 @@ class AdminScheduleScreen extends StatefulWidget {
     Set<DateTime>? blockedDays,
     DateTime? initialDate,
     this.store,
+    this.repository,
     this.onEntrySelected,
   }) : _customEntries = entries,
        entries = entries ?? sampleScheduleEntries,
@@ -173,7 +175,10 @@ class AdminScheduleScreen extends StatefulWidget {
   final Set<DateTime> blockedDays;
   final DateTime initialDate;
   final BookingStore? store;
+  final StudioRepository? repository;
   final ValueChanged<ScheduleEntry>? onEntrySelected;
+
+  bool get _usesRepository => repository != null;
 
   @override
   State<AdminScheduleScreen> createState() => _AdminScheduleScreenState();
@@ -242,7 +247,9 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
   List<ScheduleEntry> _entriesFor(DateTime d) =>
       _resolvedEntries.where((e) => _sameDay(e.date, d)).toList();
 
-  bool _isBlocked(DateTime d) => widget.blockedDays.any((b) => _sameDay(b, d));
+  bool _isBlocked(DateTime d) => widget._usesRepository
+      ? studioRepository.isBlocked(d)
+      : widget.blockedDays.any((b) => _sameDay(b, d));
 
   void _select(DateTime d) => setState(() {
     _selected = d;

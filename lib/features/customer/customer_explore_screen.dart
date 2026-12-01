@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
-import '../admin/models/studio_package.dart';
 import 'models/my_booking.dart';
 
 @immutable
@@ -80,102 +80,95 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
           children: [
-                Text(
-                  'Explore',
-                  style: theme.textTheme.headlineMedium?.copyWith(fontSize: 36),
-                ),
-                Text(
-                  'Find your style with us!',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: Colors.white,
-                    fontSize: 18,
-                  ),
-                ),
-                const SizedBox(height: 28),
-                _ExploreSearchBar(
-                  controller: _searchController,
-                  fallbackLocation: '/customer/home',
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                  onClear: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                ),
-                const SizedBox(height: 22),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final filter in _filters)
-                      _ExploreFilterChip(
-                        label: filter,
-                        selected: _selectedFilter == filter,
-                        onTap: () => setState(() => _selectedFilter = filter),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 26),
-                if (visibleStyles.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        'No styles match your search.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columnCount = constraints.maxWidth >= 900 ? 4 : 2;
-                      final columns = List.generate(
-                        columnCount,
-                        (_) => <Widget>[],
-                      );
-                      for (
-                        var index = 0;
-                        index < visibleStyles.length;
-                        index++
-                      ) {
-                        final style = visibleStyles[index];
-                        columns[index % columnCount].add(
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: _ExploreStyleCard(
-                              style: style,
-                              height: index.isEven ? 260 : 200,
-                              onTap: () {
-                                final pkg = resolvePackage(
-                                  packageStore,
-                                  category: style.category,
-                                );
-                                context.go('/customer/packages/${pkg.id}');
-                              },
-                            ),
-                          ),
-                        );
-                      }
-
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (var index = 0; index < columns.length; index++)
-                            Expanded(
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  right: index == columns.length - 1 ? 0 : 14,
-                                ),
-                                child: Column(children: columns[index]),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
+            Text(
+              'Explore',
+              style: theme.textTheme.headlineMedium?.copyWith(fontSize: 36),
+            ),
+            Text(
+              'Find your style with us!',
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: Colors.white,
+                fontSize: 18,
+              ),
+            ),
+            const SizedBox(height: 28),
+            _ExploreSearchBar(
+              controller: _searchController,
+              fallbackLocation: '/customer/home',
+              onChanged: (value) => setState(() => _searchQuery = value),
+              onClear: () {
+                _searchController.clear();
+                setState(() => _searchQuery = '');
+              },
+            ),
+            const SizedBox(height: 22),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final filter in _filters)
+                  _ExploreFilterChip(
+                    label: filter,
+                    selected: _selectedFilter == filter,
+                    onTap: () => setState(() => _selectedFilter = filter),
                   ),
               ],
+            ),
+            const SizedBox(height: 26),
+            if (visibleStyles.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Center(
+                  child: Text(
+                    'No styles match your search.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+              )
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columnCount = constraints.maxWidth >= 900 ? 4 : 2;
+                  final columns = List.generate(columnCount, (_) => <Widget>[]);
+                  for (var index = 0; index < visibleStyles.length; index++) {
+                    final style = visibleStyles[index];
+                    columns[index % columnCount].add(
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _ExploreStyleCard(
+                          style: style,
+                          height: index.isEven ? 260 : 200,
+                          onTap: () {
+                            final pkg = resolvePackage(
+                              studioRepository.packages,
+                              category: style.category,
+                            );
+                            context.go('/customer/packages/${pkg.id}');
+                          },
+                        ),
+                      ),
+                    );
+                  }
+
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var index = 0; index < columns.length; index++)
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: index == columns.length - 1 ? 0 : 14,
+                            ),
+                            child: Column(children: columns[index]),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+          ],
         ),
       ),
     );

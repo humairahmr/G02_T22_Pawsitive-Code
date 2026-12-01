@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/payment_review.dart' show formatRm;
@@ -19,7 +20,7 @@ class AdminPackagesScreen extends StatefulWidget {
 class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
   PackageCategory? _filter;
 
-  PackageStore get _store => widget.store ?? packageStore;
+  PackageStore get _store => widget.store ?? studioRepository.packages;
 
   static const _filters = <(PackageCategory?, String)>[
     (null, 'All'),
@@ -32,7 +33,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _store,
+      listenable: widget.store == null ? studioRepository : _store,
       builder: (context, _) {
         final items = _store.packages
             .where((p) => _filter == null || p.category == _filter)
@@ -43,77 +44,73 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
           body: SafeArea(
             child: Column(
               children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(24),
-                        children: [
-                          const ScreenHeader(
-                            title: 'Packages',
-                            fallbackLocation: '/admin/settings',
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            height: 44,
-                            child: ListView(
-                              scrollDirection: Axis.horizontal,
-                              children: [
-                                for (final (value, label) in _filters) ...[
-                                  _Chip(
-                                    label: label,
-                                    selected: _filter == value,
-                                    onTap: () =>
-                                        setState(() => _filter = value),
-                                  ),
-                                  const SizedBox(width: 10),
-                                ],
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          if (items.isEmpty)
-                            const Card(
-                              color: Colors.white,
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text(
-                                  'No packages in this category yet.',
-                                  style: TextStyle(
-                                    color: DesignTokens.cardText,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            for (final p in items)
-                              _PackageCard(
-                                package: p,
-                                onTap: () => widget.onEdit?.call(p),
-                                onVisibleChanged: (v) =>
-                                    _store.setVisible(p.id, v),
-                              ),
-                        ],
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      const ScreenHeader(
+                        title: 'Packages',
+                        fallbackLocation: '/admin/settings',
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 56,
-                        child: FilledButton.icon(
-                          onPressed: widget.onAdd,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: DesignTokens.studioYellow,
-                            foregroundColor: DesignTokens.cardText,
-                          ),
-                          icon: const Icon(Icons.add),
-                          label: const Text(
-                            'Add package',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 44,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final (value, label) in _filters) ...[
+                              _Chip(
+                                label: label,
+                                selected: _filter == value,
+                                onTap: () => setState(() => _filter = value),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                          ],
                         ),
                       ),
+                      const SizedBox(height: 16),
+                      if (items.isEmpty)
+                        const Card(
+                          color: Colors.white,
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              'No packages in this category yet.',
+                              style: TextStyle(color: DesignTokens.cardText),
+                            ),
+                          ),
+                        )
+                      else
+                        for (final p in items)
+                          _PackageCard(
+                            package: p,
+                            onTap: () => widget.onEdit?.call(p),
+                            onVisibleChanged: (v) => _store.setVisible(p.id, v),
+                          ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 56,
+                    child: FilledButton.icon(
+                      onPressed: widget.onAdd,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: DesignTokens.studioYellow,
+                        foregroundColor: DesignTokens.cardText,
+                      ),
+                      icon: const Icon(Icons.add),
+                      label: const Text(
+                        'Add package',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
-                  ],
+                  ),
+                ),
+              ],
             ),
           ),
         );

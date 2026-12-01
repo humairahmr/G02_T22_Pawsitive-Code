@@ -147,6 +147,13 @@ class PackageStore extends ChangeNotifier {
     final p = byId(id);
     if (p != null) update(p.copyWith(visible: visible));
   }
+
+  void replaceAll(List<StudioPackage> packages) {
+    _packages
+      ..clear()
+      ..addAll(packages);
+    notifyListeners();
+  }
 }
 
 final packageStore = PackageStore();

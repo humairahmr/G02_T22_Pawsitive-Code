@@ -86,6 +86,11 @@ class CustomerSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  void restoreProfile(CustomerProfileData? profile) {
+    _currentUser = profile;
+    notifyListeners();
+  }
+
   static String? _nonEmpty(String? value) {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;

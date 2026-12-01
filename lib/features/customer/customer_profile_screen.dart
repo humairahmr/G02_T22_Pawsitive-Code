@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/state/studio_repository.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
 import '../../core/auth/customer_session.dart';
@@ -323,6 +324,8 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   late final _nameController = TextEditingController(text: widget.name);
   late final _phoneController = TextEditingController(text: widget.phone);
   late final _emailController = TextEditingController(text: widget.email);
+  bool _isSaving = false;
+  String? _saveError;
 
   @override
   void dispose() {
@@ -332,15 +335,32 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     super.dispose();
   }
 
-  void _save() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _save() async {
+    if (_isSaving || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
 
-    CustomerSession.instance.updateProfile(
-      name: _nameController.text,
-      phone: _phoneController.text,
-      email: _emailController.text,
-    );
-    Navigator.of(context).pop();
+    try {
+      CustomerSession.instance.updateProfile(
+        name: _nameController.text,
+        phone: _phoneController.text,
+        email: _emailController.text,
+      );
+      await studioRepository.flush();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile saved successfully.')),
+      );
+      Navigator.of(context).pop();
+    } on StudioPersistenceException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _saveError = 'Could not save your profile: $error';
+      });
+    }
   }
 
   @override
@@ -415,9 +435,24 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   },
                 ),
                 const SizedBox(height: 20),
+                if (_saveError != null) ...[
+                  Text(
+                    _saveError!,
+                    style: TextStyle(
+                      color: customerRed,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 FilledButton(
-                  onPressed: _save,
-                  child: const Text('Save changes'),
+                  onPressed: _isSaving ? null : _save,
+                  child: _isSaving
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Save changes'),
                 ),
               ],
             ),
@@ -495,9 +530,11 @@ class _UpcomingShoots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: myBookingStore,
+      listenable: studioRepository,
       builder: (context, _) {
-        final items = signedIn ? myBookingStore.upcoming : const <MyBooking>[];
+        final items = signedIn
+            ? studioRepository.customerBookings.upcoming
+            : const <MyBooking>[];
         if (items.isEmpty) {
           return const Card(
             color: Colors.white,
@@ -526,17 +563,10 @@ class _BookingHistory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: myBookingStore,
+      listenable: studioRepository,
       builder: (context, _) {
         final now = DateTime.now();
-        final bookings = myBookingStore.bookings.where((booking) {
-          final adminBooking = myBookingStore.paymentsOf(booking.ref);
-          final status = adminBooking == null
-              ? CustomerStatus.paymentDue
-              : customerStatus(adminBooking);
-          return booking.when.isBefore(now) ||
-              status == CustomerStatus.cancelled;
-        }).toList()..sort((a, b) => b.when.compareTo(a.when));
+        final bookings = studioRepository.customerBookings.historyAt(now);
 
         if (bookings.isEmpty) {
           return const Card(
@@ -570,7 +600,9 @@ class _BookingHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final adminBooking = myBookingStore.paymentsOf(booking.ref);
+    final adminBooking = studioRepository.customerBookings.paymentsOf(
+      booking.ref,
+    );
     final status = adminBooking == null
         ? CustomerStatus.paymentDue
         : customerStatus(adminBooking);
@@ -661,7 +693,7 @@ class _UpcomingShootCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final payments = myBookingStore.paymentsOf(booking.ref);
+    final payments = studioRepository.customerBookings.paymentsOf(booking.ref);
     final title = payments?.packageName ?? 'Photo session';
     final status = payments == null
         ? CustomerStatus.paymentDue
