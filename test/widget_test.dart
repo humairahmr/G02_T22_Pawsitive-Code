@@ -651,8 +651,19 @@ void main() {
     expect(find.text('Maternity'), findsOneWidget);
     expect(find.text('Graduation'), findsOneWidget);
     expect(find.text('October 2026'), findsOneWidget);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.scrollUntilVisible(
+      find.text('Contact studio'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
     await tester.pumpAndSettle();
+
     expect(find.text('Contact studio'), findsOneWidget);
   });
 

@@ -264,7 +264,9 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           label: 'Instagram',
                           icon: Icons.camera_alt_outlined,
                           onTap: () => _openSocialLink(
-                            Uri.parse('https://www.instagram.com/'),
+                            Uri.parse(
+                              'https://www.instagram.com/blackboxstudioo?gwpx=MTFrcXVtejE4NmJkag==',
+                            ),
                           ),
                         ),
                       ],
