@@ -626,7 +626,7 @@ void main() {
     expect(find.text('October 2026'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -600));
     await tester.pumpAndSettle();
-    expect(find.text('Mini portrait weekend'), findsOneWidget);
+    expect(find.text('Contact studio'), findsOneWidget);
   });
 
   testWidgets('customer explore filters style cards', (tester) async {
@@ -682,19 +682,22 @@ void main() {
 
     expect(find.text('Fully booked'), findsOneWidget);
 
-    // Select October 9.
+    // Move calendar to December 2026 and select a future date (15 Dec 2026).
     await tester.scrollUntilVisible(
-      find.text('9'),
+      find.byTooltip('Next month'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Next month'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('9'));
-    await tester.tap(find.text('9'));
+    await tester.ensureVisible(find.text('15'));
+    await tester.tap(find.text('15'));
     await tester.pumpAndSettle();
 
-    expect(find.text('9 Oct 2026'), findsOneWidget);
+    expect(find.text('15 Dec 2026'), findsOneWidget);
 
     // Confirm booking.
     await tester.tap(find.text('Confirm'));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/domain/validators.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -14,6 +15,71 @@ void showSoon(BuildContext context, String what) {
       .showSnackBar(SnackBar(content: Text('$what will be connected later.')));
 }
 
+<<<<<<< HEAD
+=======
+class SelectedReceiptImage {
+  const SelectedReceiptImage({required this.name, required this.bytes});
+
+  final String name;
+  final Uint8List bytes;
+}
+
+Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
+  try {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
+    );
+    if (!context.mounted) return null;
+    if (file == null) return null;
+
+    final size = await file.length();
+    if (!context.mounted) return null;
+    if (size == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read the selected receipt.')),
+      );
+      return null;
+    }
+    if (size > StudioValidators.maxReceiptBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Receipt file must be 5 MB or smaller.')),
+      );
+      return null;
+    }
+
+    final bytes = await file.readAsBytes();
+    if (!context.mounted) return null;
+    final validation = StudioValidators.validateReceiptBytes(bytes);
+    if (!validation.isValid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            validation.errorMessage ?? 'Invalid receipt file.',
+          ),
+        ),
+      );
+      return null;
+    }
+
+    return SelectedReceiptImage(name: file.name, bytes: bytes);
+  } on PlatformException catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.message == null
+                ? 'Could not select the receipt image.'
+                : 'Could not select the receipt image: ${error.message}',
+          ),
+        ),
+      );
+    }
+    return null;
+  }
+}
+
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 class CustomerStatusPill extends StatelessWidget {
   const CustomerStatusPill({
     super.key,
@@ -317,10 +383,13 @@ class KeyValueRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(color: mutedText, fontSize: big ? 18 : 16),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: mutedText, fontSize: big ? 18 : 16),
+            ),
           ),
+          const SizedBox(width: 8),
           Flexible(
             child: Text(
               value,

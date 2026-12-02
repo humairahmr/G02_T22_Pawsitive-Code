@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/domain/studio_rules.dart';
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'models/admin_booking.dart';
+import 'models/payment_review.dart';
 
 @immutable
 class ClientSession {
@@ -107,10 +113,81 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
       widget.detail ?? sampleClientDetail(widget.name);
   late bool _public = _detail.review?.isPublic ?? false;
 
-  void _soon(String what) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$what will be connected later.')));
+  Future<void> _launchContact(Uri uri) async {
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No app can open this contact link.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the contact app.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _recordManualPayment(AdminBooking b) async {
+    final amountCtrl = TextEditingController(
+      text: b.current.amount.toStringAsFixed(0),
+    );
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(
+          'Record ${b.current.stageWord} payment',
+          style: const TextStyle(
+            color: DesignTokens.cardText,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: TextField(
+          controller: amountCtrl,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(color: DesignTokens.cardText),
+          decoration: const InputDecoration(
+            labelText: 'Amount received (RM)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DesignTokens.studioYellow,
+              foregroundColor: DesignTokens.cardText,
+            ),
+            onPressed: () {
+              final v = double.tryParse(amountCtrl.text.trim());
+              if (v == null || v <= 0) return;
+              Navigator.of(ctx).pop(v);
+            },
+            child: const Text('Record payment'),
+          ),
+        ],
+      ),
+    );
+    amountCtrl.dispose();
+    if (amount == null || !mounted) return;
+    await studioRepository.recordManualPayment(
+      bookingRef: b.ref,
+      stage: b.current.stage,
+      amount: amount,
+      receivedAt: DateTime.now(),
+      actor: 'Admin',
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Recorded ${formatRm(amount)} for ${b.ref}.')),
+      );
+    }
   }
 
   @override
@@ -118,6 +195,7 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
     final d = _detail;
     final review = d.review;
 
+<<<<<<< HEAD
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
@@ -127,6 +205,66 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
             constraints: const BoxConstraints(maxWidth: 700),
             child: ListView(
               padding: const EdgeInsets.all(24),
+=======
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) {
+        final now = DateTime.now();
+        final clientBookings = studioRepository.bookings.bookings
+            .where(
+              (b) =>
+                  b.customerName.trim().toLowerCase() ==
+                  d.name.trim().toLowerCase(),
+            )
+            .toList();
+        final overdue = clientBookings
+            .where((b) => b.isOverdueAt(now))
+            .toList();
+
+        return Scaffold(
+          backgroundColor: DesignTokens.background,
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                const ScreenHeader(
+                  title: 'Client Details',
+                  fallbackLocation: '/admin/customers',
+                ),
+                if (overdue.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  for (final b in overdue) ...[
+                    _OverdueWarningCard(
+                      booking: b,
+                      withinSevenDays: studioRepository.customerBookings
+                                  .byRef(b.ref) !=
+                              null &&
+                          StudioRules.isWithinSevenDays(
+                            studioRepository.customerBookings
+                                .byRef(b.ref)!
+                                .when,
+                            now: now,
+                          ),
+                      onSendReminder: () async {
+                        await studioRepository.sendPaymentReminder(b.ref);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Reminder sent for ${b.ref} (${b.current.stageWord}).',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      onRecordPayment: () => _recordManualPayment(b),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ],
+                const SizedBox(height: 24),
+            Row(
+>>>>>>> 3a371fa (connect both the function of admin to customer)
               children: [
                 const ScreenHeader(
                   title: 'Client Details',
@@ -200,6 +338,7 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                     ],
                   ),
                 ),
+<<<<<<< HEAD
                 const SizedBox(height: 28),
                 Text(
                   'History',
@@ -218,6 +357,110 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                         _SessionTile(
                           session: d.sessions[i],
                           onReceipt: () => _soon('Receipt viewing'),
+=======
+              ],
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                _ActionTile(
+                  icon: Icons.phone,
+                  label: 'Call',
+                  onTap: () => _launchContact(
+                    Uri(
+                      scheme: 'tel',
+                      path: d.phone.replaceAll(RegExp(r'[\s-]'), ''),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _ActionTile(
+                  icon: Icons.chat_bubble,
+                  label: 'Message',
+                  onTap: () {
+                    final digits = d.phone.replaceAll(RegExp(r'[^0-9]'), '');
+                    _launchContact(Uri.parse('https://wa.me/$digits'));
+                  },
+                ),
+                const SizedBox(width: 12),
+                _ActionTile(
+                  icon: Icons.email,
+                  label: 'Email',
+                  onTap: () => _launchContact(
+                    Uri(scheme: 'mailto', path: d.email),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: _cardDecoration,
+              child: Column(
+                children: [
+                  _InfoRow(label: 'Phone', value: d.phone),
+                  const SizedBox(height: 12),
+                  _InfoRow(label: 'Email', value: d.email),
+                ],
+              ),
+            ),
+            const SizedBox(height: 28),
+            Text('History', style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              decoration: _cardDecoration,
+              child: Column(
+                children: [
+                  for (var i = 0; i < d.sessions.length; i++) ...[
+                    _SessionTile(
+                      session: d.sessions[i],
+                      onReceipt: () {
+                        if (clientBookings.isNotEmpty) {
+                          context.push(
+                            '/admin/bookings/${clientBookings.first.ref}',
+                          );
+                        }
+                      },
+                    ),
+                    if (i < d.sessions.length - 1)
+                      const Divider(height: 1, color: Color(0xFFE0E0E0)),
+                  ],
+                ],
+              ),
+            ),
+            if (review != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: _cardDecoration,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                review.session,
+                                style: const TextStyle(
+                                  color: DesignTokens.cardText,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 22,
+                                ),
+                              ),
+                              Text(
+                                review.when,
+                                style: const TextStyle(
+                                  color: Color(0xFF858585),
+                                ),
+                              ),
+                            ],
+                          ),
+>>>>>>> 3a371fa (connect both the function of admin to customer)
                         ),
                         if (i < d.sessions.length - 1)
                           const Divider(height: 1, color: Color(0xFFE0E0E0)),
@@ -334,6 +577,84 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
             ),
           ),
         ),
+      ),
+    );
+      },
+    );
+  }
+}
+
+class _OverdueWarningCard extends StatelessWidget {
+  const _OverdueWarningCard({
+    required this.booking,
+    required this.withinSevenDays,
+    required this.onSendReminder,
+    required this.onRecordPayment,
+  });
+
+  final AdminBooking booking;
+  final bool withinSevenDays;
+  final VoidCallback onSendReminder;
+  final VoidCallback onRecordPayment;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF9B2C1F),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  withinSevenDays
+                      ? 'Overdue · Shoot within 7 days (Hold the date)'
+                      : 'Payment overdue (${booking.ref})',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${booking.current.stageLabel} of ${formatRm(booking.current.amount)} was due ${booking.balanceDue}.',
+            style: const TextStyle(color: Colors.white),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonal(
+                onPressed: onSendReminder,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF9B2C1F),
+                ),
+                child: const Text('Send reminder'),
+              ),
+              OutlinedButton(
+                onPressed: onRecordPayment,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white),
+                ),
+                child: const Text('Record payment manually'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

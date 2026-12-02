@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/domain/ai_day_finder.dart';
+import '../../core/domain/validators.dart';
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'customer_calendar.dart';
+import 'models/my_booking.dart';
 
 class CustomerBookingScreen extends StatefulWidget {
   const CustomerBookingScreen({
@@ -35,6 +39,12 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   String _location = 'Outdoor';
   String _timeOfDay = 'Morning';
   DateTime? _selectedDate;
+  DateTime? _maternityDueDate;
+
+  late final AiDayFinderService _dayFinder = DeterministicAiDayFinder(
+    scheduleRepository: studioRepository,
+    bookingRepository: studioRepository,
+  );
 
   @override
   void initState() {
@@ -150,7 +160,57 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                 ),
               ],
             ),
+<<<<<<< HEAD
           ),
+=======
+            const SizedBox(height: 20),
+            ListenableBuilder(
+              listenable: studioRepository,
+              builder: (context, _) {
+                final suggestions = _dayFinder.suggestDays(
+                  sessionType: _sessionType,
+                  timeOfDay: _timeOfDay,
+                  fromDate: DateTime.now(),
+                  maternityDueDate: _maternityDueDate,
+                );
+                return _AiDayFinderCard(
+                  sessionType: _sessionType,
+                  timeOfDay: _timeOfDay,
+                  suggestions: suggestions,
+                  maternityDueDate: _maternityDueDate,
+                  onPickDueDate: _sessionType == 'Maternity'
+                      ? () async {
+                          final now = DateTime.now();
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: _maternityDueDate ??
+                                now.add(const Duration(days: 90)),
+                            firstDate: now,
+                            lastDate: now.add(const Duration(days: 300)),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _maternityDueDate = picked);
+                          }
+                        }
+                      : null,
+                  onClearDueDate: _maternityDueDate == null
+                      ? null
+                      : () => setState(() => _maternityDueDate = null),
+                  onSuggestionSelected: (date) =>
+                      setState(() => _selectedDate = date),
+                );
+              },
+            ),
+            const SizedBox(height: 20),
+            CustomerCalendar(
+              initialDate: _selectedDate,
+              showAvailabilityLegend: true,
+              onDateSelected: (date) {
+                setState(() => _selectedDate = date);
+              },
+            ),
+          ],
+>>>>>>> 3a371fa (connect both the function of admin to customer)
         ),
       ),
       bottomNavigationBar: _BookingConfirmationBar(
@@ -162,16 +222,31 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
 
   void _confirmBooking(BuildContext context) {
     final date = _selectedDate;
-    if (date == null) {
+    if (date == null) return;
+
+    final dateError = StudioValidators.validateBookingDate(date);
+    if (dateError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(dateError)));
       return;
     }
 
     final hour = switch (_timeOfDay) {
       'Golden Hour' => 17,
       'Evening' => 19,
-      _ => 8,
+      _ => 9,
     };
     final when = DateTime(date.year, date.month, date.day, hour);
+    if (!studioRepository.isSlotAvailable(when, timeLabel(when))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'That time was just taken. Please pick another available date.',
+          ),
+        ),
+      );
+      return;
+    }
 
     final uri = Uri(
       path: '/customer/checkout/summary',
@@ -267,15 +342,28 @@ class _BookingChoiceChip extends StatelessWidget {
 }
 
 class _AiDayFinderCard extends StatelessWidget {
-  const _AiDayFinderCard({required this.sessionType, required this.timeOfDay});
+  const _AiDayFinderCard({
+    required this.sessionType,
+    required this.timeOfDay,
+    required this.suggestions,
+    this.maternityDueDate,
+    this.onPickDueDate,
+    this.onClearDueDate,
+    this.onSuggestionSelected,
+  });
 
   final String sessionType;
   final String timeOfDay;
+  final List<SuggestedDay> suggestions;
+  final DateTime? maternityDueDate;
+  final VoidCallback? onPickDueDate;
+  final VoidCallback? onClearDueDate;
+  final ValueChanged<DateTime>? onSuggestionSelected;
 
   String get _recommendedTime => switch (timeOfDay) {
-    'Golden Hour' => '5:30 p.m.',
+    'Golden Hour' => '5:00 p.m.',
     'Evening' => '7:00 p.m.',
-    _ => '8:00 a.m.',
+    _ => '9:00 a.m.',
   };
 
   @override
@@ -300,7 +388,7 @@ class _AiDayFinderCard extends StatelessWidget {
               const Icon(
                 Icons.auto_awesome,
                 color: DesignTokens.studioYellow,
-                size: 30,
+                size: 28,
               ),
             ],
           ),
@@ -310,18 +398,70 @@ class _AiDayFinderCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyLarge
                   ?.copyWith(color: Colors.white, height: 1.5),
               children: [
-                const TextSpan(text: 'Best day for your '),
+                const TextSpan(text: 'Best time for your '),
                 TextSpan(
                   text: '$timeOfDay $sessionType',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 TextSpan(
-                  text:
-                      ' photo session is around $_recommendedTime. We marked the suggested dates in green.',
+                  text: ' session is around $_recommendedTime.',
                 ),
               ],
             ),
           ),
+          if (onPickDueDate != null) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: onPickDueDate,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white38),
+                  ),
+                  icon: const Icon(Icons.event_outlined, size: 18),
+                  label: Text(
+                    maternityDueDate == null
+                        ? 'Due date (optional)'
+                        : 'Due: ${dayLabel(maternityDueDate!)}',
+                  ),
+                ),
+                if (onClearDueDate != null)
+                  IconButton(
+                    tooltip: 'Clear due date',
+                    onPressed: onClearDueDate,
+                    icon: const Icon(Icons.close, color: Colors.white70),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Optional: helps suggest weeks 28–34 of your pregnancy.',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
+          if (suggestions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final s in suggestions)
+                  ActionChip(
+                    backgroundColor: const Color(0xFF2D2A24),
+                    side: const BorderSide(color: DesignTokens.studioYellow),
+                    label: Text(
+                      '${dayLabel(s.date)} · ${s.reason}',
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                    onPressed: () => onSuggestionSelected?.call(s.date),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

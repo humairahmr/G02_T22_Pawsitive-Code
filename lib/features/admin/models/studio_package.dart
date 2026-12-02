@@ -147,6 +147,21 @@ class PackageStore extends ChangeNotifier {
     final p = byId(id);
     if (p != null) update(p.copyWith(visible: visible));
   }
+<<<<<<< HEAD
+=======
+
+  void delete(String id) {
+    _packages.removeWhere((p) => p.id == id);
+    notifyListeners();
+  }
+
+  void replaceAll(List<StudioPackage> packages) {
+    _packages
+      ..clear()
+      ..addAll(packages);
+    notifyListeners();
+  }
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 }
 
 final packageStore = PackageStore();

@@ -1,0 +1,187 @@
+import 'package:flutter/foundation.dart';
+
+import '../../features/admin/models/payment_review.dart';
+
+/// Thrown when a domain rule or state transition is violated.
+class DomainRuleException implements Exception {
+  const DomainRuleException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Lifecycle state of a studio offer computed from its launch/close window.
+enum OfferWindowStatus { scheduled, live, ended }
+
+/// Audit log entry for every booking / payment status change.
+@immutable
+class BookingHistoryEntry {
+  const BookingHistoryEntry({
+    required this.timestamp,
+    required this.actor,
+    required this.action,
+    this.fromStatus,
+    this.toStatus,
+    this.note,
+  });
+
+  final DateTime timestamp;
+  final String actor;
+  final String action;
+  final PaymentStatus? fromStatus;
+  final PaymentStatus? toStatus;
+  final String? note;
+
+  Map<String, Object?> toJson() => {
+    'timestamp': timestamp.toIso8601String(),
+    'actor': actor,
+    'action': action,
+    'fromStatus': fromStatus?.name,
+    'toStatus': toStatus?.name,
+    'note': note,
+  };
+
+  factory BookingHistoryEntry.fromJson(Map<String, Object?> json) {
+    PaymentStatus? parseStatus(Object? raw) {
+      if (raw is! String) return null;
+      for (final s in PaymentStatus.values) {
+        if (s.name == raw) return s;
+      }
+      return null;
+    }
+
+    return BookingHistoryEntry(
+      timestamp:
+          DateTime.tryParse(json['timestamp'] as String? ?? '') ??
+          DateTime.now(),
+      actor: json['actor'] as String? ?? 'System',
+      action: json['action'] as String? ?? 'Updated',
+      fromStatus: parseStatus(json['fromStatus']),
+      toStatus: parseStatus(json['toStatus']),
+      note: json['note'] as String?,
+    );
+  }
+}
+
+/// Centralizes core studio business rules so widgets stay thin.
+abstract final class StudioRules {
+  /// Deposit is due 7 days (1 week) before the shoot date.
+  static DateTime depositDueDate(DateTime shootDate) {
+    final day = DateTime(shootDate.year, shootDate.month, shootDate.day);
+    return day.subtract(const Duration(days: 7));
+  }
+
+  /// Calculates how much the customer owes now and at balance time.
+  ///
+  /// Business rule: if an offer/promo is applied, the customer must pay the
+  /// full amount immediately with no deposit split.
+  static ({double dueNow, double balance, bool requiresFullPayment})
+  paymentBreakdown({
+    required double basePrice,
+    double? offerPrice,
+    bool hasPromo = false,
+  }) {
+    final promoActive = hasPromo || offerPrice != null;
+    final effectiveTotal = offerPrice ?? basePrice;
+    if (promoActive) {
+      return (dueNow: effectiveTotal, balance: 0, requiresFullPayment: true);
+    }
+    final deposit = (effectiveTotal / 2).roundToDouble();
+    return (
+      dueNow: deposit,
+      balance: effectiveTotal - deposit,
+      requiresFullPayment: false,
+    );
+  }
+
+  /// Computes offer status directly from timestamps so it opens and closes
+  /// automatically without requiring the admin to reopen the app.
+  static OfferWindowStatus offerStatusAt(
+    DateTime launches,
+    DateTime closes, {
+    DateTime? now,
+  }) {
+    final current = now ?? DateTime.now();
+    if (current.isBefore(launches)) return OfferWindowStatus.scheduled;
+    if (current.isAfter(closes)) return OfferWindowStatus.ended;
+    return OfferWindowStatus.live;
+  }
+
+  static bool isOfferBookable(
+    DateTime launches,
+    DateTime closes, {
+    DateTime? now,
+  }) => offerStatusAt(launches, closes, now: now) == OfferWindowStatus.live;
+
+  /// Enforces valid payment/booking status transitions:
+  /// - `unpaid` -> `pendingVerification`, `paid`, `cancelled`
+  /// - `pendingVerification` -> `paid` (Confirmed), `rejected`, `cancelled`,
+  ///   or `unpaid` (only when admin asks for a new receipt)
+  /// - `rejected` -> `pendingVerification` (re-upload), `cancelled`, `unpaid` (switch to cash)
+  /// - `paid` -> `cancelled`
+  /// - `cancelled` -> (terminal)
+  static bool canTransition(
+    PaymentStatus from,
+    PaymentStatus to, {
+    bool allowReuploadRequest = false,
+  }) {
+    if (from == to) return true;
+    return switch (from) {
+      PaymentStatus.unpaid =>
+        to == PaymentStatus.pendingVerification ||
+            to == PaymentStatus.paid ||
+            to == PaymentStatus.cancelled,
+      PaymentStatus.pendingVerification =>
+        to == PaymentStatus.paid ||
+            to == PaymentStatus.rejected ||
+            to == PaymentStatus.cancelled ||
+            (allowReuploadRequest && to == PaymentStatus.unpaid),
+      PaymentStatus.rejected =>
+        to == PaymentStatus.pendingVerification ||
+            to == PaymentStatus.unpaid ||
+            to == PaymentStatus.cancelled,
+      PaymentStatus.paid => to == PaymentStatus.cancelled,
+      PaymentStatus.cancelled => false,
+    };
+  }
+
+  static void assertTransition(
+    PaymentStatus from,
+    PaymentStatus to, {
+    bool allowReuploadRequest = false,
+  }) {
+    if (!canTransition(
+      from,
+      to,
+      allowReuploadRequest: allowReuploadRequest,
+    )) {
+      throw DomainRuleException(
+        'Cannot change status from ${from.name} to ${to.name}.',
+      );
+    }
+  }
+
+  /// True when payment is still unpaid after the due date has passed.
+  static bool isOverdue(
+    PaymentStatus status,
+    DateTime dueDate, {
+    DateTime? now,
+  }) {
+    if (status != PaymentStatus.unpaid) return false;
+    final current = now ?? DateTime.now();
+    final today = DateTime(current.year, current.month, current.day);
+    final dueDay = DateTime(dueDate.year, dueDate.month, dueDate.day);
+    return today.isAfter(dueDay);
+  }
+
+  /// True when the shoot is within 7 days (0..7 days from today).
+  static bool isWithinSevenDays(DateTime shootDate, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final today = DateTime(current.year, current.month, current.day);
+    final shootDay = DateTime(shootDate.year, shootDate.month, shootDate.day);
+    final diff = shootDay.difference(today).inDays;
+    return diff >= 0 && diff <= 7;
+  }
+}

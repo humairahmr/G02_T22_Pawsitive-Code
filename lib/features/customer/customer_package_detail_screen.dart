@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
@@ -23,8 +24,6 @@ class CustomerPackageDetailScreen extends StatefulWidget {
 
 class _CustomerPackageDetailScreenState
     extends State<CustomerPackageDetailScreen> {
-  bool _favourite = false;
-
   Widget _tile({String? text}) => Expanded(
     child: AspectRatio(
       aspectRatio: 1,
@@ -56,6 +55,7 @@ class _CustomerPackageDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+<<<<<<< HEAD
     final p = widget.package;
     return CustomerPage(
       fallbackLocation: '/customer/explore',
@@ -73,6 +73,85 @@ class _CustomerPackageDetailScreenState
             tooltip: 'Save',
             onPressed: () => setState(() => _favourite = !_favourite),
             icon: Icon(_favourite ? Icons.favorite : Icons.favorite_border),
+=======
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) {
+        final p =
+            studioRepository.packages.byId(widget.package.id) ?? widget.package;
+        if (!p.visible) {
+          return CustomerPage(
+            title: 'Details',
+            fallbackLocation: '/customer/explore',
+            children: const [
+              WhiteCard(
+                child: Text(
+                  'This package is no longer available.',
+                  style: TextStyle(color: DesignTokens.cardText),
+                ),
+              ),
+            ],
+          );
+        }
+        final isSaved = studioRepository.isPackageSaved(p.id);
+        final activeOffer = studioRepository.activeOfferForPackage(p.id);
+        final displayPrice = activeOffer?.applyToPrice(p.price) ?? p.price;
+        return CustomerPage(
+          fallbackLocation: '/customer/explore',
+          header: Row(
+            children: [
+              const AppBackButton(fallbackLocation: '/customer/explore'),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Details',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ),
+              IconButton.filledTonal(
+                tooltip: isSaved ? 'Remove from saved' : 'Save package',
+                onPressed: () {
+                  studioRepository.toggleSavedPackage(p.id);
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isSaved
+                              ? 'Removed from Saved.'
+                              : 'Saved ${p.name}!',
+                        ),
+                      ),
+                    );
+                },
+                icon: Icon(isSaved ? Icons.favorite : Icons.favorite_border),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Share',
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: '${p.name} (${formatRm(displayPrice)}) – Blackbox Studio',
+                    ),
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Package details copied to share.'),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.share_outlined),
+              ),
+            ],
+          ),
+          bottom: CustomerBottomBar(
+            label: activeOffer != null ? 'Promo total (paid in full)' : 'Total',
+            value: formatRm(displayPrice),
+            buttonLabel: 'Book this package',
+            onPressed: widget.onBook,
+>>>>>>> 3a371fa (connect both the function of admin to customer)
           ),
           IconButton.filledTonal(
             tooltip: 'Share',

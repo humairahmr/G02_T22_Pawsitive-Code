@@ -641,6 +641,30 @@ class _DaySection extends StatelessWidget {
             Text(_countLabel, style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
+        if (blocked) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF333333),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white24),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.block, color: Colors.white70, size: 18),
+                SizedBox(width: 8),
+                Text(
+                  'Studio block — personal / day off',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (sorted.isNotEmpty) ...[
           const SizedBox(height: 12),
           Container(

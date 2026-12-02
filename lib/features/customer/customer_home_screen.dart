@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+<<<<<<< HEAD
+=======
+import '../../core/auth/customer_session.dart';
+import '../../core/state/studio_repository.dart';
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 import '../../theme/design_tokens.dart';
+import '../admin/admin_offers_screen.dart';
+import '../admin/models/payment_review.dart' show formatDateTime;
 import 'customer_calendar.dart';
+import 'customer_contact_sheet.dart';
+import 'models/my_booking.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
   const CustomerHomeScreen({
@@ -44,6 +53,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+<<<<<<< HEAD
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
@@ -51,6 +61,28 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1100),
+=======
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) {
+        final promotions = studioRepository.promotions;
+        final liveOffers = studioRepository.liveOffers;
+        final currentBanner = promotions.isEmpty
+            ? 0
+            : _currentBanner.clamp(0, promotions.length - 1);
+        final sessionUser = CustomerSession.instance.isAuthenticated
+            ? CustomerSession.instance.currentUser
+            : null;
+        final displayName = (sessionUser?.name?.trim().isNotEmpty ?? false)
+            ? sessionUser!.name!.trim()
+            : widget.username;
+        final avatarLetter = displayName.isEmpty
+            ? 'G'
+            : displayName.substring(0, 1).toUpperCase();
+        return Scaffold(
+          backgroundColor: DesignTokens.background,
+          body: SafeArea(
+>>>>>>> 3a371fa (connect both the function of admin to customer)
             child: ListView(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
               children: [
@@ -61,7 +93,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Good morning, ${widget.username}!',
+                            'Good morning, $displayName!',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: Colors.white,
                               fontSize: 16,
@@ -81,7 +113,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       backgroundColor: DesignTokens.studioYellow,
                       foregroundColor: DesignTokens.cardText,
                       child: Text(
-                        widget.avatarInitial,
+                        avatarLetter,
                         style: theme.textTheme.titleLarge?.copyWith(
                           color: DesignTokens.cardText,
                           fontSize: 24,
@@ -168,7 +200,64 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 22),
-                const _MiniPortraitBanner(),
+                if (liveOffers.isEmpty)
+                  Card(
+                    color: Colors.white,
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.local_offer_outlined,
+                            color: DesignTokens.cardText,
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Text(
+                              'No active promos right now. Browse our packages anytime.',
+                              style: TextStyle(color: DesignTokens.cardText),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => context.go('/customer/explore'),
+                            child: const Text('Explore'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  for (final offer in liveOffers) ...[
+                    _LiveOfferBanner(offer: offer),
+                    const SizedBox(height: 12),
+                  ],
+                const SizedBox(height: 12),
+                Card(
+                  color: Colors.white,
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: DesignTokens.studioYellow,
+                      foregroundColor: DesignTokens.cardText,
+                      child: Icon(Icons.support_agent_outlined),
+                    ),
+                    title: const Text(
+                      'Contact studio',
+                      style: TextStyle(
+                        color: DesignTokens.cardText,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Call, WhatsApp, or email the photographer',
+                      style: TextStyle(color: Color(0xFF858585)),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: DesignTokens.cardText,
+                    ),
+                    onTap: () => showContactStudioSheet(context),
+                  ),
+                ),
               ],
             ),
           ),
@@ -306,11 +395,18 @@ class _PhotoCategoryCard extends StatelessWidget {
   }
 }
 
-class _MiniPortraitBanner extends StatelessWidget {
-  const _MiniPortraitBanner();
+class _LiveOfferBanner extends StatelessWidget {
+  const _LiveOfferBanner({required this.offer});
+
+  final StudioOffer offer;
 
   @override
   Widget build(BuildContext context) {
+    final pkg = resolvePackage(
+      studioRepository.packages,
+      id: offer.packageId,
+      category: offer.appliesTo,
+    );
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -324,28 +420,43 @@ class _MiniPortraitBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Mini portrait weekend',
+                  offer.name,
                   style: Theme.of(context).textTheme.titleLarge
                       ?.copyWith(color: DesignTokens.cardText, fontSize: 22),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
-                  '15 - 27 Nov 2026',
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: DesignTokens.cardText),
+                  '${offer.discountLabel} · ${offer.appliesTo}',
+                  style: const TextStyle(
+                    color: DesignTokens.cardText,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Valid until ${formatDateTime(offer.closes)} · Paid in full when you book',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: DesignTokens.cardText,
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          const Icon(
-            Icons.photo_camera_back_outlined,
-            size: 52,
+          IconButton(
+            onPressed: () => studioRepository.toggleSavedOffer(offer.id),
+            tooltip: studioRepository.isOfferSaved(offer.id)
+                ? 'Remove saved promo'
+                : 'Save promo',
             color: DesignTokens.cardText,
+            icon: Icon(
+              studioRepository.isOfferSaved(offer.id)
+                  ? Icons.favorite
+                  : Icons.favorite_border,
+            ),
           ),
           IconButton(
-            onPressed: () => context.go('/customer/booking'),
-            tooltip: 'Book a mini portrait',
+            onPressed: () => context.go('/customer/packages/${pkg.id}'),
+            tooltip: 'View offer package',
             color: DesignTokens.cardText,
             icon: const Icon(Icons.chevron_right, size: 30),
           ),

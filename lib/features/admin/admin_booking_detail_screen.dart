@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+<<<<<<< HEAD
+=======
+import '../../core/domain/studio_rules.dart';
+import '../../core/state/studio_repository.dart';
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/admin_booking.dart';
@@ -30,21 +35,137 @@ class AdminBookingDetailScreen extends StatefulWidget {
 class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
   String? _banner;
   bool _bannerIsSuccess = true;
+  bool _isSaving = false;
 
   BookingStore get _store => widget.store ?? bookingStore;
 
+<<<<<<< HEAD
   void _apply(PaymentReview next, {required bool ok}) {
     _store.updatePayment(next);
     setState(() {
       _banner = '${next.stageLabel} payment ${ok ? 'approved' : 'rejected'}';
       _bannerIsSuccess = ok;
     });
+=======
+  Future<void> _apply(
+    PaymentReview next, {
+    required bool ok,
+    bool allowReuploadRequest = false,
+  }) async {
+    if (_isSaving) return;
+    final booking = studioRepository.customerBookings.byRef(next.bookingRef);
+    final reservationId = 'admin:${next.bookingRef}';
+    if (next.status == PaymentStatus.paid &&
+        booking != null &&
+        !studioRepository.tryReserveSlot(
+          reservationId,
+          booking.when,
+          timeLabel(booking.when),
+          duration: _durationForBooking(next.bookingRef),
+          excludeBookingRef: booking.ref,
+        )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'The slot is no longer available. Review the studio schedule '
+            'before confirming this booking.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      if (widget.store != null) {
+        StudioRules.assertTransition(
+          _store.byRef(next.bookingRef)?.paymentFor(next.stage).status ??
+              next.status,
+          next.status,
+          allowReuploadRequest: allowReuploadRequest,
+        );
+        _store.updatePayment(next);
+      } else {
+        await studioRepository.transitionPaymentStatus(
+          bookingRef: next.bookingRef,
+          stage: next.stage,
+          nextStatus: next.status,
+          actor: 'Admin',
+          note: next.rejectionNote,
+          receivedAmount: next.receivedAmount,
+          receivedAt: next.receivedAt,
+          allowReuploadRequest: allowReuploadRequest,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _banner = '${next.stageLabel} payment ${ok ? 'approved' : 'rejected'}';
+        _bannerIsSuccess = ok;
+      });
+      final message = switch (next.status) {
+        PaymentStatus.paid => 'Booking confirmed',
+        PaymentStatus.rejected => 'Booking rejected & calendar slot freed',
+        PaymentStatus.cancelled => 'Booking cancelled & calendar slot freed',
+        PaymentStatus.unpaid => 'Requested a new receipt from customer',
+        PaymentStatus.pendingVerification => '${next.stageLabel} status updated',
+      };
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } on DomainRuleException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } on StudioPersistenceException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not save: ${e.message}')));
+      }
+    } finally {
+      if (next.status == PaymentStatus.paid) {
+        studioRepository.releaseSlotReservation(reservationId);
+      }
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<bool> _confirmSlotConflict(PaymentReview payment) async {
+    if (payment.stage != PaymentStage.deposit) return true;
+    final booking = studioRepository.customerBookings.byRef(payment.bookingRef);
+    if (booking == null ||
+        studioRepository.isSlotAvailable(
+          booking.when,
+          timeLabel(booking.when),
+          excludeBookingRef: booking.ref,
+          duration: _durationForBooking(payment.bookingRef),
+        )) {
+      return true;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Schedule conflict'),
+        content: const Text(
+          'This booking overlaps another shoot or a studio blockout. '
+          'Resolve the conflict before confirming it.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+    return false;
+>>>>>>> 3a371fa (connect both the function of admin to customer)
   }
 
   Future<void> _markCashPaid(PaymentReview p) async {
     final result = await showReviewCashSheet(context, payment: p);
     if (result == null || !mounted) return;
-    _apply(
+    await _apply(
       p.copyWith(
         status: PaymentStatus.paid,
         receivedAmount: result.amount,
@@ -57,33 +178,172 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
   Future<void> _approveQr(PaymentReview p) async {
     final ok = await showApprovePaymentSheet(context, payment: p);
     if (ok != true || !mounted) return;
-    _apply(p.copyWith(status: PaymentStatus.paid), ok: true);
+    await _apply(
+      p.copyWith(
+        status: PaymentStatus.paid,
+        receivedAmount: p.amount,
+        receivedAt: DateTime.now(),
+      ),
+      ok: true,
+    );
   }
 
   Future<void> _reject(PaymentReview p) async {
     final result = await showRejectSheet(context, payment: p);
     if (result == null || !mounted) return;
-    _apply(
+    final reason = result.note.isEmpty ? result.reason : result.note;
+    final confirmed = await _confirmDestructive(
+      title: 'Reject ${p.customerName}\'s ${p.stageWord}?',
+      message: 'Reason: "$reason". The customer will be asked to fix it.',
+      confirmLabel: 'Reject payment',
+    );
+    if (!confirmed || !mounted) return;
+    await _apply(
       p.copyWith(
         status: PaymentStatus.rejected,
-        rejectionNote: result.note.isEmpty ? result.reason : result.note,
+        rejectionNote: reason,
       ),
       ok: false,
     );
   }
 
-  void _expandReceipt() {
+  Future<void> _askForNewReceipt(PaymentReview p) async {
+    final confirmed = await _confirmDestructive(
+      title: 'Ask ${p.customerName} for a new receipt?',
+      message: 'This resets ${p.stageWord} to unpaid so they can re-upload.',
+      confirmLabel: 'Request new receipt',
+    );
+    if (!confirmed || !mounted) return;
+    await _apply(
+      p.copyWith(
+        status: PaymentStatus.unpaid,
+        rejectionNote: 'Please upload a clearer receipt.',
+      ),
+      ok: false,
+      allowReuploadRequest: true,
+    );
+  }
+
+  Future<void> _cancelConfirmedBooking(AdminBooking b, PaymentReview p) async {
+    final reasonCtrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(
+          'Cancel ${b.customerName}\'s ${b.packageName} on ${b.dateLabel}?',
+          style: const TextStyle(color: _dark, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This frees the date on the studio calendar.',
+              style: TextStyle(color: Colors.black87),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              style: const TextStyle(color: _dark),
+              decoration: const InputDecoration(
+                labelText: 'Cancellation reason (required)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Keep booking'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: paymentRed,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              final r = reasonCtrl.text.trim();
+              if (r.isEmpty) return;
+              Navigator.of(ctx).pop(r);
+            },
+            child: const Text('Cancel booking'),
+          ),
+        ],
+      ),
+    );
+    reasonCtrl.dispose();
+    if (reason == null || !mounted) return;
+    await _apply(
+      p.copyWith(status: PaymentStatus.cancelled, rejectionNote: reason),
+      ok: false,
+    );
+  }
+
+  Future<bool> _confirmDestructive({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(
+          title,
+          style: const TextStyle(color: _dark, fontWeight: FontWeight.bold),
+        ),
+        content: Text(message, style: const TextStyle(color: Colors.black87)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: paymentRed,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return res == true;
+  }
+
+  void _expandReceipt(PaymentReview p) {
     showDialog<void>(
       context: context,
       builder: (_) => Dialog(
         backgroundColor: Colors.black,
         child: InteractiveViewer(
-          child: const AspectRatio(
-            aspectRatio: 1,
-            child: Center(
-              child: Icon(Icons.photo_camera_outlined, color: Colors.white54),
-            ),
-          ),
+          child: p.receiptBytes != null
+              ? Image.memory(
+                  p.receiptBytes!,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const AspectRatio(
+                    aspectRatio: 1,
+                    child: Center(
+                      child: Icon(
+                        Icons.picture_as_pdf_outlined,
+                        color: Colors.white70,
+                        size: 56,
+                      ),
+                    ),
+                  ),
+                )
+              : const AspectRatio(
+                  aspectRatio: 1,
+                  child: Center(
+                    child: Icon(
+                      Icons.photo_camera_outlined,
+                      color: Colors.white54,
+                    ),
+                  ),
+                ),
         ),
       ),
     );
@@ -94,8 +354,9 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     return ListenableBuilder(
       listenable: _store,
       builder: (context, _) {
-        final p = _store.byRef(widget.bookingRef)?.paymentFor(widget.stage);
-        if (p == null) {
+        final booking = _store.byRef(widget.bookingRef);
+        final p = booking?.paymentFor(widget.stage);
+        if (booking == null || p == null) {
           return const Scaffold(
             backgroundColor: DesignTokens.background,
             body: Center(child: Text('Booking not found')),
@@ -169,6 +430,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
                           ),
                         ],
                       ),
+<<<<<<< HEAD
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -177,6 +439,54 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
                   ],
                 ),
               ),
+=======
+                      const SizedBox(height: 12),
+                      if (_banner != null) ...[
+                        _Banner(text: _banner!, success: _bannerIsSuccess),
+                        const SizedBox(height: 16),
+                      ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Booking ref',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                Text(
+                                  p.bookingRef,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
+                          ),
+                          PaymentStatusPill(status: p.status),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _CustomerCard(payment: p),
+                      const SizedBox(height: 16),
+                      _PaymentCard(
+                        booking: booking,
+                        payment: p,
+                        onExpandReceipt: () => _expandReceipt(p),
+                      ),
+                      if (booking.history.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        _HistoryCard(history: booking.history),
+                      ],
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  child: _buildActions(booking, p),
+                ),
+              ],
+>>>>>>> 3a371fa (connect both the function of admin to customer)
             ),
           ),
         );
@@ -184,66 +494,113 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     );
   }
 
-  Widget _buildActions(PaymentReview p) {
+  Widget _buildActions(AdminBooking b, PaymentReview p) {
     final isCash = p.method == PaymentMethod.cash;
     final actionable =
         p.status == PaymentStatus.pendingVerification ||
         (isCash && p.status == PaymentStatus.unpaid);
 
     if (!actionable) {
-      return SizedBox(
-        width: double.infinity,
-        height: 56,
-        child: FilledButton(
-          onPressed: () => context.go('/admin/bookings'),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFDADADA),
-            foregroundColor: _dark,
-          ),
-          child: const Text(
-            'Back to booking',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        Expanded(
-          child: SizedBox(
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (p.status == PaymentStatus.paid) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton(
+                onPressed: _isSaving
+                    ? null
+                    : () => _cancelConfirmedBooking(b, p),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: paymentRed,
+                  side: const BorderSide(color: paymentRed),
+                ),
+                child: const Text('Cancel confirmed booking'),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          SizedBox(
+            width: double.infinity,
             height: 56,
             child: FilledButton(
-              onPressed: () => _reject(p),
+              onPressed: () => context.go(widget.backLocation),
               style: FilledButton.styleFrom(
-                backgroundColor: paymentRed,
-                foregroundColor: Colors.white,
+                backgroundColor: const Color(0xFFDADADA),
+                foregroundColor: _dark,
               ),
               child: const Text(
-                'Reject',
+                'Back to booking',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: SizedBox(
-            height: 56,
-            child: FilledButton(
-              onPressed: () => isCash ? _markCashPaid(p) : _approveQr(p),
-              style: FilledButton.styleFrom(
-                backgroundColor: isCash
-                    ? DesignTokens.studioYellow
-                    : DesignTokens.confirmedGreen,
-                foregroundColor: isCash ? _dark : Colors.white,
-              ),
-              child: Text(
-                isCash ? 'Mark as paid' : 'Approve ${p.stageWord}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (p.status == PaymentStatus.pendingVerification) ...[
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: TextButton(
+              onPressed: _isSaving ? null : () => _askForNewReceipt(p),
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              child: const Text('Ask for new receipt'),
             ),
           ),
+          const SizedBox(height: 8),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 56,
+                child: FilledButton(
+                  onPressed: _isSaving ? null : () => _reject(p),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: paymentRed,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text(
+                    'Reject',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: SizedBox(
+                height: 56,
+                child: FilledButton(
+                  onPressed: _isSaving
+                      ? null
+                      : () => isCash ? _markCashPaid(p) : _approveQr(p),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: isCash
+                        ? DesignTokens.studioYellow
+                        : DesignTokens.confirmedGreen,
+                    foregroundColor: isCash ? _dark : Colors.white,
+                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          isCash ? 'Mark as paid' : 'Approve ${p.stageWord}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -348,7 +705,12 @@ class _CustomerCard extends StatelessWidget {
 }
 
 class _PaymentCard extends StatelessWidget {
-  const _PaymentCard({required this.payment, required this.onExpandReceipt});
+  const _PaymentCard({
+    required this.booking,
+    required this.payment,
+    required this.onExpandReceipt,
+  });
+  final AdminBooking booking;
   final PaymentReview payment;
   final VoidCallback onExpandReceipt;
 
@@ -358,9 +720,14 @@ class _PaymentCard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: const TextStyle(color: Colors.black54)),
-        Text(
-          value,
-          style: const TextStyle(color: _dark, fontWeight: FontWeight.bold),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: _dark, fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     ),
@@ -424,8 +791,13 @@ class _PaymentCard extends StatelessWidget {
               PaymentStatusPill(status: p.status, small: true),
             ],
           ),
+          _row('Package', booking.packageName),
+          _row('Shoot date', booking.dateLabel),
+          _row('Due date', booking.balanceDue),
           _row('Method', p.methodLabel),
-          _row('Amount', formatRm(p.amount)),
+          _row('Expected', formatRm(p.amount)),
+          if (p.receivedAmount != null)
+            _row('Paid', formatRm(p.receivedAmount!)),
           if (isQr && p.receiptUploadedAt != null) ...[
             const SizedBox(height: 16),
             Row(
@@ -457,19 +829,112 @@ class _PaymentCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            // TODO: replace with Image.network(receiptUrl) once uploads exist
-            Container(
-              height: 300,
-              decoration: BoxDecoration(
-                color: const Color(0xFF4A4640),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Center(
-                child: Icon(Icons.photo_camera_outlined, color: Colors.white38),
+            GestureDetector(
+              onTap: onExpandReceipt,
+              child: Container(
+                height: 240,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4A4640),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: p.receiptBytes != null
+                    ? Image.memory(
+                        p.receiptBytes!,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        errorBuilder: (_, _, _) => const Center(
+                          child: Icon(
+                            Icons.picture_as_pdf_outlined,
+                            color: Colors.white70,
+                            size: 48,
+                          ),
+                        ),
+                      )
+                    : const Center(
+                        child: Icon(
+                          Icons.photo_camera_outlined,
+                          color: Colors.white38,
+                        ),
+                      ),
               ),
             ),
           ],
           if (note != null) ...[const SizedBox(height: 14), note],
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({required this.history});
+
+  final List<BookingHistoryEntry> history;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(DesignTokens.cardRadius + 8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'History',
+            style: TextStyle(
+              color: _dark,
+              fontWeight: FontWeight.w900,
+              fontSize: 20,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final entry in history.reversed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Icon(Icons.circle, size: 8, color: _dark),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${entry.action} · ${entry.actor}',
+                          style: const TextStyle(
+                            color: _dark,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          formatDateTime(entry.timestamp),
+                          style: const TextStyle(
+                            color: Colors.black54,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (entry.note != null && entry.note!.isNotEmpty)
+                          Text(
+                            entry.note!,
+                            style: const TextStyle(
+                              color: Colors.black87,
+                              fontSize: 13,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

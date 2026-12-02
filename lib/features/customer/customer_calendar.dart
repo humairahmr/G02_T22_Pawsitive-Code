@@ -36,8 +36,11 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     'November',
     'December',
   ];
+<<<<<<< HEAD
   static const _fullyBookedDays = {6, 7, 13};
   static const _aiPickDays = {9, 15, 17};
+=======
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 
   late DateTime _visibleMonth;
   DateTime? _selectedDate;
@@ -48,6 +51,19 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     final initialDate = widget.initialDate ?? DateTime(2026, 10, 1);
     _visibleMonth = DateTime(initialDate.year, initialDate.month);
     _selectedDate = widget.initialDate;
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDate != oldWidget.initialDate &&
+        widget.initialDate != null) {
+      _selectedDate = widget.initialDate;
+      _visibleMonth = DateTime(
+        widget.initialDate!.year,
+        widget.initialDate!.month,
+      );
+    }
   }
 
   @override
@@ -100,19 +116,23 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
             ),
             if (widget.showAvailabilityLegend) ...[
               const SizedBox(height: 8),
-              Wrap(
+              const Wrap(
                 alignment: WrapAlignment.center,
-                spacing: 12,
+                spacing: 14,
                 runSpacing: 8,
                 children: [
                   _LegendItem(
-                    color: const Color(0xFFD8D8D8),
+                    color: Colors.white,
+                    borderColor: Color(0xFFCCCCCC),
+                    label: 'Available',
+                  ),
+                  _LegendItem(
+                    color: Color(0xFFD8D8D8),
                     label: 'Fully booked',
                   ),
-                  _LegendItem(color: DesignTokens.studioYellow, label: 'Today'),
                   _LegendItem(
-                    color: DesignTokens.confirmedGreen,
-                    label: 'AI pick',
+                    color: DesignTokens.studioYellow,
+                    label: 'Selected',
                   ),
                 ],
               ),
@@ -167,6 +187,7 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
   Widget _buildDay(BuildContext context, DateTime date) {
     final isSelected = _isSameDay(date, _selectedDate);
     final isToday = _isSameDay(date, DateTime.now());
+<<<<<<< HEAD
     final isFullyBooked =
         widget.showAvailabilityLegend &&
         date.year == _visibleMonth.year &&
@@ -186,18 +207,39 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
         ? DesignTokens.confirmedGreen
         : Colors.transparent;
     final foregroundColor = isSelected || isToday
+=======
+    final isBlocked = studioRepository.isBlocked(date);
+    final isBusy = studioRepository.isBusy(date);
+    final isUnavailable = isBlocked || isBusy;
+
+    final backgroundColor = isUnavailable
+        ? const Color(0xFFD8D8D8)
+        : isSelected
+        ? DesignTokens.studioYellow
+        : Colors.transparent;
+    final foregroundColor = isUnavailable
+        ? const Color(0xFF666666)
+        : isSelected
+>>>>>>> 3a371fa (connect both the function of admin to customer)
         ? DesignTokens.cardText
-        : isAiPick
-        ? Colors.white
         : const Color(0xFF666666);
 
     return Center(
       child: Semantics(
-        button: !isFullyBooked,
+        button: true,
         selected: isSelected,
-        label: '${_months[date.month - 1]} ${date.day}, ${date.year}',
+        label:
+            '${_months[date.month - 1]} ${date.day}, ${date.year}'
+            '${isBlocked ? ', Studio day off' : isBusy ? ', Fully booked' : ', Available'}',
         child: InkWell(
-          onTap: isFullyBooked ? null : () => _selectDate(date),
+          onTap: isUnavailable
+              ? () {
+                  final reason = isBlocked ? 'Studio day off' : 'Fully booked';
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(content: Text(reason)));
+                }
+              : () => _selectDate(date),
           customBorder: const CircleBorder(),
           child: Container(
             width: widget.compact ? 32 : 40,
@@ -251,10 +293,15 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
 }
 
 class _LegendItem extends StatelessWidget {
-  const _LegendItem({required this.color, required this.label});
+  const _LegendItem({
+    required this.color,
+    required this.label,
+    this.borderColor,
+  });
 
   final Color color;
   final String label;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +311,11 @@ class _LegendItem extends StatelessWidget {
         Container(
           width: 12,
           height: 12,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: borderColor == null ? null : Border.all(color: borderColor!),
+          ),
         ),
         const SizedBox(width: 6),
         Text(

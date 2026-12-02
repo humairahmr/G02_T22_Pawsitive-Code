@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -42,10 +43,126 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   bool get _isQr => _method == PaymentMethod.qrCode;
   bool get _canComplete => !_isQr || _file != null;
 
+<<<<<<< HEAD
   // Simulated upload. Swap for file_picker / image_picker later.
   void _pick() => setState(
     () => _file = 'receipt-${myBookingStore.customerName.toLowerCase()}.jpg',
   );
+=======
+  Future<void> _pick() async {
+    if (_isPickingReceipt || _isSubmitting) return;
+    setState(() {
+      _isPickingReceipt = true;
+      _inputError = null;
+    });
+    try {
+      final receipt = await selectReceiptImage(context);
+      if (receipt != null && mounted) {
+        setState(() => _receipt = receipt);
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingReceipt = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting || _isPickingReceipt) return;
+    if (!_canComplete) {
+      const message = 'Please attach a payment receipt before continuing.';
+      setState(() => _inputError = message);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(message)));
+      return;
+    }
+
+    final reservationId = widget.reference;
+    final date = widget.slotDate;
+    final time = widget.timeSlot;
+    if (date != null &&
+        time != null &&
+        !studioRepository.tryReserveSlot(
+          reservationId,
+          date,
+          time,
+          duration: widget.slotDuration,
+        )) {
+      final alternatives = studioRepository.findNearestAvailableDates(
+        date,
+        timeSlot: time,
+        duration: widget.slotDuration,
+      );
+      final altText = alternatives.isEmpty
+          ? 'Please pick another date on the calendar.'
+          : 'Nearest available: ${alternatives.map(dayLabel).join(', ')}';
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text(
+            'That time was just taken',
+            style: TextStyle(
+              color: DesignTokens.cardText,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Text(
+            altText,
+            style: const TextStyle(color: DesignTokens.cardText),
+          ),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                context.go('/customer/booking');
+              },
+              child: const Text('Back to calendar'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _inputError = null;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      widget.onComplete(
+        _method,
+        receiptBytes: _isQr ? _receipt?.bytes : null,
+        receiptFileName: _isQr ? _receipt?.name : null,
+      );
+      await studioRepository.flush();
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              date == null
+                  ? 'Payment submitted.'
+                  : 'Booking submitted! Awaiting verification.',
+            ),
+          ),
+        );
+      }
+    } on StudioPersistenceException catch (error) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Could not save your booking: $error')),
+        );
+      }
+    } finally {
+      studioRepository.releaseSlotReservation(reservationId);
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 
   Widget _heading(String t) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 10),

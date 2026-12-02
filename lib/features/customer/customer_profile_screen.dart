@@ -4,6 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
+<<<<<<< HEAD
+=======
+import '../../core/auth/customer_session.dart';
+import '../../core/domain/validators.dart';
+import '../../core/router/app_router.dart';
+import '../../core/state/studio_repository.dart';
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
@@ -82,9 +89,21 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                               color: Colors.white,
                             ),
                           ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: DesignTokens.studioYellow,
+                              foregroundColor: DesignTokens.cardText,
+                            ),
+                            onPressed: () => context.go(
+                              '/customer/login?from=/customer/profile',
+                            ),
+                            child: const Text('Sign in'),
+                          ),
                         ],
                       ),
                     ),
+<<<<<<< HEAD
                   ],
                 ),
                 const SizedBox(height: 22),
@@ -150,10 +169,80 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                               ),
                             ),
                           ],
+=======
+                  )
+                else ...[
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 42,
+                            backgroundColor: DesignTokens.studioYellow,
+                            foregroundColor: DesignTokens.cardText,
+                            child: Text(
+                              name.isEmpty ? 'D' : name[0].toUpperCase(),
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                color: DesignTokens.cardText,
+                                fontSize: 38,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                        color: DesignTokens.cardText,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  email,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: const Color(0xFF858585),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: customerRed,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () {
+                            studioRepository.signOutAll();
+                            authState.signOut();
+                            context.go('/');
+                          },
+                          icon: const Icon(Icons.logout),
+                          label: const Text(
+                            'Log out',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+>>>>>>> 3a371fa (connect both the function of admin to customer)
                         ),
                       ),
                     ],
                   ),
+<<<<<<< HEAD
                 ),
                 const SizedBox(height: 28),
                 Text(
@@ -170,6 +259,32 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                         icon: Icons.facebook,
                         onTap: () => _openSocialLink(
                           Uri.parse('https://www.facebook.com/'),
+=======
+
+                  const SizedBox(height: 28),
+                  Text(
+                    'Stay connected',
+                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                  ),
+                  const SizedBox(height: 12),
+                  ListenableBuilder(
+                    listenable: SocialLinkStore.instance,
+                    builder: (context, _) {
+                      final publicLinks = SocialLinkStore.instance.publicLinks;
+                      if (publicLinks.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Card(
+                        color: Colors.white,
+                        child: Column(
+                          children: publicLinks.map((link) {
+                            return _SocialLinkRow(
+                              label: link.app,
+                              icon: _iconForApp(link.app),
+                              onTap: () => _openSocialLink(Uri.parse(link.url)),
+                            );
+                          }).toList(),
+>>>>>>> 3a371fa (connect both the function of admin to customer)
                         ),
                       ),
                       _SocialLinkRow(
@@ -206,6 +321,174 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       );
     }
   }
+<<<<<<< HEAD
+=======
+
+  IconData _iconForApp(String app) {
+    return switch (app) {
+      'Instagram' => Icons.camera_alt_outlined,
+      'Facebook' => Icons.facebook,
+      'WhatsApp' => Icons.chat_outlined,
+      'YouTube' => Icons.play_circle_outline,
+      'Website' => Icons.language,
+      _ => Icons.link,
+    };
+  }
+}
+
+class EditProfileSheet extends StatefulWidget {
+  const EditProfileSheet({
+    super.key,
+    required this.name,
+    required this.email,
+    required this.phone,
+  });
+
+  final String name;
+  final String email;
+  final String phone;
+
+  @override
+  State<EditProfileSheet> createState() => _EditProfileSheetState();
+}
+
+class _EditProfileSheetState extends State<EditProfileSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final _nameController = TextEditingController(text: widget.name);
+  late final _phoneController = TextEditingController(text: widget.phone);
+  late final _emailController = TextEditingController(text: widget.email);
+  bool _isSaving = false;
+  String? _saveError;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_isSaving || !_formKey.currentState!.validate()) return;
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
+
+    try {
+      final normalizedPhone = StudioValidators.normalizeMalaysianPhone(
+        _phoneController.text,
+      );
+      CustomerSession.instance.updateProfile(
+        name: _nameController.text.trim(),
+        phone: normalizedPhone,
+        email: _emailController.text.trim(),
+      );
+      await studioRepository.flush();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile saved successfully.')),
+      );
+      Navigator.of(context).pop();
+    } on StudioPersistenceException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _saveError = 'Could not save your profile: $error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(24, 24, 24, bottomInset + 24),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit Profile',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: DesignTokens.cardText,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                TextFormField(
+                  controller: _nameController,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: Colors.black),
+                  cursorColor: Colors.black,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    labelStyle: TextStyle(color: Colors.black54),
+                    floatingLabelStyle: TextStyle(color: Colors.black),
+                  ),
+                  validator: StudioValidators.validateName,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: Colors.black),
+                  cursorColor: Colors.black,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone (+60)',
+                    labelStyle: TextStyle(color: Colors.black54),
+                    floatingLabelStyle: TextStyle(color: Colors.black),
+                  ),
+                  validator: StudioValidators.validatePhone,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: Colors.black),
+                  cursorColor: Colors.black,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    labelStyle: TextStyle(color: Colors.black54),
+                    floatingLabelStyle: TextStyle(color: Colors.black),
+                  ),
+                  validator: StudioValidators.validateEmail,
+                ),
+                const SizedBox(height: 20),
+                if (_saveError != null) ...[
+                  Text(
+                    _saveError!,
+                    style: TextStyle(
+                      color: customerRed,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                FilledButton(
+                  onPressed: _isSaving ? null : _save,
+                  child: _isSaving
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Save changes'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 }
 
 class _ProfileContactCard extends StatelessWidget {

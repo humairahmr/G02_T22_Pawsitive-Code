@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/studio_rules.dart';
 import 'payment_review.dart';
 
 @immutable
@@ -15,6 +16,9 @@ class AdminBooking {
     required this.balanceDue,
     required this.deposit,
     required this.balance,
+    this.requiresFullPayment = false,
+    this.history = const [],
+    this.lastReminderSentAt,
   });
 
   final String ref;
@@ -31,22 +35,44 @@ class AdminBooking {
   final String balanceDue;
   final PaymentReview deposit;
   final PaymentReview balance;
+  final bool requiresFullPayment;
+  final List<BookingHistoryEntry> history;
+  final DateTime? lastReminderSentAt;
+
+  /// Parses [dueKey] (yyyymmdd) into a [DateTime], or null if malformed.
+  DateTime? get dueDate {
+    final y = dueKey ~/ 10000;
+    final m = (dueKey % 10000) ~/ 100;
+    final d = dueKey % 100;
+    if (y < 2000 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    return DateTime(y, m, d);
+  }
+
+  bool isOverdueAt(DateTime now) {
+    final due = dueDate;
+    if (due == null) return false;
+    return StudioRules.isOverdue(current.status, due, now: now);
+  }
 
   /// The balance can only be handled after the deposit is paid.
   bool get balanceLocked => deposit.status != PaymentStatus.paid;
 
-  /// Paid both deposit and balance. Only these show in the Customer tab.
+  /// Paid both deposit and balance (or paid in full on a promo booking).
   bool get isConfirmed =>
       deposit.status == PaymentStatus.paid &&
-      balance.status == PaymentStatus.paid;
+      (requiresFullPayment || balance.status == PaymentStatus.paid);
 
   /// The payment the admin should look at next.
-  PaymentReview get current => balanceLocked ? deposit : balance;
+  PaymentReview get current =>
+      (balanceLocked || requiresFullPayment) ? deposit : balance;
 
   PaymentReview paymentFor(PaymentStage stage) =>
       stage == PaymentStage.deposit ? deposit : balance;
 
-  AdminBooking withPayment(PaymentReview payment) {
+  AdminBooking withPayment(
+    PaymentReview payment, {
+    BookingHistoryEntry? historyEntry,
+  }) {
     final isDeposit = payment.stage == PaymentStage.deposit;
     return AdminBooking(
       ref: ref,
@@ -59,6 +85,30 @@ class AdminBooking {
       balanceDue: balanceDue,
       deposit: isDeposit ? payment : deposit,
       balance: isDeposit ? balance : payment,
+      requiresFullPayment: requiresFullPayment,
+      history: historyEntry == null ? history : [...history, historyEntry],
+      lastReminderSentAt: lastReminderSentAt,
+    );
+  }
+
+  AdminBooking withHistory(
+    BookingHistoryEntry entry, {
+    DateTime? lastReminderSentAt,
+  }) {
+    return AdminBooking(
+      ref: ref,
+      customerName: customerName,
+      packageName: packageName,
+      total: total,
+      dateLabel: dateLabel,
+      sortKey: sortKey,
+      dueKey: dueKey,
+      balanceDue: balanceDue,
+      deposit: deposit,
+      balance: balance,
+      requiresFullPayment: requiresFullPayment,
+      history: [...history, entry],
+      lastReminderSentAt: lastReminderSentAt ?? this.lastReminderSentAt,
     );
   }
 }
@@ -264,6 +314,26 @@ class BookingStore extends ChangeNotifier {
     _bookings[i] = _bookings[i].withPayment(payment);
     notifyListeners();
   }
+<<<<<<< HEAD
+=======
+
+  void replaceBooking(AdminBooking updated) {
+    final i = _bookings.indexWhere((b) => b.ref == updated.ref);
+    if (i == -1) return;
+    _bookings[i] = updated;
+    notifyListeners();
+  }
+
+  void setStatus(String ref, PaymentStatus status) {
+    final i = _bookings.indexWhere((b) => b.ref == ref);
+    if (i == -1) return;
+    final booking = _bookings[i];
+    _bookings[i] = booking
+        .withPayment(booking.deposit.copyWith(status: status))
+        .withPayment(booking.balance.copyWith(status: status));
+    notifyListeners();
+  }
+>>>>>>> 3a371fa (connect both the function of admin to customer)
 }
 
 final bookingStore = BookingStore();
