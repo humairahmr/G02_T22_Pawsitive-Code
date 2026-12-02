@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/validators.dart';
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
@@ -45,6 +47,20 @@ class SocialLink {
 
   /// Single letter for the avatar circle.
   String get initial => app.isEmpty ? '?' : app[0].toUpperCase();
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'app': app,
+    'handle': handle,
+    'isPublic': isPublic,
+  };
+
+  factory SocialLink.fromJson(Map<String, Object?> json) => SocialLink(
+    id: json['id'] as String? ?? 'sl-${DateTime.now().microsecondsSinceEpoch}',
+    app: json['app'] as String? ?? 'Other',
+    handle: json['handle'] as String? ?? '',
+    isPublic: json['isPublic'] as bool? ?? true,
+  );
 }
 
 // ─── Global store ─────────────────────────────────────────────────────────────
@@ -101,6 +117,13 @@ class SocialLinkStore extends ChangeNotifier {
     _links.removeWhere((l) => l.id == id);
     notifyListeners();
   }
+
+  void replaceAll(List<SocialLink> links) {
+    _links
+      ..clear()
+      ..addAll(links);
+    notifyListeners();
+  }
 }
 
 // ─── App options ─────────────────────────────────────────────────────────────
@@ -142,6 +165,8 @@ class AdminSocialMediaScreen extends StatelessWidget {
                   title: 'Social media',
                   fallbackLocation: '/admin/settings',
                 ),
+                const SizedBox(height: 20),
+                const _StudioContactCard(),
                 const SizedBox(height: 20),
                 for (final link in links) ...[
                   _SocialLinkCard(link: link),
@@ -223,6 +248,124 @@ class AdminSocialMediaScreen extends StatelessWidget {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => const AdminAddSocialLinkScreen(),
+      ),
+    );
+  }
+}
+
+class _StudioContactCard extends StatefulWidget {
+  const _StudioContactCard();
+
+  @override
+  State<_StudioContactCard> createState() => _StudioContactCardState();
+}
+
+class _StudioContactCardState extends State<_StudioContactCard> {
+  final _formKey = GlobalKey<FormState>();
+  late final _phoneCtrl = TextEditingController(
+    text: studioRepository.studioContact.phone,
+  );
+  late final _whatsappCtrl = TextEditingController(
+    text: studioRepository.studioContact.whatsapp,
+  );
+  late final _emailCtrl = TextEditingController(
+    text: studioRepository.studioContact.email,
+  );
+
+  @override
+  void dispose() {
+    _phoneCtrl.dispose();
+    _whatsappCtrl.dispose();
+    _emailCtrl.dispose();
+    super.dispose();
+  }
+
+  void _saveContact() {
+    if (!_formKey.currentState!.validate()) return;
+    final phone = StudioValidators.normalizeMalaysianPhone(_phoneCtrl.text);
+    final whatsapp = StudioValidators.normalizeMalaysianPhone(
+      _whatsappCtrl.text,
+    );
+    studioRepository.updateStudioContact(
+      studioRepository.studioContact.copyWith(
+        phone: phone,
+        whatsapp: whatsapp,
+        email: _emailCtrl.text.trim(),
+      ),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Studio contact details saved.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Studio contact (shown in Contact studio)',
+              style: TextStyle(
+                color: DesignTokens.cardText,
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _phoneCtrl,
+              style: const TextStyle(color: DesignTokens.cardText),
+              decoration: const InputDecoration(
+                labelText: 'Phone (+60)',
+                filled: true,
+                fillColor: Color(0xFFF5F5F5),
+              ),
+              validator: StudioValidators.validatePhone,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _whatsappCtrl,
+              style: const TextStyle(color: DesignTokens.cardText),
+              decoration: const InputDecoration(
+                labelText: 'WhatsApp (+60)',
+                filled: true,
+                fillColor: Color(0xFFF5F5F5),
+              ),
+              validator: StudioValidators.validatePhone,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _emailCtrl,
+              style: const TextStyle(color: DesignTokens.cardText),
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                filled: true,
+                fillColor: Color(0xFFF5F5F5),
+              ),
+              validator: StudioValidators.validateEmail,
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+              ),
+              onPressed: _saveContact,
+              child: const Text(
+                'Update studio contact',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

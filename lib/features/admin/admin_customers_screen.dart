@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
@@ -312,6 +313,13 @@ class _CustomerBookingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final isOverdue = studioRepository.bookings.bookings.any(
+      (b) =>
+          b.customerName.trim().toLowerCase() ==
+              booking.customerName.trim().toLowerCase() &&
+          b.isOverdueAt(now),
+    );
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -321,13 +329,38 @@ class _CustomerBookingRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                booking.customerName,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: DesignTokens.cardText,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      booking.customerName,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: DesignTokens.cardText,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  if (isOverdue)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF9B2C1F),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'Overdue',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 8),
               Text(

@@ -148,6 +148,11 @@ class PackageStore extends ChangeNotifier {
     if (p != null) update(p.copyWith(visible: visible));
   }
 
+  void delete(String id) {
+    _packages.removeWhere((p) => p.id == id);
+    notifyListeners();
+  }
+
   void replaceAll(List<StudioPackage> packages) {
     _packages
       ..clear()

@@ -103,7 +103,10 @@ void main() {
       ),
     );
     await tester.scrollUntilVisible(find.text('Personal details'), 300);
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Personal details'));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
 
     expect(find.byType(EditProfileSheet), findsOneWidget);
@@ -126,7 +129,7 @@ void main() {
 
     expect(find.byType(EditProfileSheet), findsNothing);
     expect(session.currentUser?.name, 'Alex River');
-    expect(session.currentUser?.phone, '+60 98-7654321');
+    expect(session.currentUser?.phone, '+60987654321');
     expect(session.currentUser?.email, 'alex.river@example.com');
   });
 

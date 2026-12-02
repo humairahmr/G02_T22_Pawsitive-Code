@@ -42,15 +42,20 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
   }
 
   void _continue() {
+    final pkg =
+        studioRepository.packages.byId(widget.package.id) ?? widget.package;
+    final activeOffer = studioRepository.activeOfferForPackage(pkg.id);
+    final offerPrice = activeOffer?.applyToPrice(pkg.price);
     widget.onContinue(
       BookingDraft(
         ref: _store.nextRef(widget.when),
-        package:
-            studioRepository.packages.byId(widget.package.id) ?? widget.package,
+        package: pkg,
         when: widget.when,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
         style: widget.style,
         fromPackage: widget.fromPackage,
+        offerPrice: offerPrice,
+        offerId: activeOffer?.id,
       ),
     );
   }
@@ -68,7 +73,11 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
 
   Widget _buildSummary(BuildContext context, StudioPackage p) {
     final w = widget.when;
-    final deposit = (p.price / 2).roundToDouble();
+    final activeOffer = studioRepository.activeOfferForPackage(p.id);
+    final offerPrice = activeOffer?.applyToPrice(p.price);
+    final effectiveTotal = offerPrice ?? p.price;
+    final hasPromo = activeOffer != null;
+    final deposit = hasPromo ? effectiveTotal : (effectiveTotal / 2).roundToDouble();
     final extra = p.included.length > 1 ? ' · ${p.included[1]}' : '';
     const border = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(16)),
@@ -84,7 +93,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
       ),
       bottom: CustomerBottomBar(
         label: 'Total',
-        value: formatRm(p.price),
+        value: formatRm(effectiveTotal),
         buttonLabel: 'Continue to payment',
         onPressed: _continue,
       ),
@@ -155,13 +164,20 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
               ),
               const SizedBox(height: 6),
               KeyValueRow(label: p.name, value: formatRm(p.price)),
+              if (hasPromo)
+                KeyValueRow(
+                  label: 'Promo (${activeOffer.name})',
+                  value: '-${formatRm(p.price - effectiveTotal)}',
+                ),
               const Divider(height: 20, color: Color(0xFFE0E0E0)),
-              const Text(
-                'In order to book a slot, you have to pay the deposit first.',
-                style: TextStyle(color: mutedText, fontSize: 13),
+              Text(
+                hasPromo
+                    ? 'Promo bookings are paid in full when you book.'
+                    : 'Deposit is due 7 days before your shoot to hold your slot.',
+                style: const TextStyle(color: mutedText, fontSize: 13),
               ),
               KeyValueRow(
-                label: 'Deposit',
+                label: hasPromo ? 'Paid in full' : 'Deposit',
                 value: formatRm(deposit),
                 big: true,
               ),

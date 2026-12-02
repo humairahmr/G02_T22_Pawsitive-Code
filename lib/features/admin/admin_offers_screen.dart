@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/validators.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
@@ -18,6 +19,8 @@ class StudioOffer {
     required this.appliesTo,
     required this.launches,
     required this.closes,
+    this.packageId,
+    this.offerPrice,
     this.photoBytes,
   });
 
@@ -28,6 +31,8 @@ class StudioOffer {
   String appliesTo; // 'All packages', 'Wedding', etc.
   DateTime launches;
   DateTime closes;
+  String? packageId;
+  double? offerPrice;
   Object? photoBytes; // placeholder – bytes from image picker
 
   OfferStatus get status {
@@ -37,7 +42,53 @@ class StudioOffer {
     return OfferStatus.live;
   }
 
+  bool isLiveAt(DateTime now) => !now.isBefore(launches) && !now.isAfter(closes);
+
+  double applyToPrice(double normalPrice) {
+    if (offerPrice != null && offerPrice! > 0 && offerPrice! < normalPrice) {
+      return offerPrice!;
+    }
+    if (discountType == DiscountType.percent) {
+      final discounted = normalPrice * (1 - discountValue / 100);
+      return discounted > 0 ? discounted.roundToDouble() : 1;
+    }
+    final discounted = normalPrice - discountValue;
+    return discounted > 0 ? discounted : 1;
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'discountType': discountType.name,
+    'discountValue': discountValue,
+    'appliesTo': appliesTo,
+    'launches': launches.toIso8601String(),
+    'closes': closes.toIso8601String(),
+    'packageId': packageId,
+    'offerPrice': offerPrice,
+  };
+
+  factory StudioOffer.fromJson(Map<String, Object?> json) => StudioOffer(
+    id: json['id'] as String? ?? 'o-${DateTime.now().microsecondsSinceEpoch}',
+    name: json['name'] as String? ?? 'Studio Offer',
+    discountType: json['discountType'] == DiscountType.fixedRM.name
+        ? DiscountType.fixedRM
+        : DiscountType.percent,
+    discountValue: (json['discountValue'] as num?)?.toDouble() ?? 10,
+    appliesTo: json['appliesTo'] as String? ?? 'All packages',
+    launches:
+        DateTime.tryParse(json['launches'] as String? ?? '') ?? DateTime.now(),
+    closes:
+        DateTime.tryParse(json['closes'] as String? ?? '') ??
+        DateTime.now().add(const Duration(days: 7)),
+    packageId: json['packageId'] as String?,
+    offerPrice: (json['offerPrice'] as num?)?.toDouble(),
+  );
+
   String get discountLabel {
+    if (offerPrice != null) {
+      return 'RM ${offerPrice!.toStringAsFixed(0)} promo';
+    }
     if (discountType == DiscountType.percent) {
       return '${discountValue.toStringAsFixed(0)}% off';
     }
@@ -99,6 +150,13 @@ class OfferStore extends ChangeNotifier {
 
   void remove(String id) {
     _offers.removeWhere((o) => o.id == id);
+    notifyListeners();
+  }
+
+  void replaceAll(List<StudioOffer> offers) {
+    _offers
+      ..clear()
+      ..addAll(offers);
     notifyListeners();
   }
 }
@@ -198,8 +256,42 @@ class _AdminOffersScreenState extends State<AdminOffersScreen> {
                               const SizedBox(height: 14),
                           itemBuilder: (_, i) => _OfferCard(
                             offer: shown[i],
-                            onDelete: () =>
-                                OfferStore.instance.remove(shown[i].id),
+                            onDelete: () async {
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  backgroundColor: Colors.white,
+                                  title: Text(
+                                    'Delete "${shown[i].name}"?',
+                                    style: const TextStyle(
+                                      color: DesignTokens.cardText,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  content: const Text(
+                                    'Customers will no longer see or book this offer.',
+                                    style: TextStyle(color: DesignTokens.cardText),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.of(ctx).pop(false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: const Color(0xFF9B2C1F),
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      onPressed: () => Navigator.of(ctx).pop(true),
+                                      child: const Text('Delete offer'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok == true) {
+                                OfferStore.instance.remove(shown[i].id);
+                              }
+                            },
                           ),
                         ),
                 ),
@@ -504,6 +596,21 @@ class _AdminOfferDetailScreenState extends State<AdminOfferDetailScreen> {
     final name = _nameCtrl.text.trim().isEmpty
         ? 'New offer'
         : _nameCtrl.text.trim();
+    final priceError = StudioValidators.validatePrice(_discountCtrl.text);
+    if (priceError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(priceError)));
+      return;
+    }
+    final windowError = StudioValidators.validateOfferWindow(
+      _launches,
+      _closes,
+    );
+    if (windowError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(windowError)));
+      return;
+    }
     final val = double.tryParse(_discountCtrl.text) ?? 0;
     final offer = StudioOffer(
       id: 'o${DateTime.now().millisecondsSinceEpoch}',
@@ -515,6 +622,9 @@ class _AdminOfferDetailScreenState extends State<AdminOfferDetailScreen> {
       closes: _closes,
     );
     OfferStore.instance.add(offer);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Offer "$name" scheduled.')),
+    );
     widget.onScheduled?.call();
   }
 

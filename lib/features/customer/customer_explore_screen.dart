@@ -74,24 +74,75 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
       return matchesFilter && matchesQuery;
     }).toList();
 
-    return Scaffold(
-      backgroundColor: DesignTokens.background,
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
-          children: [
-            Text(
-              'Explore',
-              style: theme.textTheme.headlineMedium?.copyWith(fontSize: 36),
-            ),
-            Text(
-              'Find your style with us!',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: Colors.white,
-                fontSize: 18,
-              ),
-            ),
-            const SizedBox(height: 28),
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) {
+        final liveOffers = studioRepository.liveOffers;
+        return Scaffold(
+          backgroundColor: DesignTokens.background,
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 30),
+              children: [
+                Text(
+                  'Explore',
+                  style: theme.textTheme.headlineMedium?.copyWith(fontSize: 36),
+                ),
+                Text(
+                  'Find your style with us!',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: Colors.white,
+                    fontSize: 18,
+                  ),
+                ),
+                if (liveOffers.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  for (final offer in liveOffers) ...[
+                    Card(
+                      color: DesignTokens.alertPink,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.local_offer_outlined,
+                          color: DesignTokens.cardText,
+                        ),
+                        title: Text(
+                          '${offer.name} · ${offer.discountLabel}',
+                          style: const TextStyle(
+                            color: DesignTokens.cardText,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Paid in full when you book',
+                          style: TextStyle(color: DesignTokens.cardText),
+                        ),
+                        trailing: IconButton(
+                          tooltip: studioRepository.isOfferSaved(offer.id)
+                              ? 'Remove saved promo'
+                              : 'Save promo',
+                          icon: Icon(
+                            studioRepository.isOfferSaved(offer.id)
+                                ? Icons.favorite
+                                : Icons.favorite_border,
+                            color: DesignTokens.cardText,
+                          ),
+                          onPressed: () =>
+                              studioRepository.toggleSavedOffer(offer.id),
+                        ),
+                        onTap: () {
+                          final pkg = resolvePackage(
+                            studioRepository.packages,
+                            id: offer.packageId,
+                            category: offer.appliesTo,
+                          );
+                          context.go('/customer/packages/${pkg.id}');
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+                const SizedBox(height: 20),
             _ExploreSearchBar(
               controller: _searchController,
               fallbackLocation: '/customer/home',
@@ -171,6 +222,8 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 }

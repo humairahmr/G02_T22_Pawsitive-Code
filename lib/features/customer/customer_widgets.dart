@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/domain/validators.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -26,7 +27,7 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
   try {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png'],
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
     );
     if (!context.mounted) return null;
     if (file == null) return null;
@@ -39,18 +40,23 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
       );
       return null;
     }
-    if (size > 5 * 1024 * 1024) {
+    if (size > StudioValidators.maxReceiptBytes) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Receipt image must be 5 MB or smaller.')),
+        const SnackBar(content: Text('Receipt file must be 5 MB or smaller.')),
       );
       return null;
     }
 
     final bytes = await file.readAsBytes();
     if (!context.mounted) return null;
-    if (bytes.isEmpty) {
+    final validation = StudioValidators.validateReceiptBytes(bytes);
+    if (!validation.isValid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not read the selected receipt.')),
+        SnackBar(
+          content: Text(
+            validation.errorMessage ?? 'Invalid receipt file.',
+          ),
+        ),
       );
       return null;
     }
@@ -390,10 +396,13 @@ class KeyValueRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(color: mutedText, fontSize: big ? 18 : 16),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: mutedText, fontSize: big ? 18 : 16),
+            ),
           ),
+          const SizedBox(width: 8),
           Flexible(
             child: Text(
               value,

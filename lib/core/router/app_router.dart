@@ -1,4 +1,4 @@
-﻿import 'package:go_router/go_router.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
 import '../../features/auth/customer_auth_screen.dart';
@@ -27,12 +27,15 @@ import '../../features/customer/customer_profile_screen.dart';
 import '../../features/customer/customer_booking_detail_screen.dart';
 import '../../features/customer/customer_booking_result_screen.dart';
 import '../../features/customer/customer_calendar_screen.dart';
+import '../../features/customer/customer_legal_screen.dart';
 import '../../features/customer/customer_package_detail_screen.dart';
 import '../../features/customer/customer_payment_fix_screen.dart';
 import '../../features/customer/customer_payment_screen.dart';
+import '../../features/customer/customer_saved_screen.dart';
 import '../../features/customer/customer_summary_screen.dart';
 import '../../features/customer/models/my_booking.dart';
 import '../auth/auth_state.dart';
+import '../state/studio_repository.dart';
 
 final authState = AuthState();
 final appRouter = createAppRouter(authState);
@@ -52,6 +55,8 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
       // Booking and checkout: must be signed in (browsing stays open)
       final needsLogin =
           loc.startsWith('/customer/booking') ||
+          loc.startsWith('/customer/bookings') ||
+          loc.startsWith('/customer/saved') ||
           loc.startsWith('/customer/checkout');
       if (needsLogin && !auth.isSignedIn) {
         final from = Uri.encodeComponent(state.uri.toString());
@@ -328,11 +333,14 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             ),
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
             onComplete: (method, {receiptBytes, receiptFileName}) {
-              myBookingStore.create(
+              final profile = studioRepository.customerSession.currentUser;
+              studioRepository.customerBookings.create(
                 d,
                 method,
                 receiptBytes: receiptBytes,
                 receiptFileName: receiptFileName,
+                customerNameOverride: profile?.name,
+                customerEmailOverride: profile?.email,
               );
               context.go('/customer/checkout/done?ref=${d.ref}');
             },
@@ -411,6 +419,21 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
               context.go('/customer/checkout/done?ref=$ref&stage=balance');
             },
           );
+        },
+      ),
+      GoRoute(
+        path: '/customer/saved',
+        builder: (context, state) => const CustomerSavedScreen(),
+      ),
+      GoRoute(
+        path: '/customer/legal/:section',
+        builder: (context, state) {
+          final section = switch (state.pathParameters['section']) {
+            'terms' => LegalSection.terms,
+            'privacy' => LegalSection.privacy,
+            _ => LegalSection.studioPolicy,
+          };
+          return CustomerLegalScreen(section: section);
         },
       ),
       // ---- Customer shell --------------------------------------------------

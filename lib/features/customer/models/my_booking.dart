@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/studio_rules.dart';
 import '../../admin/models/admin_booking.dart';
 import '../../admin/models/payment_review.dart';
 import '../../admin/models/studio_package.dart';
@@ -105,6 +106,8 @@ class BookingDraft {
     this.note,
     this.style,
     this.fromPackage = false,
+    this.offerPrice,
+    this.offerId,
   });
 
   final String ref;
@@ -115,10 +118,21 @@ class BookingDraft {
 
   /// true = came from Explore (steps: Details, Summary, Payment).
   final bool fromPackage;
+  final double? offerPrice;
+  final String? offerId;
 
-  double get total => package.price;
-  double get deposit => (total / 2).roundToDouble();
-  double get balance => total - deposit;
+  bool get hasPromo => offerPrice != null || offerId != null;
+  double get total => offerPrice ?? package.price;
+  double get deposit => StudioRules.paymentBreakdown(
+    basePrice: package.price,
+    offerPrice: offerPrice,
+    hasPromo: hasPromo,
+  ).dueNow;
+  double get balance => StudioRules.paymentBreakdown(
+    basePrice: package.price,
+    offerPrice: offerPrice,
+    hasPromo: hasPromo,
+  ).balance;
 }
 
 @immutable
@@ -221,19 +235,29 @@ class MyBookingStore extends ChangeNotifier {
     return ref;
   }
 
-  /// Saves the booking after the first (deposit) payment is chosen.
+  /// Saves the booking after the first (deposit or full promo) payment is chosen.
   void create(
     BookingDraft d,
     PaymentMethod method, {
     Uint8List? receiptBytes,
     String? receiptFileName,
+    String? customerNameOverride,
+    String? customerEmailOverride,
   }) {
     final qr = method == PaymentMethod.qrCode;
-    final due = d.when.subtract(const Duration(days: 7));
+    final due = StudioRules.depositDueDate(d.when);
+    final name = (customerNameOverride != null &&
+            customerNameOverride.trim().isNotEmpty)
+        ? customerNameOverride.trim()
+        : customerName;
+    final mail = (customerEmailOverride != null &&
+            customerEmailOverride.trim().isNotEmpty)
+        ? customerEmailOverride.trim()
+        : email;
     final deposit = PaymentReview(
       bookingRef: d.ref,
-      customerName: customerName,
-      email: email,
+      customerName: name,
+      email: mail,
       method: method,
       stage: PaymentStage.deposit,
       amount: d.deposit,
@@ -244,12 +268,12 @@ class MyBookingStore extends ChangeNotifier {
     );
     final balance = PaymentReview(
       bookingRef: d.ref,
-      customerName: customerName,
-      email: email,
+      customerName: name,
+      email: mail,
       method: PaymentMethod.qrCode,
       stage: PaymentStage.balance,
       amount: d.balance,
-      status: PaymentStatus.unpaid,
+      status: d.hasPromo ? PaymentStatus.paid : PaymentStatus.unpaid,
     );
     final sortKey =
         payments.bookings.fold<int>(
@@ -262,7 +286,7 @@ class MyBookingStore extends ChangeNotifier {
     payments.add(
       AdminBooking(
         ref: d.ref,
-        customerName: customerName,
+        customerName: name,
         packageName: d.package.name,
         total: d.total,
         dateLabel: '${d.when.day} ${shortMonth(d.when)} ${d.when.year}',
@@ -271,6 +295,17 @@ class MyBookingStore extends ChangeNotifier {
         balanceDue: '${due.day} ${shortMonth(due)}',
         deposit: deposit,
         balance: balance,
+        requiresFullPayment: d.hasPromo,
+        history: [
+          BookingHistoryEntry(
+            timestamp: DateTime.now(),
+            actor: name,
+            action: d.hasPromo
+                ? 'Booking requested (promo full payment)'
+                : 'Booking requested',
+            toStatus: deposit.status,
+          ),
+        ],
       ),
     );
     notifyListeners();

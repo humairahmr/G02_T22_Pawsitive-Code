@@ -1,14 +1,20 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/auth/customer_session.dart';
+import '../../core/domain/studio_rules.dart';
+import '../../features/admin/admin_offers_screen.dart';
+import '../../features/admin/admin_schedule_screen.dart';
+import '../../features/admin/admin_social_media_screen.dart';
+import '../../features/admin/admin_working_hours_screen.dart';
 import '../../features/admin/models/admin_booking.dart';
 import '../../features/admin/models/payment_review.dart';
 import '../../features/admin/models/studio_package.dart';
-import '../../features/admin/models/studio_schedule.dart';
 import '../../features/customer/models/my_booking.dart';
+import 'studio_repositories.dart';
 
 @immutable
 class StudioPromotion {
@@ -63,12 +69,26 @@ class _SlotReservation {
   final DateTime end;
 }
 
-class StudioRepository extends ChangeNotifier {
+class StudioRepository extends ChangeNotifier
+    implements
+        BookingRepository,
+        PackageRepository,
+        OfferRepository,
+        ScheduleRepository,
+        ProfileRepository,
+        SocialRepository {
+  /// Controls whether demo seed data is loaded on a fresh install.
+  static bool enableDemoSeedData = true;
+
   StudioRepository({
     BookingStore? bookings,
     PackageStore? packages,
     MyBookingStore? customerBookings,
     CustomerSession? customerSession,
+    WorkingHoursStore? workingHours,
+    OfferStore? offerStore,
+    SocialLinkStore? socialLinkStore,
+    StudioContactDetails? studioContact,
     List<ScheduleEntry>? initialSchedule,
     List<DateTime>? blockedDays,
     List<DateTime>? busyDays,
@@ -77,15 +97,37 @@ class StudioRepository extends ChangeNotifier {
        packages = packages ?? packageStore,
        customerBookings = customerBookings ?? myBookingStore,
        customerSession = customerSession ?? CustomerSession.instance,
-       _initialSchedule = List.of(initialSchedule ?? sampleScheduleEntries),
-       _blockedDays = (blockedDays ?? sampleBlockedDays.toList())
-           .map(_dayOnly)
-           .toSet(),
+       _workingHours = workingHours ?? WorkingHoursStore.instance,
+       _offerStore = offerStore ?? OfferStore.instance,
+       _socialLinkStore = socialLinkStore ?? SocialLinkStore.instance,
+       _studioContact =
+           studioContact ??
+           const StudioContactDetails(
+             studioName: 'Blackbox Studio',
+             phone: '+60 12-345 6789',
+             email: 'studio@blackbox.my',
+             whatsapp: '+60 12-345 6789',
+           ),
+       _initialSchedule = List.of(
+         initialSchedule ??
+             (enableDemoSeedData ? sampleScheduleEntries : const []),
+       ),
+       _blockedDays =
+           (blockedDays ??
+                   (enableDemoSeedData
+                       ? sampleBlockedDays.toList()
+                       : const <DateTime>[]))
+               .map(_dayOnly)
+               .toSet(),
        _busyDays = (busyDays ?? const <DateTime>[]).map(_dayOnly).toSet(),
        _promotions = List.of(promotions ?? _defaultPromotions) {
+    this.bookings.addListener(_onChanged);
     this.customerBookings.addListener(_onChanged);
     this.packages.addListener(_onChanged);
     this.customerSession.addListener(_onChanged);
+    _workingHours.addListener(_onWorkingHoursChanged);
+    _offerStore.addListener(_onChanged);
+    _socialLinkStore.addListener(_onChanged);
   }
 
   static const _storageKey = 'studio_repository_v1';
@@ -116,14 +158,24 @@ class StudioRepository extends ChangeNotifier {
     Icons.local_offer_outlined.codePoint: Icons.local_offer_outlined,
   };
 
+  @override
   final BookingStore bookings;
+  @override
   final PackageStore packages;
+  @override
   final MyBookingStore customerBookings;
+  @override
   final CustomerSession customerSession;
+  final WorkingHoursStore _workingHours;
+  final OfferStore _offerStore;
+  final SocialLinkStore _socialLinkStore;
+  StudioContactDetails _studioContact;
   final List<ScheduleEntry> _initialSchedule;
   final Set<DateTime> _blockedDays;
   final Set<DateTime> _busyDays;
   final List<StudioPromotion> _promotions;
+  final Set<String> _savedPackageIds = {};
+  final Set<String> _savedOfferIds = {};
   final Map<String, _SlotReservation> _reservations = {};
 
   SharedPreferences? _preferences;
@@ -148,7 +200,7 @@ class StudioRepository extends ChangeNotifier {
 
     final root = _readMap(jsonDecode(saved), 'repository');
     final version = _readInt(root['version'], 'version');
-    if (version != 1) {
+    if (version != 1 && version != 2) {
       throw FormatException('Unsupported studio data version: $version');
     }
 
@@ -174,6 +226,54 @@ class StudioRepository extends ChangeNotifier {
           _readList(root['promotions'], 'promotions').map(_readPromotion),
         );
       customerSession.restoreProfile(_readProfile(root['profile']));
+
+      if (version >= 2) {
+        if (root['workingHours'] is List) {
+          final days = _readList(root['workingHours'], 'workingHours')
+              .map((item) => DaySchedule.fromJson(_readMap(item, 'day')))
+              .toList();
+          _workingHours.replaceAll(days, _blockedDays);
+        }
+        if (root['offers'] is List) {
+          _offerStore.replaceAll(
+            _readList(root['offers'], 'offers')
+                .map((item) => StudioOffer.fromJson(_readMap(item, 'offer')))
+                .toList(),
+          );
+        }
+        if (root['socialLinks'] is List) {
+          _socialLinkStore.replaceAll(
+            _readList(root['socialLinks'], 'socialLinks')
+                .map((item) => SocialLink.fromJson(_readMap(item, 'socialLink')))
+                .toList(),
+          );
+        }
+        if (root['studioContact'] is Map) {
+          final c = _readMap(root['studioContact'], 'studioContact');
+          _studioContact = StudioContactDetails(
+            studioName: c['studioName'] as String? ?? 'Blackbox Studio',
+            phone: c['phone'] as String? ?? '+60 12-345 6789',
+            email: c['email'] as String? ?? 'studio@blackbox.my',
+            whatsapp: c['whatsapp'] as String? ?? '+60 12-345 6789',
+          );
+        }
+        if (root['savedPackageIds'] is List) {
+          _savedPackageIds
+            ..clear()
+            ..addAll(
+              _readList(root['savedPackageIds'], 'savedPackageIds')
+                  .map((item) => _readString(item, 'savedPackageIds[]')),
+            );
+        }
+        if (root['savedOfferIds'] is List) {
+          _savedOfferIds
+            ..clear()
+            ..addAll(
+              _readList(root['savedOfferIds'], 'savedOfferIds')
+                  .map((item) => _readString(item, 'savedOfferIds[]')),
+            );
+        }
+      }
     } finally {
       _isLoading = false;
     }
@@ -191,13 +291,97 @@ class StudioRepository extends ChangeNotifier {
     }
   }
 
+  @override
+  List<DaySchedule> get workingDays => _workingHours.days;
+
+  @override
   List<DateTime> get blockedDays => List.unmodifiable(_blockedDays);
 
+  @override
   List<DateTime> get busyDays => List.unmodifiable(_busyDays);
+
+  @override
+  List<StudioPackage> get visiblePackages =>
+      List.unmodifiable(packages.packages.where((p) => p.visible));
 
   List<StudioPromotion> get promotions =>
       List.unmodifiable(_promotions.where((promotion) => promotion.visible));
 
+  @override
+  List<StudioOffer> get offers => _offerStore.all;
+
+  @override
+  List<StudioOffer> get liveOffers {
+    final now = DateTime.now();
+    return List.unmodifiable(
+      _offerStore.all.where((o) => o.isLiveAt(now)),
+    );
+  }
+
+  @override
+  StudioOffer? activeOfferForPackage(String packageId, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final pkg = packages.byId(packageId);
+    for (final offer in _offerStore.all) {
+      if (!offer.isLiveAt(current)) continue;
+      if (offer.packageId == packageId) return offer;
+      if (offer.appliesTo == 'All packages') return offer;
+      if (pkg != null &&
+          offer.appliesTo.toLowerCase() == pkg.category.label.toLowerCase()) {
+        return offer;
+      }
+    }
+    return null;
+  }
+
+  @override
+  List<SocialLink> get socialLinks => _socialLinkStore.links;
+
+  @override
+  List<SocialLink> get publicSocialLinks => _socialLinkStore.publicLinks;
+
+  @override
+  StudioContactDetails get studioContact => _studioContact;
+
+  @override
+  Set<String> get savedPackageIds => Set.unmodifiable(_savedPackageIds);
+
+  @override
+  Set<String> get savedOfferIds => Set.unmodifiable(_savedOfferIds);
+
+  @override
+  bool isPackageSaved(String id) => _savedPackageIds.contains(id);
+
+  @override
+  bool isOfferSaved(String id) => _savedOfferIds.contains(id);
+
+  @override
+  void toggleSavedPackage(String id) {
+    if (!_savedPackageIds.remove(id)) {
+      _savedPackageIds.add(id);
+    }
+    _onChanged();
+  }
+
+  @override
+  void toggleSavedOffer(String id) {
+    if (!_savedOfferIds.remove(id)) {
+      _savedOfferIds.add(id);
+    }
+    _onChanged();
+  }
+
+  @override
+  void signOutAll() {
+    _savedPackageIds.clear();
+    _savedOfferIds.clear();
+    _reservations.clear();
+    customerSession.isAuthenticated = false;
+    customerSession.restoreProfile(null);
+    _onChanged();
+  }
+
+  @override
   List<ScheduleEntry> get scheduleEntries {
     final entries = List.of(_initialSchedule);
     for (final booking in customerBookings.bookings) {
@@ -241,23 +425,49 @@ class StudioRepository extends ChangeNotifier {
     return List.unmodifiable(entries);
   }
 
+  @override
   bool isBlocked(DateTime date) => _blockedDays.contains(_dayOnly(date));
 
+  @override
   bool isBusy(DateTime date) =>
       _busyDays.contains(_dayOnly(date)) ||
       scheduleEntries.any((entry) => sameDay(entry.date, date));
 
+  @override
   bool isUnavailable(DateTime date) => isBlocked(date) || isBusy(date);
 
+  @override
+  List<AdminBooking> bookingsOnDate(DateTime date) {
+    final target = _dayOnly(date);
+    final result = <AdminBooking>[];
+    for (final myBooking in customerBookings.bookings) {
+      if (!sameDay(myBooking.when, target)) continue;
+      final admin = bookings.byRef(myBooking.ref);
+      if (admin == null) continue;
+      final status = customerStatus(admin);
+      if (status == CustomerStatus.cancelled ||
+          status == CustomerStatus.rejected) {
+        continue;
+      }
+      result.add(admin);
+    }
+    return result;
+  }
+
+  @override
   bool isSlotAvailable(
     DateTime date,
     String timeSlot, {
     String? excludeBookingRef,
     Duration duration = const Duration(hours: 1),
+    bool enforceWorkingHours = false,
   }) {
     if (isBlocked(date) || _busyDays.contains(_dayOnly(date))) return false;
     final start = _slotStart(date, timeSlot);
     if (start == null || duration <= Duration.zero) return false;
+    if (enforceWorkingHours && !_workingHours.isWithinWorkingHours(start)) {
+      return false;
+    }
     final end = start.add(duration);
 
     for (final booking in customerBookings.bookings) {
@@ -304,6 +514,178 @@ class StudioRepository extends ChangeNotifier {
     return true;
   }
 
+  @override
+  List<DateTime> findNearestAvailableDates(
+    DateTime fromDate, {
+    int count = 3,
+    String timeSlot = '09:00 AM',
+    Duration duration = const Duration(hours: 1),
+  }) {
+    final results = <DateTime>[];
+    var cursor = _dayOnly(fromDate).add(const Duration(days: 1));
+    for (var i = 0; i < 60 && results.length < count; i++) {
+      if (isSlotAvailable(
+        cursor,
+        timeSlot,
+        duration: duration,
+        enforceWorkingHours: true,
+      )) {
+        results.add(cursor);
+      }
+      cursor = cursor.add(const Duration(days: 1));
+    }
+    return results;
+  }
+
+  @override
+  Future<BookingCreationResult> createBookingAtomic({
+    required BookingDraft draft,
+    required PaymentMethod method,
+    Uint8List? receiptBytes,
+    String? receiptFileName,
+  }) async {
+    final slotTime = timeLabel(draft.when);
+    final duration = Duration(
+      minutes: (draft.package.durationHours * 60).round().clamp(30, 480),
+    );
+    final available = isSlotAvailable(
+      draft.when,
+      slotTime,
+      duration: duration,
+    );
+    if (!available) {
+      return BookingCreationResult.conflict(
+        message: 'That time was just taken.',
+        alternatives: findNearestAvailableDates(
+          draft.when,
+          timeSlot: slotTime,
+          duration: duration,
+        ),
+      );
+    }
+
+    tryReserveSlot(draft.ref, draft.when, slotTime, duration: duration);
+    try {
+      final profile = customerSession.currentUser;
+      customerBookings.create(
+        draft,
+        method,
+        receiptBytes: receiptBytes,
+        receiptFileName: receiptFileName,
+        customerNameOverride: profile?.name,
+        customerEmailOverride: profile?.email,
+      );
+      await flush();
+      return BookingCreationResult.ok(draft.ref);
+    } finally {
+      releaseSlotReservation(draft.ref);
+    }
+  }
+
+  @override
+  Future<void> transitionPaymentStatus({
+    required String bookingRef,
+    required PaymentStage stage,
+    required PaymentStatus nextStatus,
+    required String actor,
+    String? note,
+    double? receivedAmount,
+    DateTime? receivedAt,
+    bool allowReuploadRequest = false,
+  }) async {
+    final booking = bookings.byRef(bookingRef);
+    if (booking == null) {
+      throw const DomainRuleException('Booking not found.');
+    }
+    final currentPayment = booking.paymentFor(stage);
+    StudioRules.assertTransition(
+      currentPayment.status,
+      nextStatus,
+      allowReuploadRequest: allowReuploadRequest,
+    );
+
+    final updatedPayment = currentPayment.copyWith(
+      status: nextStatus,
+      receivedAmount: receivedAmount,
+      receivedAt: receivedAt,
+      rejectionNote: note,
+    );
+    final entry = BookingHistoryEntry(
+      timestamp: DateTime.now(),
+      actor: actor,
+      action: _historyActionLabel(stage, nextStatus, allowReuploadRequest),
+      fromStatus: currentPayment.status,
+      toStatus: nextStatus,
+      note: note,
+    );
+
+    bookings.replaceBooking(
+      booking.withPayment(updatedPayment, historyEntry: entry),
+    );
+    await flush();
+  }
+
+  static String _historyActionLabel(
+    PaymentStage stage,
+    PaymentStatus next,
+    bool isReuploadRequest,
+  ) {
+    final stageName = stage == PaymentStage.deposit ? 'Deposit' : 'Balance';
+    if (isReuploadRequest && next == PaymentStatus.unpaid) {
+      return '$stageName new receipt requested';
+    }
+    return switch (next) {
+      PaymentStatus.paid => '$stageName approved',
+      PaymentStatus.rejected => '$stageName rejected',
+      PaymentStatus.cancelled => 'Booking cancelled',
+      PaymentStatus.pendingVerification => '$stageName receipt uploaded',
+      PaymentStatus.unpaid => '$stageName reset to unpaid',
+    };
+  }
+
+  @override
+  Future<void> recordManualPayment({
+    required String bookingRef,
+    required PaymentStage stage,
+    required double amount,
+    required DateTime receivedAt,
+    required String actor,
+  }) async {
+    await transitionPaymentStatus(
+      bookingRef: bookingRef,
+      stage: stage,
+      nextStatus: PaymentStatus.paid,
+      actor: actor,
+      receivedAmount: amount,
+      receivedAt: receivedAt,
+      note: 'Manual payment recorded (${formatRm(amount)})',
+    );
+  }
+
+  @override
+  Future<void> sendPaymentReminder(
+    String bookingRef, {
+    String actor = 'Admin',
+  }) async {
+    final booking = bookings.byRef(bookingRef);
+    if (booking == null) {
+      throw const DomainRuleException('Booking not found.');
+    }
+    final now = DateTime.now();
+    bookings.replaceBooking(
+      booking.withHistory(
+        BookingHistoryEntry(
+          timestamp: now,
+          actor: actor,
+          action: 'Payment reminder sent',
+          note: 'Reminded ${booking.customerName} for ${booking.current.stageWord}',
+        ),
+        lastReminderSentAt: now,
+      ),
+    );
+    await flush();
+  }
+
   bool tryReserveSlot(
     String reservationId,
     DateTime date,
@@ -337,10 +719,52 @@ class StudioRepository extends ChangeNotifier {
     setBookingStatus(ref, PaymentStatus.cancelled);
   }
 
+  @override
+  void addPackage(StudioPackage package) => packages.add(package);
+
+  @override
+  void updatePackage(StudioPackage package) => packages.update(package);
+
+  @override
+  void setPackageVisible(String id, bool visible) =>
+      packages.setVisible(id, visible);
+
+  @override
+  void deletePackage(String id) => packages.delete(id);
+
+  @override
+  void addOffer(StudioOffer offer) => _offerStore.add(offer);
+
+  @override
+  void removeOffer(String id) => _offerStore.remove(id);
+
+  @override
   void setBlockedDay(DateTime date, bool blocked) {
     final day = _dayOnly(date);
     final changed = blocked ? _blockedDays.add(day) : _blockedDays.remove(day);
-    if (changed) _onChanged();
+    if (changed) {
+      _isLoading = true;
+      try {
+        _workingHours.replaceAll(_workingHours.days.toList(), _blockedDays);
+      } finally {
+        _isLoading = false;
+      }
+      _onChanged();
+    }
+  }
+
+  @override
+  void updateWorkingHours(List<DaySchedule> days, Set<DateTime> blockedDates) {
+    _blockedDays
+      ..clear()
+      ..addAll(blockedDates.map(_dayOnly));
+    _isLoading = true;
+    try {
+      _workingHours.replaceAll(days, _blockedDays);
+    } finally {
+      _isLoading = false;
+    }
+    _onChanged();
   }
 
   void setBusyDay(DateTime date, bool busy) {
@@ -366,6 +790,35 @@ class StudioRepository extends ChangeNotifier {
     final index = _promotions.indexWhere((item) => item.id == id);
     if (index == -1) return;
     _promotions[index] = _promotions[index].copyWith(visible: visible);
+    _onChanged();
+  }
+
+  @override
+  void addSocialLink(SocialLink link) => _socialLinkStore.add(link);
+
+  @override
+  void updateSocialLink(
+    String id, {
+    String? app,
+    String? handle,
+    bool? isPublic,
+  }) =>
+      _socialLinkStore.update(id, app: app, handle: handle, isPublic: isPublic);
+
+  @override
+  void removeSocialLink(String id) => _socialLinkStore.remove(id);
+
+  @override
+  void updateStudioContact(StudioContactDetails details) {
+    _studioContact = details;
+    _onChanged();
+  }
+
+  void _onWorkingHoursChanged() {
+    if (_isLoading) return;
+    _blockedDays
+      ..clear()
+      ..addAll(_workingHours.blockedDates.map(_dayOnly));
     _onChanged();
   }
 
@@ -401,7 +854,7 @@ class StudioRepository extends ChangeNotifier {
   }
 
   Map<String, Object?> _toJson() => {
-    'version': 1,
+    'version': 2,
     'bookings': bookings.bookings.map(_adminBookingToJson).toList(),
     'customerBookings': customerBookings.bookings
         .map(_customerBookingToJson)
@@ -411,6 +864,17 @@ class StudioRepository extends ChangeNotifier {
     'busyDays': _busyDays.map((date) => date.toIso8601String()).toList(),
     'promotions': _promotions.map(_promotionToJson).toList(),
     'profile': _profileToJson(customerSession.currentUser),
+    'workingHours': _workingHours.days.map((d) => d.toJson()).toList(),
+    'offers': _offerStore.all.map((o) => o.toJson()).toList(),
+    'socialLinks': _socialLinkStore.links.map((l) => l.toJson()).toList(),
+    'studioContact': {
+      'studioName': _studioContact.studioName,
+      'phone': _studioContact.phone,
+      'email': _studioContact.email,
+      'whatsapp': _studioContact.whatsapp,
+    },
+    'savedPackageIds': _savedPackageIds.toList(),
+    'savedOfferIds': _savedOfferIds.toList(),
   };
 
   static Map<String, Object?> _adminBookingToJson(AdminBooking booking) => {
@@ -422,6 +886,9 @@ class StudioRepository extends ChangeNotifier {
     'sortKey': booking.sortKey,
     'dueKey': booking.dueKey,
     'balanceDue': booking.balanceDue,
+    'requiresFullPayment': booking.requiresFullPayment,
+    'history': booking.history.map((h) => h.toJson()).toList(),
+    'lastReminderSentAt': booking.lastReminderSentAt?.toIso8601String(),
     'deposit': _paymentToJson(booking.deposit),
     'balance': _paymentToJson(booking.balance),
   };
@@ -488,6 +955,13 @@ class StudioRepository extends ChangeNotifier {
 
   static AdminBooking _readAdminBooking(Object? value) {
     final map = _readMap(value, 'booking');
+    final rawHistory = map['history'];
+    final history = rawHistory is List
+        ? rawHistory
+            .whereType<Map>()
+            .map((m) => BookingHistoryEntry.fromJson(m.cast<String, Object?>()))
+            .toList()
+        : const <BookingHistoryEntry>[];
     return AdminBooking(
       ref: _readString(map['ref'], 'booking.ref'),
       customerName: _readString(map['customerName'], 'booking.customerName'),
@@ -497,6 +971,12 @@ class StudioRepository extends ChangeNotifier {
       sortKey: _readInt(map['sortKey'], 'booking.sortKey'),
       dueKey: _readInt(map['dueKey'], 'booking.dueKey'),
       balanceDue: _readString(map['balanceDue'], 'booking.balanceDue'),
+      requiresFullPayment: map['requiresFullPayment'] as bool? ?? false,
+      history: history,
+      lastReminderSentAt: _readNullableDate(
+        map['lastReminderSentAt'],
+        'booking.lastReminderSentAt',
+      ),
       deposit: _readPayment(map['deposit']),
       balance: _readPayment(map['balance']),
     );
@@ -702,9 +1182,13 @@ class StudioRepository extends ChangeNotifier {
 
   @override
   void dispose() {
+    bookings.removeListener(_onChanged);
     customerBookings.removeListener(_onChanged);
     packages.removeListener(_onChanged);
     customerSession.removeListener(_onChanged);
+    _workingHours.removeListener(_onWorkingHoursChanged);
+    _offerStore.removeListener(_onChanged);
+    _socialLinkStore.removeListener(_onChanged);
     super.dispose();
   }
 }

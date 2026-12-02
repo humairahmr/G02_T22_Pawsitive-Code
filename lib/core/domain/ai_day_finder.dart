@@ -1,0 +1,106 @@
+import 'package:flutter/foundation.dart';
+
+import '../state/studio_repositories.dart';
+
+@immutable
+class SuggestedDay {
+  const SuggestedDay({
+    required this.date,
+    required this.reason,
+    required this.recommendedTime,
+  });
+
+  final DateTime date;
+  final String reason;
+  final String recommendedTime;
+}
+
+/// Interface so a real AI service can replace deterministic rules later.
+abstract interface class AiDayFinderService {
+  List<SuggestedDay> suggestDays({
+    required String sessionType,
+    required String timeOfDay,
+    required DateTime fromDate,
+    DateTime? maternityDueDate,
+    int limit = 3,
+  });
+}
+
+/// Deterministic day finder backed by real studio availability.
+class DeterministicAiDayFinder implements AiDayFinderService {
+  const DeterministicAiDayFinder({
+    required this.scheduleRepository,
+    required this.bookingRepository,
+  });
+
+  final ScheduleRepository scheduleRepository;
+  final BookingRepository bookingRepository;
+
+  @override
+  List<SuggestedDay> suggestDays({
+    required String sessionType,
+    required String timeOfDay,
+    required DateTime fromDate,
+    DateTime? maternityDueDate,
+    int limit = 3,
+  }) {
+    final recommendedTime = switch (timeOfDay) {
+      'Golden Hour' => '5:00 PM',
+      'Evening' => '7:00 PM',
+      _ => '9:00 AM',
+    };
+    final slotQuery = switch (timeOfDay) {
+      'Golden Hour' => '05:00 PM',
+      'Evening' => '07:00 PM',
+      _ => '09:00 AM',
+    };
+
+    final today = DateTime(fromDate.year, fromDate.month, fromDate.day);
+    var searchStart = today.add(const Duration(days: 1));
+    var searchDays = 45;
+
+    DateTime? windowStart;
+    DateTime? windowEnd;
+    if (sessionType == 'Maternity' && maternityDueDate != null) {
+      // Weeks 28–34 of pregnancy = 12 weeks to 6 weeks before due date.
+      windowStart = maternityDueDate.subtract(const Duration(days: 84));
+      windowEnd = maternityDueDate.subtract(const Duration(days: 42));
+      if (windowStart.isAfter(searchStart)) {
+        searchStart = windowStart;
+      }
+      searchDays = 45;
+    }
+
+    final suggestions = <SuggestedDay>[];
+    for (var i = 0; i < searchDays && suggestions.length < limit; i++) {
+      final candidate = searchStart.add(Duration(days: i));
+      if (windowEnd != null && candidate.isAfter(windowEnd)) break;
+      if (scheduleRepository.isBlocked(candidate)) continue;
+      if (!bookingRepository.isSlotAvailable(candidate, slotQuery)) continue;
+
+      final existingCount = scheduleRepository.bookingsOnDate(candidate).length;
+      final isWeekday = candidate.weekday <= DateTime.friday;
+      final reason = switch ((
+        windowStart != null && windowEnd != null,
+        timeOfDay == 'Golden Hour',
+        existingCount >= 1,
+        isWeekday,
+      )) {
+        (true, _, _, _) => 'Ideal weeks 28–34 window',
+        (false, true, _, _) => 'Golden-hour light & open slot',
+        (false, false, true, _) => 'Only 1 slot left',
+        (false, false, false, true) => 'Quiet weekday availability',
+        _ => 'Open studio availability',
+      };
+
+      suggestions.add(
+        SuggestedDay(
+          date: candidate,
+          reason: reason,
+          recommendedTime: recommendedTime,
+        ),
+      );
+    }
+    return suggestions;
+  }
+}

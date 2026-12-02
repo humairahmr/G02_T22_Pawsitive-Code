@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
@@ -9,12 +10,32 @@ class TimeSlot {
   TimeSlot({required this.start, required this.end});
   String start; // e.g. '09:00 AM'
   String end; // e.g. '06:00 PM'
+
+  Map<String, Object?> toJson() => {'start': start, 'end': end};
+
+  factory TimeSlot.fromJson(Map<String, Object?> json) => TimeSlot(
+    start: json['start'] as String? ?? '09:00 AM',
+    end: json['end'] as String? ?? '06:00 PM',
+  );
 }
 
 class DaySchedule {
   DaySchedule({required this.slots, this.closed = false});
   List<TimeSlot> slots;
   bool closed;
+
+  Map<String, Object?> toJson() => {
+    'closed': closed,
+    'slots': slots.map((s) => s.toJson()).toList(),
+  };
+
+  factory DaySchedule.fromJson(Map<String, Object?> json) => DaySchedule(
+    closed: json['closed'] as bool? ?? false,
+    slots: (json['slots'] as List<Object?>? ?? const [])
+        .whereType<Map>()
+        .map((m) => TimeSlot.fromJson(m.cast<String, Object?>()))
+        .toList(),
+  );
 }
 
 // ─── Global store (singleton, ChangeNotifier) ─────────────────────────────
@@ -54,12 +75,44 @@ class WorkingHoursStore extends ChangeNotifier {
   List<DaySchedule> get days => List.unmodifiable(_days);
   Set<DateTime> get blockedDates => Set.unmodifiable(_blockedDates);
 
-  void update(List<DaySchedule> updated, Set<DateTime> blocked) {
-    for (var i = 0; i < 7; i++) {
+  /// Returns true when [dateTime] falls inside any configured slot on that weekday.
+  bool isWithinWorkingHours(DateTime dateTime) {
+    final schedule = _days[dateTime.weekday - 1];
+    if (schedule.closed || schedule.slots.isEmpty) return false;
+    final minutes = dateTime.hour * 60 + dateTime.minute;
+    for (final slot in schedule.slots) {
+      final start = _parseMinutes(slot.start);
+      final end = _parseMinutes(slot.end);
+      if (start != null && end != null && minutes >= start && minutes < end) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static int? _parseMinutes(String raw) {
+    final m = RegExp(
+      r'^(\d{1,2}):(\d{2})\s*(AM|PM)$',
+      caseSensitive: false,
+    ).firstMatch(raw.trim());
+    if (m == null) return null;
+    final h12 = int.parse(m.group(1)!);
+    final min = int.parse(m.group(2)!);
+    final isPm = m.group(3)!.toUpperCase() == 'PM';
+    final h24 = (h12 % 12) + (isPm ? 12 : 0);
+    return h24 * 60 + min;
+  }
+
+  void replaceAll(List<DaySchedule> updated, Set<DateTime> blocked) {
+    for (var i = 0; i < 7 && i < updated.length; i++) {
       _days[i] = updated[i];
     }
-    _blockedDates = blocked;
+    _blockedDates = Set<DateTime>.from(blocked);
     notifyListeners();
+  }
+
+  void update(List<DaySchedule> updated, Set<DateTime> blocked) {
+    replaceAll(updated, blocked);
   }
 }
 
@@ -414,6 +467,47 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
       ),
     );
     if (picked != null) {
+      final alreadyBlocked = _blocked.any((d) => _sameDay(d, picked));
+      if (!alreadyBlocked) {
+        final affected = studioRepository.bookingsOnDate(picked);
+        if (affected.isNotEmpty && mounted) {
+          final names = affected
+              .map((b) => '${b.customerName} (${b.packageName})')
+              .join('\n• ');
+          final proceed = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: Colors.white,
+              title: Text(
+                'Existing bookings on ${_formatDate(picked)}',
+                style: const TextStyle(
+                  color: DesignTokens.cardText,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: Text(
+                'Blocking this date affects:\n• $names\n\nBookings will NOT be deleted. You can keep them and contact the clients to reschedule.',
+                style: const TextStyle(color: DesignTokens.cardText),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('Cancel block'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF9B2C1F),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: const Text('Block & keep bookings'),
+                ),
+              ],
+            ),
+          );
+          if (proceed != true || !mounted) return;
+        }
+      }
       setState(() {
         // toggle: re-pick same day removes it
         final existing = _blocked.firstWhere(

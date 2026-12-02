@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 
 class AdminAppShell extends StatelessWidget {
@@ -33,52 +34,75 @@ class AdminAppShell extends StatelessWidget {
     );
     final selectedDestination = selectedIndex < 0 ? 0 : selectedIndex;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Row(
-          children: [
-            if (isWide) ...[
-              NavigationRail(
-                selectedIndex: selectedDestination,
-                onDestinationSelected: (index) {
-                  context.go(_destinations[index].path);
-                },
-                labelType: NavigationRailLabelType.all,
-                backgroundColor: DesignTokens.background,
-                selectedIconTheme: const IconThemeData(
-                  color: DesignTokens.background,
-                ),
-                unselectedIconTheme: const IconThemeData(color: Colors.white70),
-                indicatorColor: DesignTokens.studioYellow,
-                destinations: [
-                  for (final destination in _destinations)
-                    NavigationRailDestination(
-                      icon: Icon(destination.icon),
-                      label: Text(destination.label),
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) {
+        final now = DateTime.now();
+        final overdueCount = studioRepository.bookings.bookings
+            .where((b) => b.isOverdueAt(now))
+            .length;
+        Widget iconFor(_DashboardDestination d) {
+          final icon = Icon(d.icon);
+          if (d.path == '/admin/bookings' && overdueCount > 0) {
+            return Badge(
+              backgroundColor: const Color(0xFF9B2C1F),
+              label: Text('$overdueCount'),
+              child: icon,
+            );
+          }
+          return icon;
+        }
+
+        return Scaffold(
+          body: SafeArea(
+            child: Row(
+              children: [
+                if (isWide) ...[
+                  NavigationRail(
+                    selectedIndex: selectedDestination,
+                    onDestinationSelected: (index) {
+                      context.go(_destinations[index].path);
+                    },
+                    labelType: NavigationRailLabelType.all,
+                    backgroundColor: DesignTokens.background,
+                    selectedIconTheme: const IconThemeData(
+                      color: DesignTokens.background,
                     ),
-                ],
-              ),
-              const VerticalDivider(width: 1, color: Color(0xFF303030)),
-            ],
-            Expanded(child: child),
-          ],
-        ),
-      ),
-      bottomNavigationBar: isWide
-          ? null
-          : NavigationBar(
-              selectedIndex: selectedDestination,
-              onDestinationSelected: (index) {
-                context.go(_destinations[index].path);
-              },
-              destinations: [
-                for (final destination in _destinations)
-                  NavigationDestination(
-                    icon: Icon(destination.icon),
-                    label: destination.label,
+                    unselectedIconTheme: const IconThemeData(
+                      color: Colors.white70,
+                    ),
+                    indicatorColor: DesignTokens.studioYellow,
+                    destinations: [
+                      for (final destination in _destinations)
+                        NavigationRailDestination(
+                          icon: iconFor(destination),
+                          label: Text(destination.label),
+                        ),
+                    ],
                   ),
+                  const VerticalDivider(width: 1, color: Color(0xFF303030)),
+                ],
+                Expanded(child: child),
               ],
             ),
+          ),
+          bottomNavigationBar: isWide
+              ? null
+              : NavigationBar(
+                  selectedIndex: selectedDestination,
+                  onDestinationSelected: (index) {
+                    context.go(_destinations[index].path);
+                  },
+                  destinations: [
+                    for (final destination in _destinations)
+                      NavigationDestination(
+                        icon: iconFor(destination),
+                        label: destination.label,
+                      ),
+                  ],
+                ),
+        );
+      },
     );
   }
 }

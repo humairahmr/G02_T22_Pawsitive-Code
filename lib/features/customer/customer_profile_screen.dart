@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/state/studio_repository.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
 import '../../core/auth/customer_session.dart';
+import '../../core/domain/validators.dart';
+import '../../core/router/app_router.dart';
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/admin_social_media_screen.dart';
@@ -89,60 +91,92 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                             ),
                             textAlign: TextAlign.center,
                           ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: DesignTokens.studioYellow,
+                              foregroundColor: DesignTokens.cardText,
+                            ),
+                            onPressed: () => context.go(
+                              '/customer/login?from=/customer/profile',
+                            ),
+                            child: const Text('Sign in'),
+                          ),
                         ],
                       ),
                     ),
                   )
                 else ...[
-                  Row(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(
-                        radius: 42,
-                        backgroundColor: DesignTokens.studioYellow,
-                        foregroundColor: DesignTokens.cardText,
-                        child: Text(
-                          name.isEmpty ? 'D' : name[0].toUpperCase(),
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            color: DesignTokens.cardText,
-                            fontSize: 38,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              style: theme.textTheme.headlineSmall?.copyWith(
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 42,
+                            backgroundColor: DesignTokens.studioYellow,
+                            foregroundColor: DesignTokens.cardText,
+                            child: Text(
+                              name.isEmpty ? 'D' : name[0].toUpperCase(),
+                              style: theme.textTheme.headlineMedium?.copyWith(
                                 color: DesignTokens.cardText,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 38,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              email,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: const Color(0xFF858585),
-                              ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                        color: DesignTokens.cardText,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  email,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: const Color(0xFF858585),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 8),
-                            _ProfileSettingRow(
-                              icon: Icons.person_outline,
-                              label: 'Personal details',
-                              onTap: _editProfile,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: customerRed,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
                             ),
-                            _ProfileSettingRow(
-                              icon: Icons.favorite_border,
-                              label: 'Saved',
-                              onTap: () => _showMessage('Saved photoshoots'),
-                            ),
-                          ],
+                          ),
+                          onPressed: () {
+                            studioRepository.signOutAll();
+                            authState.signOut();
+                            context.go('/');
+                          },
+                          icon: const Icon(Icons.logout),
+                          label: const Text(
+                            'Log out',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 28),
                   Text(
                     'Stay connected',
@@ -343,10 +377,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     });
 
     try {
+      final normalizedPhone = StudioValidators.normalizeMalaysianPhone(
+        _phoneController.text,
+      );
       CustomerSession.instance.updateProfile(
-        name: _nameController.text,
-        phone: _phoneController.text,
-        email: _emailController.text,
+        name: _nameController.text.trim(),
+        phone: normalizedPhone,
+        email: _emailController.text.trim(),
       );
       await studioRepository.flush();
       if (!mounted) return;
@@ -395,9 +432,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                     labelStyle: TextStyle(color: Colors.black54),
                     floatingLabelStyle: TextStyle(color: Colors.black),
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Enter your name'
-                      : null,
+                  validator: StudioValidators.validateName,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -407,13 +442,11 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                       ?.copyWith(color: Colors.black),
                   cursorColor: Colors.black,
                   decoration: const InputDecoration(
-                    labelText: 'Phone',
+                    labelText: 'Phone (+60)',
                     labelStyle: TextStyle(color: Colors.black54),
                     floatingLabelStyle: TextStyle(color: Colors.black),
                   ),
-                  validator: (value) => value == null || value.trim().length < 8
-                      ? 'Enter a valid phone number'
-                      : null,
+                  validator: StudioValidators.validatePhone,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -427,12 +460,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                     labelStyle: TextStyle(color: Colors.black54),
                     floatingLabelStyle: TextStyle(color: Colors.black),
                   ),
-                  validator: (value) {
-                    final email = value?.trim() ?? '';
-                    return !email.contains('@') || !email.contains('.')
-                        ? 'Enter a valid email'
-                        : null;
-                  },
+                  validator: StudioValidators.validateEmail,
                 ),
                 const SizedBox(height: 20),
                 if (_saveError != null) ...[

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
@@ -96,10 +97,45 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           time,
           duration: widget.slotDuration,
         )) {
-      const message =
-          'This slot has just been booked or blocked by the studio. Please select another time.';
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text(message)));
+      final alternatives = studioRepository.findNearestAvailableDates(
+        date,
+        timeSlot: time,
+        duration: widget.slotDuration,
+      );
+      final altText = alternatives.isEmpty
+          ? 'Please pick another date on the calendar.'
+          : 'Nearest available: ${alternatives.map(dayLabel).join(', ')}';
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text(
+            'That time was just taken',
+            style: TextStyle(
+              color: DesignTokens.cardText,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Text(
+            altText,
+            style: const TextStyle(color: DesignTokens.cardText),
+          ),
+          actions: [
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                context.go('/customer/booking');
+              },
+              child: const Text('Back to calendar'),
+            ),
+          ],
+        ),
+      );
       return;
     }
 

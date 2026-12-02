@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
@@ -24,8 +25,6 @@ class CustomerPackageDetailScreen extends StatefulWidget {
 
 class _CustomerPackageDetailScreenState
     extends State<CustomerPackageDetailScreen> {
-  bool _favourite = false;
-
   Widget _tile({String? text}) => Expanded(
     child: AspectRatio(
       aspectRatio: 1,
@@ -76,6 +75,9 @@ class _CustomerPackageDetailScreenState
             ],
           );
         }
+        final isSaved = studioRepository.isPackageSaved(p.id);
+        final activeOffer = studioRepository.activeOfferForPackage(p.id);
+        final displayPrice = activeOffer?.applyToPrice(p.price) ?? p.price;
         return CustomerPage(
           fallbackLocation: '/customer/explore',
           header: Row(
@@ -89,20 +91,46 @@ class _CustomerPackageDetailScreenState
                 ),
               ),
               IconButton.filledTonal(
-                tooltip: 'Save',
-                onPressed: () => setState(() => _favourite = !_favourite),
-                icon: Icon(_favourite ? Icons.favorite : Icons.favorite_border),
+                tooltip: isSaved ? 'Remove from saved' : 'Save package',
+                onPressed: () {
+                  studioRepository.toggleSavedPackage(p.id);
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isSaved
+                              ? 'Removed from Saved.'
+                              : 'Saved ${p.name}!',
+                        ),
+                      ),
+                    );
+                },
+                icon: Icon(isSaved ? Icons.favorite : Icons.favorite_border),
               ),
               IconButton.filledTonal(
                 tooltip: 'Share',
-                onPressed: () => showSoon(context, 'Sharing'),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: '${p.name} (${formatRm(displayPrice)}) – Blackbox Studio',
+                    ),
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Package details copied to share.'),
+                      ),
+                    );
+                  }
+                },
                 icon: const Icon(Icons.share_outlined),
               ),
             ],
           ),
           bottom: CustomerBottomBar(
-            label: 'Total',
-            value: formatRm(p.price),
+            label: activeOffer != null ? 'Promo total (paid in full)' : 'Total',
+            value: formatRm(displayPrice),
             buttonLabel: 'Book this package',
             onPressed: widget.onBook,
           ),
