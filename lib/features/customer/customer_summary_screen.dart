@@ -82,6 +82,9 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
 
   Widget _buildSummary(BuildContext context, StudioPackage p) {
     final w = widget.when;
+    final packageName = p.category == PackageCategory.graduation
+        ? 'Convocation'
+        : p.name;
     final activeOffer = studioRepository.activeOfferForPackage(p.id);
     final offerPrice = activeOffer?.applyToPrice(p.price);
     final effectiveTotal = offerPrice ?? p.price;
@@ -130,7 +133,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          p.name,
+                          packageName,
                           style: const TextStyle(
                             color: DesignTokens.cardText,
                             fontWeight: FontWeight.w900,
@@ -172,7 +175,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              KeyValueRow(label: p.name, value: formatRm(p.price)),
+              KeyValueRow(label: packageName, value: formatRm(p.price)),
               if (hasPromo)
                 KeyValueRow(
                   label: 'Promo (${activeOffer.name})',

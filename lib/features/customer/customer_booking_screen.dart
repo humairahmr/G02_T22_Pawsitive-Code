@@ -45,7 +45,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   static const _locations = ['Outdoor', 'Indoor'];
   static const _times = ['Morning', 'Golden Hour', 'Evening'];
   static const _hourSlots = <String, List<int>>{
-    'Morning': [9, 10, 11, 12],
+    'Morning': [9, 10, 11],
     'Golden Hour': [16, 17],
     'Evening': [18, 19, 20],
   };
