@@ -21,16 +21,19 @@ const _months = [
 ];
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-String shortMonth(DateTime d) => _months[d.month - 1];
-String weekdayShort(DateTime d) => _weekdays[d.weekday - 1];
-String dayLabel(DateTime d) => '${weekdayShort(d)}, ${d.day} ${shortMonth(d)}';
-bool sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
+String shortMonth(DateTime date) => _months[date.month - 1];
+String weekdayShort(DateTime date) => _weekdays[date.weekday - 1];
+String dayLabel(DateTime date) =>
+    '${weekdayShort(date)}, ${date.day} ${shortMonth(date)}';
+bool sameDay(DateTime first, DateTime second) =>
+    first.year == second.year &&
+    first.month == second.month &&
+    first.day == second.day;
 
-String timeLabel(DateTime d) {
-  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
-  final m = d.minute.toString().padLeft(2, '0');
-  return '$h:$m ${d.hour < 12 ? 'AM' : 'PM'}';
+String timeLabel(DateTime date) {
+  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final minute = date.minute.toString().padLeft(2, '0');
+  return '$hour:$minute ${date.hour < 12 ? 'AM' : 'PM'}';
 }
 
 enum CustomerStatus {
@@ -41,33 +44,28 @@ enum CustomerStatus {
   cancelled,
 }
 
-/// The payment the customer needs to deal with next.
-PaymentReview customerPayment(AdminBooking b) =>
-    b.deposit.status != PaymentStatus.paid ? b.deposit : b.balance;
+PaymentReview customerPayment(AdminBooking booking) =>
+    booking.deposit.status != PaymentStatus.paid
+    ? booking.deposit
+    : booking.balance;
 
-/// Confirmed only after the admin has approved the deposit.
-CustomerStatus customerStatus(AdminBooking b) {
-  if (b.deposit.status != PaymentStatus.paid) {
-    switch (b.deposit.status) {
-      case PaymentStatus.pendingVerification:
-        return CustomerStatus.pendingVerification;
-      case PaymentStatus.rejected:
-        return CustomerStatus.rejected;
-      case PaymentStatus.cancelled:
-        return CustomerStatus.cancelled;
-      case PaymentStatus.unpaid:
-      case PaymentStatus.paid:
-        return CustomerStatus.paymentDue;
-    }
+CustomerStatus customerStatus(AdminBooking booking) {
+  if (booking.deposit.status != PaymentStatus.paid) {
+    return switch (booking.deposit.status) {
+      PaymentStatus.pendingVerification => CustomerStatus.pendingVerification,
+      PaymentStatus.rejected => CustomerStatus.rejected,
+      PaymentStatus.cancelled => CustomerStatus.cancelled,
+      PaymentStatus.unpaid => CustomerStatus.paymentDue,
+      PaymentStatus.paid => CustomerStatus.confirmed,
+    };
   }
-  switch (b.balance.status) {
-    case PaymentStatus.pendingVerification:
-      return CustomerStatus.pendingVerification;
-    case PaymentStatus.rejected:
-      return CustomerStatus.rejected;
-    default:
-      return CustomerStatus.confirmed;
-  }
+  return switch (booking.balance.status) {
+    PaymentStatus.pendingVerification => CustomerStatus.pendingVerification,
+    PaymentStatus.rejected => CustomerStatus.rejected,
+    PaymentStatus.cancelled => CustomerStatus.cancelled,
+    PaymentStatus.unpaid => CustomerStatus.paymentDue,
+    PaymentStatus.paid => CustomerStatus.confirmed,
+  };
 }
 
 String moneyWithCents(double amount) {
@@ -76,7 +74,8 @@ String moneyWithCents(double amount) {
   return '${formatRm(whole)}.$cents';
 }
 
-/// Picks the package from an id, or the first visible one in a category.
+/// Finds a package matching the requested category, then falls back to a
+/// visible package when that category is not configured in the studio.
 StudioPackage resolvePackage(
   PackageStore store, {
   String? id,
@@ -84,19 +83,24 @@ StudioPackage resolvePackage(
 }) {
   final byId = id == null ? null : store.byId(id);
   if (byId != null) return byId;
-  final c = (category ?? '').toLowerCase();
-  final visible = store.packages.where((p) => p.visible).toList();
-  for (final p in visible) {
-    final label = p.category.label.toLowerCase();
-    if (label == c ||
-        (c == 'convocation' && p.category == PackageCategory.graduation)) {
-      return p;
-    }
+  final requested = (category ?? '').toLowerCase();
+  final packages = store.packages;
+  final matching = packages.where((package) {
+    final label = package.category.label.toLowerCase();
+    return label == requested ||
+        (requested == 'convocation' &&
+            package.category == PackageCategory.graduation);
+  }).toList();
+  if (matching.isNotEmpty) {
+    return matching.firstWhere(
+      (package) => package.visible,
+      orElse: () => matching.first,
+    );
   }
-  return visible.isNotEmpty ? visible.first : store.packages.first;
+  final visible = packages.where((package) => package.visible).toList();
+  return visible.isNotEmpty ? visible.first : packages.first;
 }
 
-/// A booking being created (before the first payment is made).
 @immutable
 class BookingDraft {
   const BookingDraft({
@@ -105,6 +109,9 @@ class BookingDraft {
     required this.when,
     this.note,
     this.style,
+    this.location,
+    this.locationLatitude,
+    this.locationLongitude,
     this.fromPackage = false,
     this.offerPrice,
     this.offerId,
@@ -115,8 +122,9 @@ class BookingDraft {
   final DateTime when;
   final String? note;
   final String? style;
-
-  /// true = came from Explore (steps: Details, Summary, Payment).
+  final String? location;
+  final double? locationLatitude;
+  final double? locationLongitude;
   final bool fromPackage;
   final double? offerPrice;
   final String? offerId;
@@ -141,12 +149,16 @@ class MyBooking {
     required this.ref,
     required this.when,
     this.location = 'Miri',
+    this.locationLatitude,
+    this.locationLongitude,
     this.note,
   });
 
   final String ref;
   final DateTime when;
   final String location;
+  final double? locationLatitude;
+  final double? locationLongitude;
   final String? note;
 }
 
@@ -158,8 +170,7 @@ final List<MyBooking> _seedBookings = [
   MyBooking(ref: 'BBS-261220-011', when: DateTime(2026, 12, 20, 11)),
 ];
 
-/// The signed-in customer's bookings. Payments live in [BookingStore] so the
-/// admin and the customer always see the same status.
+/// The customer's bookings share payment state with the admin booking store.
 class MyBookingStore extends ChangeNotifier {
   MyBookingStore({
     BookingStore? payments,
@@ -172,18 +183,18 @@ class MyBookingStore extends ChangeNotifier {
   }
 
   final BookingStore payments;
-  final String customerName; // TODO: take from the signed-in account
+  final String customerName;
   final String email;
   final List<MyBooking> _mine;
 
   List<MyBooking> get bookings {
-    final list = [..._mine]..sort((a, b) => a.when.compareTo(b.when));
-    return list;
+    final result = [..._mine]..sort((a, b) => a.when.compareTo(b.when));
+    return result;
   }
 
   MyBooking? byRef(String ref) {
-    for (final b in _mine) {
-      if (b.ref == ref) return b;
+    for (final booking in _mine) {
+      if (booking.ref == ref) return booking;
     }
     return null;
   }
@@ -198,109 +209,116 @@ class MyBookingStore extends ChangeNotifier {
   AdminBooking? paymentsOf(String ref) => payments.byRef(ref);
 
   List<MyBooking> on(DateTime day) =>
-      bookings.where((b) => sameDay(b.when, day)).toList();
+      bookings.where((booking) => sameDay(booking.when, day)).toList();
 
   List<MyBooking> get upcoming {
     final now = DateTime.now();
-    return bookings.where((b) {
-      final a = paymentsOf(b.ref);
-      return b.when.isAfter(now) &&
-          a != null &&
-          customerStatus(a) != CustomerStatus.cancelled;
+    return bookings.where((booking) {
+      final admin = paymentsOf(booking.ref);
+      return booking.when.isAfter(now) &&
+          admin != null &&
+          customerStatus(admin) != CustomerStatus.cancelled;
     }).toList();
   }
 
   List<MyBooking> historyAt(DateTime now) {
-    final history = bookings.where((booking) {
-      final adminBooking = paymentsOf(booking.ref);
-      final status = adminBooking == null
+    final result = bookings.where((booking) {
+      final admin = paymentsOf(booking.ref);
+      final status = admin == null
           ? CustomerStatus.paymentDue
-          : customerStatus(adminBooking);
+          : customerStatus(admin);
       return booking.when.isBefore(now) || status == CustomerStatus.cancelled;
     }).toList();
-    history.sort((a, b) => b.when.compareTo(a.when));
-    return history;
+    result.sort((a, b) => b.when.compareTo(a.when));
+    return result;
   }
 
   String nextRef(DateTime when) {
-    final yy = (when.year % 100).toString().padLeft(2, '0');
-    final mm = when.month.toString().padLeft(2, '0');
-    final dd = when.day.toString().padLeft(2, '0');
-    var n = payments.bookings.length + 10;
+    final date =
+        '${(when.year % 100).toString().padLeft(2, '0')}'
+        '${when.month.toString().padLeft(2, '0')}'
+        '${when.day.toString().padLeft(2, '0')}';
+    var sequence = payments.bookings.length + 10;
     String ref;
     do {
-      ref = 'BBS-$yy$mm$dd-${n.toString().padLeft(3, '0')}';
-      n++;
+      ref = 'BBS-$date-${sequence.toString().padLeft(3, '0')}';
+      sequence++;
     } while (payments.byRef(ref) != null);
     return ref;
   }
 
-  /// Saves the booking after the first (deposit or full promo) payment is chosen.
   void create(
-    BookingDraft d,
+    BookingDraft draft,
     PaymentMethod method, {
     Uint8List? receiptBytes,
     String? receiptFileName,
     String? customerNameOverride,
     String? customerEmailOverride,
   }) {
-    final qr = method == PaymentMethod.qrCode;
-    final due = StudioRules.depositDueDate(d.when);
-    final name = (customerNameOverride != null &&
-            customerNameOverride.trim().isNotEmpty)
-        ? customerNameOverride.trim()
-        : customerName;
-    final mail = (customerEmailOverride != null &&
-            customerEmailOverride.trim().isNotEmpty)
-        ? customerEmailOverride.trim()
-        : email;
+    final name = customerNameOverride ?? customerName;
+    final mail = customerEmailOverride ?? email;
+    final now = DateTime.now();
+    final due = StudioRules.depositDueDate(draft.when);
     final deposit = PaymentReview(
-      bookingRef: d.ref,
+      bookingRef: draft.ref,
       customerName: name,
       email: mail,
       method: method,
       stage: PaymentStage.deposit,
-      amount: d.deposit,
-      status: qr ? PaymentStatus.pendingVerification : PaymentStatus.unpaid,
-      receiptUploadedAt: qr ? DateTime.now() : null,
-      receiptFileName: qr ? receiptFileName : null,
-      receiptBytes: qr ? receiptBytes : null,
+      amount: draft.deposit,
+      status: method == PaymentMethod.qrCode && receiptBytes != null
+          ? PaymentStatus.pendingVerification
+          : PaymentStatus.unpaid,
+      receiptUploadedAt: receiptBytes == null ? null : now,
+      receiptFileName: receiptFileName,
+      receiptBytes: receiptBytes,
     );
     final balance = PaymentReview(
-      bookingRef: d.ref,
+      bookingRef: draft.ref,
       customerName: name,
       email: mail,
-      method: PaymentMethod.qrCode,
+      method: PaymentMethod.cash,
       stage: PaymentStage.balance,
-      amount: d.balance,
-      status: d.hasPromo ? PaymentStatus.paid : PaymentStatus.unpaid,
+      amount: draft.balance,
+      status: draft.hasPromo ? PaymentStatus.paid : PaymentStatus.unpaid,
     );
     final sortKey =
         payments.bookings.fold<int>(
           0,
-          (m, b) => b.sortKey > m ? b.sortKey : m,
+          (highest, booking) =>
+              booking.sortKey > highest ? booking.sortKey : highest,
         ) +
         1;
 
-    _mine.add(MyBooking(ref: d.ref, when: d.when, note: d.note));
+    _mine.add(
+      MyBooking(
+        ref: draft.ref,
+        when: draft.when,
+        note: draft.note,
+        location: draft.location ?? 'Miri',
+        locationLatitude: draft.locationLatitude,
+        locationLongitude: draft.locationLongitude,
+      ),
+    );
     payments.add(
       AdminBooking(
-        ref: d.ref,
+        ref: draft.ref,
         customerName: name,
-        packageName: d.package.name,
-        total: d.total,
-        dateLabel: '${d.when.day} ${shortMonth(d.when)} ${d.when.year}',
+        packageName: draft.package.name,
+        total: draft.total,
+        dateLabel:
+            '${draft.when.day} ${shortMonth(draft.when)} ${draft.when.year}',
         sortKey: sortKey,
         dueKey: due.year * 10000 + due.month * 100 + due.day,
         balanceDue: '${due.day} ${shortMonth(due)}',
         deposit: deposit,
         balance: balance,
-        requiresFullPayment: d.hasPromo,
+        requiresFullPayment: draft.hasPromo,
         history: [
           BookingHistoryEntry(
-            timestamp: DateTime.now(),
+            timestamp: now,
             actor: name,
-            action: d.hasPromo
+            action: draft.hasPromo
                 ? 'Booking requested (promo full payment)'
                 : 'Booking requested',
             toStatus: deposit.status,
@@ -311,7 +329,6 @@ class MyBookingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Re-upload / switch to cash / pay the balance.
   void submitPayment(
     String ref,
     PaymentStage stage,
@@ -319,22 +336,35 @@ class MyBookingStore extends ChangeNotifier {
     Uint8List? receiptBytes,
     String? receiptFileName,
   }) {
-    final b = payments.byRef(ref);
-    if (b == null) return;
-    final qr = method == PaymentMethod.qrCode;
-    payments.updatePayment(
-      b
-          .paymentFor(stage)
-          .copyWith(
-            method: method,
-            status: qr
-                ? PaymentStatus.pendingVerification
-                : PaymentStatus.unpaid,
-            receiptUploadedAt: qr ? DateTime.now() : null,
-            receiptFileName: receiptFileName,
-            receiptBytes: receiptBytes,
-            clearReceipt: !qr,
-          ),
+    final booking = payments.byRef(ref);
+    if (booking == null) return;
+    final previous = booking.paymentFor(stage);
+    final now = DateTime.now();
+    final updated = PaymentReview(
+      bookingRef: ref,
+      customerName: previous.customerName,
+      email: previous.email,
+      method: method,
+      stage: stage,
+      amount: previous.amount,
+      status: method == PaymentMethod.qrCode && receiptBytes != null
+          ? PaymentStatus.pendingVerification
+          : PaymentStatus.unpaid,
+      receiptUploadedAt: receiptBytes == null ? null : now,
+      receiptFileName: receiptFileName,
+      receiptBytes: receiptBytes,
+    );
+    payments.replaceBooking(
+      booking.withPayment(
+        updated,
+        historyEntry: BookingHistoryEntry(
+          timestamp: now,
+          actor: previous.customerName,
+          action: 'Customer submitted ${stage.name} payment',
+          fromStatus: previous.status,
+          toStatus: updated.status,
+        ),
+      ),
     );
   }
 
