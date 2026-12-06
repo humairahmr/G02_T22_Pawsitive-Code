@@ -1,5 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
 import '../../core/domain/ai_day_finder.dart';
 import '../../core/domain/validators.dart';
@@ -14,12 +20,16 @@ class CustomerBookingScreen extends StatefulWidget {
     super.key,
     this.initialSessionType,
     this.packageId,
+    this.showMapTiles = true,
   });
 
   final String? initialSessionType;
 
   /// Set when the customer came from a package page in Explore.
   final String? packageId;
+
+  /// Set to false in widget tests so the map does not request live OSM tiles.
+  final bool showMapTiles;
 
   @override
   State<CustomerBookingScreen> createState() => _CustomerBookingScreenState();
@@ -34,12 +44,29 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   ];
   static const _locations = ['Outdoor', 'Indoor'];
   static const _times = ['Morning', 'Golden Hour', 'Evening'];
+  static const _hourSlots = <String, List<int>>{
+    'Morning': [9, 10, 11, 12],
+    'Golden Hour': [16, 17],
+    'Evening': [18, 19, 20],
+  };
 
   late String _sessionType;
   String _location = 'Outdoor';
   String _timeOfDay = 'Morning';
   DateTime? _selectedDate;
+  int? _selectedHour;
   DateTime? _maternityDueDate;
+  String _locationName = '';
+  final _locationController = TextEditingController();
+  final _mapController = MapController();
+  LatLng _pin = const LatLng(1.5533, 110.3592);
+  List<_MapSearchResult> _locationResults = [];
+  bool _searchingLocation = false;
+  bool _resolvingPin = false;
+  String? _locationError;
+  Timer? _pinLookupDebounce;
+  Future<void> _geocodeQueue = Future<void>.value();
+  DateTime? _lastGeocodeRequestAt;
 
   late final AiDayFinderService _dayFinder = DeterministicAiDayFinder(
     scheduleRepository: studioRepository,
@@ -55,151 +82,396 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   }
 
   @override
+  void dispose() {
+    _locationController.dispose();
+    _mapController.dispose();
+    _pinLookupDebounce?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Scaffold(
       backgroundColor: DesignTokens.background,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            const ScreenHeader(
-              title: 'Booking',
-              fallbackLocation: '/customer/home',
-            ),
-            Text(
-              'Start planning your book with us!',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: Colors.white,
-                fontSize: 18,
-              ),
-            ),
-            const SizedBox(height: 24),
-            _BookingStep(
-              number: 1,
-              title: 'Type of photoshoot',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final type in _sessionTypes)
-                    _BookingChoiceChip(
-                      label: type,
-                      selected: _sessionType == type,
-                      onSelected: () => setState(() => _sessionType = type),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 650;
+            return ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                    const ScreenHeader(
+                      title: 'Booking',
+                      fallbackLocation: '/customer/home',
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            _BookingStep(
-              number: 2,
-              title: 'What kind of location do you prefer?',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Setting',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: const Color.fromARGB(0, 200, 181, 9),
+                    Text(
+                      'Start planning your book with us!',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: Colors.white,
+                        fontSize: 18,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final location in _locations)
-                        _BookingChoiceChip(
-                          label: location,
-                          selected: _location == location,
-                          onSelected: () =>
-                              setState(() => _location = location),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Time of day',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.white,
+                    const SizedBox(height: 24),
+                    _BookingStep(
+                      number: 1,
+                      title: 'Type of photoshoot',
+                      compact: compact,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final type in _sessionTypes)
+                            _BookingChoiceChip(
+                              label: type,
+                              selected: _sessionType == type,
+                              onSelected: () =>
+                                  setState(() => _sessionType = type),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final time in _times)
-                        _BookingChoiceChip(
-                          label: time,
-                          selected: _timeOfDay == time,
-                          onSelected: () => setState(() => _timeOfDay = time),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            ListenableBuilder(
-              listenable: studioRepository,
-              builder: (context, _) {
-                final suggestions = _dayFinder.suggestDays(
-                  sessionType: _sessionType,
-                  timeOfDay: _timeOfDay,
-                  fromDate: DateTime.now(),
-                  maternityDueDate: _maternityDueDate,
-                );
-                return _AiDayFinderCard(
-                  sessionType: _sessionType,
-                  timeOfDay: _timeOfDay,
-                  suggestions: suggestions,
-                  maternityDueDate: _maternityDueDate,
-                  onPickDueDate: _sessionType == 'Maternity'
-                      ? () async {
-                          final now = DateTime.now();
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: _maternityDueDate ??
-                                now.add(const Duration(days: 90)),
-                            firstDate: now,
-                            lastDate: now.add(const Duration(days: 300)),
+                    const SizedBox(height: 18),
+                    _BookingStep(
+                      number: 2,
+                      title: 'What kind of location do you prefer?',
+                      compact: compact,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Setting',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final location in _locations)
+                                _BookingChoiceChip(
+                                  label: location,
+                                  selected: _location == location,
+                                  onSelected: () =>
+                                      setState(() => _location = location),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Time of day',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final time in _times)
+                                _BookingChoiceChip(
+                                  label: time,
+                                  selected: _timeOfDay == time,
+                                  onSelected: () => setState(() {
+                                    _timeOfDay = time;
+                                    _selectedHour = null;
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _buildAiFinder(context),
+                    const SizedBox(height: 18),
+                    _BookingStep(
+                      number: 3,
+                      title: 'Where do you want to shoot?',
+                      compact: compact,
+                      fullWidthChild: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Location name',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _locationController,
+                                  style: const TextStyle(color: Colors.white),
+                                  textInputAction: TextInputAction.search,
+                                  onSubmitted: (_) => _searchSarawakLocations(),
+                                  onChanged: (_) {
+                                    // Drop a previous selection once, then avoid
+                                    // rebuilding the full map and AI card for each
+                                    // character typed into the search field.
+                                    if (_locationName.isNotEmpty ||
+                                        _locationError != null) {
+                                      setState(() {
+                                        _locationError = null;
+                                        _locationName = '';
+                                      });
+                                    }
+                                  },
+                                  decoration: InputDecoration(
+                                    hintText: 'Search address, building or place in Sarawak',
+                                    hintStyle: const TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 12,
+                                    ),
+                                    filled: true,
+                                    fillColor: const Color(0xFF1B1B1B),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Colors.white70,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton.filled(
+                                tooltip: 'Search Sarawak',
+                                onPressed: _searchingLocation
+                                    ? null
+                                    : _searchSarawakLocations,
+                                icon: _searchingLocation
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.search),
+                              ),
+                            ],
+                          ),
+                          if (_locationResults.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF34312C),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                children: [
+                                  for (final result in _locationResults)
+                                    ListTile(
+                                      dense: true,
+                                      leading: const Icon(
+                                        Icons.place_outlined,
+                                        color: DesignTokens.studioYellow,
+                                      ),
+                                      title: Text(
+                                        result.name,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        result.displayName,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white60,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                      onTap: () => _selectSearchResult(result),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (_locationError != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                _locationError!,
+                                style: const TextStyle(
+                                  color: Colors.orangeAccent,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 10),
+                          _SarawakMap(
+                            controller: _mapController,
+                            pin: _pin,
+                            resolvingPin: _resolvingPin,
+                            compact: compact,
+                            showTiles: widget.showMapTiles,
+                            onPinMoved: _movePin,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _locationName.isEmpty
+                                ? 'Tap the map to place your pin, or search for a specific address.'
+                                : 'Pinned: ${_pin.latitude.toStringAsFixed(5)}, ${_pin.longitude.toStringAsFixed(5)}',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    LayoutBuilder(
+                      builder: (context, calendarConstraints) {
+                        final calendar = CustomerCalendar(
+                          initialDate: _selectedDate,
+                          showAvailabilityLegend: true,
+                          onDateSelected: _selectDate,
+                        );
+                        final timePicker = _TimeSlotPicker(
+                          hours: _hourSlots[_timeOfDay]!,
+                          selectedHour: _selectedHour,
+                          hasSelectedDate: _selectedDate != null,
+                          isAvailable: _isTimeAvailable,
+                          onSelected: (hour) =>
+                              setState(() => _selectedHour = hour),
+                        );
+                        if (calendarConstraints.maxWidth < 900) {
+                          return Column(
+                            children: [
+                              calendar,
+                              const SizedBox(height: 16),
+                              timePicker,
+                            ],
                           );
-                          if (picked != null && mounted) {
-                            setState(() => _maternityDueDate = picked);
-                          }
                         }
-                      : null,
-                  onClearDueDate: _maternityDueDate == null
-                      ? null
-                      : () => setState(() => _maternityDueDate = null),
-                  onSuggestionSelected: (date) =>
-                      setState(() => _selectedDate = date),
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-            CustomerCalendar(
-              initialDate: _selectedDate,
-              showAvailabilityLegend: true,
-              onDateSelected: (date) {
-                setState(() => _selectedDate = date);
-              },
-            ),
-          ],
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: calendar),
+                            const SizedBox(width: 16),
+                            SizedBox(width: 300, child: timePicker),
+                          ],
+                        );
+                      },
+                    ),
+              ],
+            );
+          },
         ),
       ),
       bottomNavigationBar: _BookingConfirmationBar(
         selectedDate: _selectedDate,
         onConfirm: () => _confirmBooking(context),
+        canConfirm:
+            _selectedDate != null &&
+            _selectedHour != null &&
+            _locationName.trim().isNotEmpty,
+        hasLocation: _locationName.trim().isNotEmpty,
+        selectedHour: _selectedHour,
       ),
     );
+  }
+
+  Widget _buildAiFinder(BuildContext context) => ListenableBuilder(
+    listenable: studioRepository,
+    builder: (context, _) {
+      final suggestions = _dayFinder.suggestDays(
+        sessionType: _sessionType,
+        timeOfDay: _timeOfDay,
+        fromDate: DateTime.now(),
+        maternityDueDate: _maternityDueDate,
+      );
+      return _AiDayFinderCard(
+        sessionType: _sessionType,
+        timeOfDay: _timeOfDay,
+        suggestions: suggestions,
+        maternityDueDate: _maternityDueDate,
+        onPickDueDate: _sessionType == 'Maternity'
+            ? () async {
+                final now = DateTime.now();
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate:
+                      _maternityDueDate ?? now.add(const Duration(days: 90)),
+                  firstDate: now,
+                  lastDate: now.add(const Duration(days: 300)),
+                );
+                if (picked != null && mounted) {
+                  setState(() => _maternityDueDate = picked);
+                }
+              }
+            : null,
+        onClearDueDate: _maternityDueDate == null
+            ? null
+            : () => setState(() => _maternityDueDate = null),
+        onSuggestionSelected: _selectSuggestedDay,
+      );
+    },
+  );
+
+  bool _isSlotAvailableOn(DateTime date, int hour) {
+    final when = DateTime(date.year, date.month, date.day, hour);
+    return studioRepository.isSlotAvailable(when, timeLabel(when));
+  }
+
+  bool _isTimeAvailable(int hour) {
+    final date = _selectedDate;
+    return date == null || _isSlotAvailableOn(date, hour);
+  }
+
+  void _selectDate(DateTime date) {
+    setState(() {
+      _selectedDate = date;
+      if (_selectedHour != null && !_isSlotAvailableOn(date, _selectedHour!)) {
+        _selectedHour = null;
+      }
+    });
+  }
+
+  void _selectSuggestedDay(SuggestedDay suggestion) {
+    final hour = switch (suggestion.recommendedTime) {
+      '5:00 PM' => 17,
+      '7:00 PM' => 19,
+      _ => 9,
+    };
+    setState(() {
+      _selectedDate = suggestion.date;
+      _selectedHour = hour;
+    });
   }
 
   void _confirmBooking(BuildContext context) {
     final date = _selectedDate;
     if (date == null) return;
+    final selectedHour = _selectedHour;
+    if (selectedHour == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a time slot to continue.')),
+      );
+      return;
+    }
+    if (_locationName.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choose or enter a location in Sarawak first.'),
+        ),
+      );
+      return;
+    }
 
     final dateError = StudioValidators.validateBookingDate(date);
     if (dateError != null) {
@@ -208,12 +480,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       return;
     }
 
-    final hour = switch (_timeOfDay) {
-      'Golden Hour' => 17,
-      'Evening' => 19,
-      _ => 9,
-    };
-    final when = DateTime(date.year, date.month, date.day, hour);
+    final when = DateTime(date.year, date.month, date.day, selectedHour);
     if (!studioRepository.isSlotAvailable(when, timeLabel(when))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -231,11 +498,330 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         'date': when.toIso8601String(),
         'category': _sessionType,
         'style': '$_location · $_timeOfDay',
+        'location': _locationName,
+        'latitude': _pin.latitude.toString(),
+        'longitude': _pin.longitude.toString(),
         if (widget.packageId != null) 'package': widget.packageId!,
       },
     );
     context.go(uri.toString());
   }
+
+  Future<void> _searchSarawakLocations() async {
+    final query = _locationController.text.trim();
+    if (query.isEmpty) return;
+    setState(() {
+      _searchingLocation = true;
+      _locationError = null;
+      _locationResults = [];
+    });
+    try {
+      final response = await _geocodeGet(
+        Uri.https('nominatim.openstreetmap.org', '/search', {
+          'q': '$query, Sarawak, Malaysia',
+          'format': 'jsonv2',
+          'limit': '5',
+          'addressdetails': '1',
+          'countrycodes': 'my',
+          'viewbox': '109.5,5.1,115.6,0.8',
+          'bounded': '1',
+        }),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('Search service unavailable');
+      }
+      final data = jsonDecode(response.body) as List<dynamic>;
+      final results = data
+          .map(
+            (item) => _MapSearchResult.fromJson(item as Map<String, dynamic>),
+          )
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _locationResults = results;
+        _searchingLocation = false;
+        if (results.isEmpty) _locationError = 'No matching places found in Sarawak. Try a nearby town or landmark.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _searchingLocation = false;
+        _locationError = 'Could not search right now. Check your internet connection and try again.';
+      });
+    }
+  }
+
+  void _selectSearchResult(_MapSearchResult result) {
+    setState(() {
+      _locationName = result.displayName;
+      _locationController.text = result.displayName;
+      _pin = result.point;
+      _locationResults = [];
+    });
+    _mapController.move(result.point, 16);
+  }
+
+  Future<void> _movePin(LatLng point) async {
+    if (point.latitude < 0.8 ||
+        point.latitude > 5.2 ||
+        point.longitude < 109.4 ||
+        point.longitude > 115.8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please place the pin within Sarawak.')),
+      );
+      return;
+    }
+    _pinLookupDebounce?.cancel();
+    setState(() {
+      _pin = point;
+      _locationName =
+          'Pinned location (${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)})';
+      _locationController.text = _locationName;
+      _resolvingPin = true;
+      _locationError = null;
+    });
+    _pinLookupDebounce = Timer(
+      const Duration(milliseconds: 900),
+      () => _resolvePinAddress(point),
+    );
+  }
+
+  Future<void> _resolvePinAddress(LatLng point) async {
+    try {
+      final response = await _geocodeGet(
+        Uri.https('nominatim.openstreetmap.org', '/reverse', {
+          'lat': point.latitude.toString(),
+          'lon': point.longitude.toString(),
+          'format': 'jsonv2',
+          'zoom': '18',
+        }),
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final address = data['display_name'] as String?;
+        if (address != null && mounted && _pin == point) {
+          setState(() {
+            _locationName = address;
+            _locationController.text = address;
+          });
+        }
+      }
+    } catch (_) {
+      // The pin coordinates remain available even if reverse lookup fails.
+    } finally {
+      if (mounted) setState(() => _resolvingPin = false);
+    }
+  }
+
+  Future<http.Response> _geocodeGet(Uri uri) async {
+    final previous = _geocodeQueue;
+    final gate = Completer<void>();
+    _geocodeQueue = gate.future;
+    await previous;
+    try {
+      final previousRequest = _lastGeocodeRequestAt;
+      if (previousRequest != null) {
+        final elapsed = DateTime.now().difference(previousRequest);
+        if (elapsed < const Duration(milliseconds: 1100)) {
+          await Future<void>.delayed(
+            const Duration(milliseconds: 1100) - elapsed,
+          );
+        }
+      }
+      _lastGeocodeRequestAt = DateTime.now();
+      return await http.get(
+        uri,
+        headers: const {
+          'User-Agent': 'PawsitiveCodeBooking/1.0',
+          'Accept-Language': 'en',
+        },
+      );
+    } finally {
+      gate.complete();
+    }
+  }
+}
+
+class _MapSearchResult {
+  const _MapSearchResult({
+    required this.name,
+    required this.displayName,
+    required this.point,
+  });
+  final String name;
+  final String displayName;
+  final LatLng point;
+
+  factory _MapSearchResult.fromJson(Map<String, dynamic> json) {
+    final displayName = json['display_name'] as String? ?? 'Selected place';
+    final address = json['address'] as Map<String, dynamic>?;
+    final shortName =
+        address?['amenity'] ??
+        address?['building'] ??
+        address?['shop'] ??
+        address?['tourism'] ??
+        address?['road'] ??
+        address?['suburb'] ??
+        address?['city'] ??
+        address?['town'] ??
+        address?['village'];
+    return _MapSearchResult(
+      name: shortName is String && shortName.isNotEmpty
+          ? '$shortName, Sarawak'
+          : displayName,
+      displayName: displayName,
+      point: LatLng(
+        double.parse(json['lat'] as String),
+        double.parse(json['lon'] as String),
+      ),
+    );
+  }
+}
+
+class _SarawakMap extends StatelessWidget {
+  const _SarawakMap({
+    required this.controller,
+    required this.pin,
+    required this.resolvingPin,
+    required this.compact,
+    required this.showTiles,
+    required this.onPinMoved,
+  });
+  final MapController controller;
+  final LatLng pin;
+  final bool resolvingPin;
+  final bool compact;
+  final bool showTiles;
+  final ValueChanged<LatLng> onPinMoved;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: compact ? 240 : 380,
+    width: double.infinity,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white24),
+    ),
+    child: Stack(
+      children: [
+        FlutterMap(
+          mapController: controller,
+          options: MapOptions(
+            initialCenter: const LatLng(1.5533, 110.3592),
+            initialZoom: 7.5,
+            minZoom: 5,
+            maxZoom: 19,
+            onTap: (_, point) => onPinMoved(point),
+          ),
+          children: [
+            if (showTiles)
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.example.pbs_pawsitivecode',
+                maxZoom: 19,
+                keepBuffer: 1,
+                panBuffer: 0,
+                tileDisplay: const TileDisplay.instantaneous(),
+                tileUpdateTransformer: TileUpdateTransformers.debounce(
+                  const Duration(milliseconds: 160),
+                ),
+              ),
+            MarkerLayer(
+              markers: [
+                Marker(
+                  point: pin,
+                  width: 52,
+                  height: 58,
+                  alignment: Alignment.topCenter,
+                  child: const Icon(
+                    Icons.location_pin,
+                    color: Color(0xFFE53935),
+                    size: 48,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        Positioned(
+          right: 10,
+          top: 10,
+          child: Column(
+            children: [
+              _MapControl(
+                icon: Icons.add,
+                tooltip: 'Zoom in',
+                onTap: () => controller.move(
+                  controller.camera.center,
+                  controller.camera.zoom + 1,
+                ),
+              ),
+              const SizedBox(height: 6),
+              _MapControl(
+                icon: Icons.remove,
+                tooltip: 'Zoom out',
+                onTap: () => controller.move(
+                  controller.camera.center,
+                  controller.camera.zoom - 1,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 8,
+          bottom: 7,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            color: Colors.white.withValues(alpha: .85),
+            child: const Text(
+              '© OpenStreetMap contributors',
+              style: TextStyle(color: Colors.black87, fontSize: 9),
+            ),
+          ),
+        ),
+        if (resolvingPin)
+          const Positioned(
+            left: 10,
+            top: 10,
+            child: Card(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _MapControl extends StatelessWidget {
+  const _MapControl({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    elevation: 3,
+    borderRadius: BorderRadius.circular(8),
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(icon, color: Colors.black87),
+    ),
+  );
 }
 
 class _BookingStep extends StatelessWidget {
@@ -243,37 +829,62 @@ class _BookingStep extends StatelessWidget {
     required this.number,
     required this.title,
     required this.child,
+    required this.compact,
+    this.fullWidthChild = false,
   });
 
   final int number;
   final String title;
   final Widget child;
+  final bool compact;
+  final bool fullWidthChild;
 
   @override
   Widget build(BuildContext context) {
+    final numberBadge = CircleAvatar(
+      radius: 20,
+      backgroundColor: DesignTokens.studioYellow,
+      foregroundColor: DesignTokens.cardText,
+      child: Text(
+        '$number',
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(color: DesignTokens.cardText, fontSize: 22),
+      ),
+    );
+    final heading = Text(
+      title,
+      style: Theme.of(context).textTheme.titleLarge
+          ?.copyWith(fontSize: compact ? 18 : 24),
+    );
+
+    if (fullWidthChild) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              numberBadge,
+              const SizedBox(width: 12),
+              Expanded(child: heading),
+            ],
+          ),
+          const SizedBox(height: 8),
+          child,
+        ],
+      );
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor: DesignTokens.studioYellow,
-          foregroundColor: DesignTokens.cardText,
-          child: Text(
-            '$number',
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(color: DesignTokens.cardText, fontSize: 22),
-          ),
-        ),
+        numberBadge,
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontSize: 20),
-              ),
+              heading,
               const SizedBox(height: 8),
               child,
             ],
@@ -335,7 +946,7 @@ class _AiDayFinderCard extends StatelessWidget {
   final DateTime? maternityDueDate;
   final VoidCallback? onPickDueDate;
   final VoidCallback? onClearDueDate;
-  final ValueChanged<DateTime>? onSuggestionSelected;
+  final ValueChanged<SuggestedDay>? onSuggestionSelected;
 
   String get _recommendedTime => switch (timeOfDay) {
     'Golden Hour' => '5:00 p.m.',
@@ -380,9 +991,7 @@ class _AiDayFinderCard extends StatelessWidget {
                   text: '$timeOfDay $sessionType',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                TextSpan(
-                  text: ' session is around $_recommendedTime.',
-                ),
+                TextSpan(text: ' session is around $_recommendedTime.'),
               ],
             ),
           ),
@@ -434,7 +1043,7 @@ class _AiDayFinderCard extends StatelessWidget {
                       '${dayLabel(s.date)} · ${s.reason}',
                       style: const TextStyle(color: Colors.white, fontSize: 12),
                     ),
-                    onPressed: () => onSuggestionSelected?.call(s.date),
+                    onPressed: () => onSuggestionSelected?.call(s),
                   ),
               ],
             ),
@@ -445,21 +1054,132 @@ class _AiDayFinderCard extends StatelessWidget {
   }
 }
 
+class _TimeSlotPicker extends StatelessWidget {
+  const _TimeSlotPicker({
+    required this.hours,
+    required this.selectedHour,
+    required this.hasSelectedDate,
+    required this.isAvailable,
+    required this.onSelected,
+  });
+
+  final List<int> hours;
+  final int? selectedHour;
+  final bool hasSelectedDate;
+  final bool Function(int hour) isAvailable;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final openHours = hours.where(isAvailable).toList();
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF4A463D),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.access_time_rounded,
+                color: DesignTokens.studioYellow,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Select a time',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(color: Colors.white, fontSize: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            hasSelectedDate
+                ? 'Available ${_periodLabel(hours)} slots'
+                : 'Choose a date to check availability',
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+          const SizedBox(height: 14),
+          if (openHours.isEmpty)
+            const Text(
+              'No time slots are available for this date. Choose another date or time of day.',
+              style: TextStyle(color: Colors.white70),
+            )
+          else
+            for (final hour in hours)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 42,
+                  child: OutlinedButton(
+                    onPressed: isAvailable(hour)
+                        ? () => onSelected(hour)
+                        : null,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: selectedHour == hour
+                          ? DesignTokens.studioYellow
+                          : const Color(0xFF2D2A24),
+                      foregroundColor: selectedHour == hour
+                          ? DesignTokens.cardText
+                          : Colors.white,
+                      disabledForegroundColor: Colors.white38,
+                      side: BorderSide(
+                        color: selectedHour == hour
+                            ? DesignTokens.studioYellow
+                            : isAvailable(hour)
+                            ? Colors.white30
+                            : Colors.white12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      TimeOfDay(hour: hour, minute: 0).format(context),
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  String _periodLabel(List<int> hours) {
+    if (hours.first < 12) return 'morning';
+    if (hours.first < 17) return 'golden hour';
+    return 'evening';
+  }
+}
+
 class _BookingConfirmationBar extends StatelessWidget {
   const _BookingConfirmationBar({
     required this.selectedDate,
     required this.onConfirm,
+    required this.canConfirm,
+    required this.hasLocation,
+    required this.selectedHour,
   });
 
   final DateTime? selectedDate;
   final VoidCallback onConfirm;
+  final bool canConfirm;
+  final bool hasLocation;
+  final int? selectedHour;
 
   @override
   Widget build(BuildContext context) {
-    final isSelected = selectedDate != null;
-    final dateLabel = isSelected
-        ? '${selectedDate!.day} ${_monthName(selectedDate!.month)} ${selectedDate!.year}'
-        : 'Choose your date to continue';
+    final dateLabel = !hasLocation
+        ? 'Choose a location to continue'
+        : selectedDate == null
+        ? 'Choose a date to continue'
+        : selectedHour == null
+        ? 'Choose a time to continue'
+        : '${dayLabel(selectedDate!)} · ${TimeOfDay(hour: selectedHour!, minute: 0).format(context)}';
 
     return SafeArea(
       top: false,
@@ -486,7 +1206,7 @@ class _BookingConfirmationBar extends StatelessWidget {
                   Text(
                     dateLabel,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: isSelected
+                      color: canConfirm
                           ? DesignTokens.cardText
                           : const Color(0xFF858585),
                       fontSize: 13,
@@ -500,7 +1220,7 @@ class _BookingConfirmationBar extends StatelessWidget {
               width: 130,
               height: 54,
               child: FilledButton(
-                onPressed: isSelected ? onConfirm : null,
+                onPressed: canConfirm ? onConfirm : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: DesignTokens.studioYellow,
                   foregroundColor: DesignTokens.cardText,
@@ -521,23 +1241,5 @@ class _BookingConfirmationBar extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _monthName(int month) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return months[month - 1];
   }
 }

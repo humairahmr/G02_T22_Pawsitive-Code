@@ -16,6 +16,9 @@ class CustomerSummaryScreen extends StatefulWidget {
     this.style,
     this.fromPackage = false,
     this.store,
+    this.location = 'Miri',
+    this.locationLatitude,
+    this.locationLongitude,
   });
 
   final StudioPackage package;
@@ -23,6 +26,9 @@ class CustomerSummaryScreen extends StatefulWidget {
   final String? style; // e.g. "Outdoor · Golden hour"
   final bool fromPackage;
   final MyBookingStore? store;
+  final String location;
+  final double? locationLatitude;
+  final double? locationLongitude;
   final ValueChanged<BookingDraft> onContinue;
 
   @override
@@ -53,6 +59,9 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
         when: widget.when,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
         style: widget.style,
+        location: widget.location,
+        locationLatitude: widget.locationLatitude,
+        locationLongitude: widget.locationLongitude,
         fromPackage: widget.fromPackage,
         offerPrice: offerPrice,
         offerId: activeOffer?.id,
@@ -145,7 +154,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
               const Divider(height: 24, color: Color(0xFFE0E0E0)),
               KeyValueRow(label: 'Date', value: '${dayLabel(w)} ${w.year}'),
               KeyValueRow(label: 'Time', value: timeLabel(w)),
-              const KeyValueRow(label: 'Location', value: 'Miri'),
+              KeyValueRow(label: 'Location', value: widget.location),
             ],
           ),
         ),

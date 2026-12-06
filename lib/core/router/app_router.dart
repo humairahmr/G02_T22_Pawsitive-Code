@@ -40,7 +40,11 @@ import '../state/studio_repository.dart';
 final authState = AuthState();
 final appRouter = createAppRouter(authState);
 
-GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
+GoRouter createAppRouter(
+  AuthState auth, {
+  String initialLocation = '/',
+  bool enableNetworkMapTiles = true,
+}) {
   return GoRouter(
     initialLocation: initialLocation,
     refreshListenable: auth,
@@ -310,6 +314,9 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             package: pkg,
             when: when,
             style: q['style'],
+            location: q['location'] ?? 'Miri',
+            locationLatitude: double.tryParse(q['latitude'] ?? ''),
+            locationLongitude: double.tryParse(q['longitude'] ?? ''),
             fromPackage: q['package'] != null,
             onContinue: (draft) =>
                 context.go('/customer/checkout/payment', extra: draft),
@@ -454,6 +461,7 @@ GoRouter createAppRouter(AuthState auth, {String initialLocation = '/'}) {
             builder: (context, state) => CustomerBookingScreen(
               initialSessionType: state.uri.queryParameters['category'],
               packageId: state.uri.queryParameters['package'],
+              showMapTiles: enableNetworkMapTiles,
             ),
           ),
           GoRoute(
