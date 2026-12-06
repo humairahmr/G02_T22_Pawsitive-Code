@@ -20,12 +20,16 @@ class CustomerBookingScreen extends StatefulWidget {
     super.key,
     this.initialSessionType,
     this.packageId,
+    this.showMapTiles = true,
   });
 
   final String? initialSessionType;
 
   /// Set when the customer came from a package page in Explore.
   final String? packageId;
+
+  /// Set to false in widget tests so the map does not request live OSM tiles.
+  final bool showMapTiles;
 
   @override
   State<CustomerBookingScreen> createState() => _CustomerBookingScreenState();
@@ -313,6 +317,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                             pin: _pin,
                             resolvingPin: _resolvingPin,
                             compact: compact,
+                            showTiles: widget.showMapTiles,
                             onPinMoved: _movePin,
                           ),
                           const SizedBox(height: 6),
@@ -679,12 +684,14 @@ class _SarawakMap extends StatelessWidget {
     required this.pin,
     required this.resolvingPin,
     required this.compact,
+    required this.showTiles,
     required this.onPinMoved,
   });
   final MapController controller;
   final LatLng pin;
   final bool resolvingPin;
   final bool compact;
+  final bool showTiles;
   final ValueChanged<LatLng> onPinMoved;
 
   @override
@@ -708,17 +715,18 @@ class _SarawakMap extends StatelessWidget {
             onTap: (_, point) => onPinMoved(point),
           ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.example.pbs_pawsitivecode',
-              maxZoom: 19,
-              keepBuffer: 1,
-              panBuffer: 0,
-              tileDisplay: const TileDisplay.instantaneous(),
-              tileUpdateTransformer: TileUpdateTransformers.debounce(
-                const Duration(milliseconds: 160),
+            if (showTiles)
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.example.pbs_pawsitivecode',
+                maxZoom: 19,
+                keepBuffer: 1,
+                panBuffer: 0,
+                tileDisplay: const TileDisplay.instantaneous(),
+                tileUpdateTransformer: TileUpdateTransformers.debounce(
+                  const Duration(milliseconds: 160),
+                ),
               ),
-            ),
             MarkerLayer(
               markers: [
                 Marker(

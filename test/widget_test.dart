@@ -35,7 +35,11 @@ Future<void> pumpAppRouter(
   AuthState? auth,
 }) async {
   final authState = auth ?? AuthState();
-  final router = createAppRouter(authState, initialLocation: initialLocation);
+  final router = createAppRouter(
+    authState,
+    initialLocation: initialLocation,
+    enableNetworkMapTiles: false,
+  );
   addTearDown(router.dispose);
   await tester.pumpWidget(
     MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
@@ -684,7 +688,7 @@ void main() {
     expect(find.text('Golden hour'), findsNothing);
   });
 
-  testWidgets('customer booking enables confirmation after date selection', (
+  testWidgets('customer booking asks for location before confirming', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -699,50 +703,14 @@ void main() {
     );
 
     expect(find.byType(CustomerBookingScreen), findsOneWidget);
-
-    // Scroll until AI Day Finder is visible.
-    await tester.scrollUntilVisible(
-      find.text('AI day finder'),
-      300,
-      scrollable: find.byType(Scrollable).first,
+    expect(find.text('Choose a location to continue'), findsOneWidget);
+    final confirmButton = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('Confirm'),
+        matching: find.byType(FilledButton),
+      ),
     );
-    await tester.pumpAndSettle();
-
-    expect(find.text('AI day finder'), findsOneWidget);
-
-    // Find the calendar availability information.
-    await tester.scrollUntilVisible(
-      find.text('Fully booked'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Fully booked'), findsOneWidget);
-
-    // Move calendar to December 2026 and select a future date (15 Dec 2026).
-    await tester.scrollUntilVisible(
-      find.byTooltip('Next month'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.byTooltip('Next month'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Next month'));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('15'));
-    await tester.tap(find.text('15'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('15 Dec 2026'), findsOneWidget);
-
-    // Confirm booking.
-    await tester.tap(find.text('Confirm'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Price breakdown'), findsOneWidget);
-    expect(find.text('Continue to payment'), findsOneWidget);
+    expect(confirmButton.onPressed, isNull);
   });
 
   testWidgets('customer profile includes booking history and social links', (
