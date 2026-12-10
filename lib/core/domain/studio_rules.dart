@@ -67,10 +67,83 @@ class BookingHistoryEntry {
 
 /// Centralizes core studio business rules so widgets stay thin.
 abstract final class StudioRules {
-  /// Deposit is due 7 days (1 week) before the shoot date.
-  static DateTime depositDueDate(DateTime shootDate) {
+  /// Studio local timezone offset: Asia/Kuala_Lumpur (UTC+8).
+  static const Duration studioUtcOffset = Duration(hours: 8);
+
+  /// Converts a [DateTime] to studio local time (UTC+8) for display.
+  static DateTime toStudioLocal(DateTime dt) {
+    final utc = dt.isUtc ? dt : dt.toUtc();
+    return utc.add(studioUtcOffset);
+  }
+
+  /// Converts a studio-local wall-clock [DateTime] to UTC for storage.
+  static DateTime toUtcStorage(DateTime studioLocal) {
+    if (studioLocal.isUtc) return studioLocal;
+    return DateTime.utc(
+      studioLocal.year,
+      studioLocal.month,
+      studioLocal.day,
+      studioLocal.hour,
+      studioLocal.minute,
+      studioLocal.second,
+    ).subtract(studioUtcOffset);
+  }
+
+  /// Converts RM [double] to integer sen (`100 sen = RM 1`).
+  static int toSen(double rm) => (rm * 100).round();
+
+  /// Converts integer sen to RM [double].
+  static double fromSen(int sen) => sen / 100.0;
+
+  /// Formats integer sen as `RM 1,200` (or `RM 1,200.50` when non-zero cents).
+  static String formatSen(int sen) {
+    final whole = sen ~/ 100;
+    final cents = (sen.abs() % 100);
+    final str = whole.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < str.length; i++) {
+      if (i > 0 && (str.length - i) % 3 == 0) buf.write(',');
+      buf.write(str[i]);
+    }
+    if (cents == 0) return 'RM $buf';
+    return 'RM $buf.${cents.toString().padLeft(2, '0')}';
+  }
+
+  /// Unpaid cash deposits are due within 24 hours of booking creation.
+  static DateTime depositDueDate(DateTime createdAt) =>
+      createdAt.add(const Duration(hours: 24));
+
+  /// Balance is due 7 days (1 week) before the shoot date.
+  static DateTime balanceDueDate(DateTime shootDate) {
     final day = DateTime(shootDate.year, shootDate.month, shootDate.day);
     return day.subtract(const Duration(days: 7));
+  }
+
+  /// Integer-sen payment breakdown (avoids floating-point drift).
+  ///
+  /// Business rule: if an offer/promo is applied, the customer must pay the
+  /// full amount immediately with no deposit split.
+  static ({int dueNowSen, int balanceSen, bool requiresFullPayment})
+  paymentBreakdownSen({
+    required int basePriceSen,
+    int? offerPriceSen,
+    bool hasPromo = false,
+  }) {
+    final promoActive = hasPromo || offerPriceSen != null;
+    final effectiveTotalSen = offerPriceSen ?? basePriceSen;
+    if (promoActive) {
+      return (
+        dueNowSen: effectiveTotalSen,
+        balanceSen: 0,
+        requiresFullPayment: true,
+      );
+    }
+    final depositSen = (effectiveTotalSen / 2).round();
+    return (
+      dueNowSen: depositSen,
+      balanceSen: effectiveTotalSen - depositSen,
+      requiresFullPayment: false,
+    );
   }
 
   /// Calculates how much the customer owes now and at balance time.
@@ -83,16 +156,15 @@ abstract final class StudioRules {
     double? offerPrice,
     bool hasPromo = false,
   }) {
-    final promoActive = hasPromo || offerPrice != null;
-    final effectiveTotal = offerPrice ?? basePrice;
-    if (promoActive) {
-      return (dueNow: effectiveTotal, balance: 0, requiresFullPayment: true);
-    }
-    final deposit = (effectiveTotal / 2).roundToDouble();
+    final res = paymentBreakdownSen(
+      basePriceSen: toSen(basePrice),
+      offerPriceSen: offerPrice == null ? null : toSen(offerPrice),
+      hasPromo: hasPromo,
+    );
     return (
-      dueNow: deposit,
-      balance: effectiveTotal - deposit,
-      requiresFullPayment: false,
+      dueNow: fromSen(res.dueNowSen),
+      balance: fromSen(res.balanceSen),
+      requiresFullPayment: res.requiresFullPayment,
     );
   }
 

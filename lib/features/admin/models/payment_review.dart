@@ -50,6 +50,7 @@ class PaymentReview {
     this.receiptUploadedAt,
     this.receiptFileName,
     this.receiptBytes,
+    this.receiptStoragePath,
     this.receivedAmount,
     this.receivedAt,
     this.rejectionNote,
@@ -65,6 +66,7 @@ class PaymentReview {
   final DateTime? receiptUploadedAt;
   final String? receiptFileName;
   final Uint8List? receiptBytes;
+  final String? receiptStoragePath;
   final double? receivedAmount;
   final DateTime? receivedAt;
   final String? rejectionNote;
@@ -80,6 +82,7 @@ class PaymentReview {
     DateTime? receiptUploadedAt,
     String? receiptFileName,
     Uint8List? receiptBytes,
+    String? receiptStoragePath,
     bool clearReceipt = false,
     double? receivedAmount,
     DateTime? receivedAt,
@@ -100,6 +103,9 @@ class PaymentReview {
           ? null
           : receiptFileName ?? this.receiptFileName,
       receiptBytes: clearReceipt ? null : receiptBytes ?? this.receiptBytes,
+      receiptStoragePath: clearReceipt
+          ? null
+          : receiptStoragePath ?? this.receiptStoragePath,
       receivedAmount: receivedAmount ?? this.receivedAmount,
       receivedAt: receivedAt ?? this.receivedAt,
       rejectionNote: rejectionNote ?? this.rejectionNote,

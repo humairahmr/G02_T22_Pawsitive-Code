@@ -30,10 +30,7 @@ class DefaultFirebaseOptions {
           'you can reconfigure this by running the FlutterFire CLI again.',
         );
       case TargetPlatform.windows:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for windows - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return windows;
       case TargetPlatform.linux:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for linux - '
@@ -71,5 +68,15 @@ class DefaultFirebaseOptions {
     projectId: 'blackbox-photography-system',
     storageBucket: 'blackbox-photography-system.firebasestorage.app',
     iosBundleId: 'com.example.pbsPawsitivecode',
+  );
+
+  static const FirebaseOptions windows = FirebaseOptions(
+    apiKey: 'AIzaSyDD5oZWntIT2NZXZjftaIcqHflBn71G4_c',
+    appId: '1:1038194443926:web:138a548a0f1a30aa89e4b7',
+    messagingSenderId: '1038194443926',
+    projectId: 'blackbox-photography-system',
+    authDomain: 'blackbox-photography-system.firebaseapp.com',
+    storageBucket: 'blackbox-photography-system.firebasestorage.app',
+    measurementId: 'G-Y5E0V3FLBS',
   );
 }

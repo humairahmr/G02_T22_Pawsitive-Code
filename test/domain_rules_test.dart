@@ -12,9 +12,29 @@ import 'package:pbs_pawsitivecode/features/customer/models/my_booking.dart';
 
 void main() {
   group('StudioRules', () {
-    test('deposit due date is shoot date minus 7 days', () {
+    test('deposit due date is 24h from creation and balance due is shoot minus 7 days', () {
+      final created = DateTime(2026, 12, 10, 14, 30);
+      expect(StudioRules.depositDueDate(created), DateTime(2026, 12, 11, 14, 30));
+
       final shoot = DateTime(2026, 12, 20, 14, 30);
-      expect(StudioRules.depositDueDate(shoot), DateTime(2026, 12, 13));
+      expect(StudioRules.balanceDueDate(shoot), DateTime(2026, 12, 13));
+    });
+
+    test('integer sen math avoids floating-point drift and formats RM', () {
+      final res = StudioRules.paymentBreakdownSen(basePriceSen: 120050);
+      expect(res.dueNowSen, 60025);
+      expect(res.balanceSen, 60025);
+      expect(StudioRules.formatSen(120000), 'RM 1,200');
+      expect(StudioRules.formatSen(60025), 'RM 600.25');
+    });
+
+    test('UTC and MYT (UTC+8) conversion round-trips', () {
+      final local = DateTime(2026, 12, 20, 17, 0);
+      final utc = StudioRules.toUtcStorage(local);
+      expect(utc.isUtc, isTrue);
+      expect(utc.hour, 9);
+      final display = StudioRules.toStudioLocal(utc);
+      expect(display.hour, 17);
     });
 
     test('promo forces full payment with zero balance', () {

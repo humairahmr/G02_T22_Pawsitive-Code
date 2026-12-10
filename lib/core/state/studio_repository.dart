@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,7 +78,8 @@ class StudioRepository extends ChangeNotifier
         ProfileRepository,
         SocialRepository {
   /// Controls whether demo seed data is loaded on a fresh install.
-  static bool enableDemoSeedData = true;
+  /// Only enabled in debug/test mode so production builds never load demo seeds.
+  static bool enableDemoSeedData = kDebugMode;
 
   StudioRepository({
     BookingStore? bookings,
@@ -89,6 +90,7 @@ class StudioRepository extends ChangeNotifier
     OfferStore? offerStore,
     SocialLinkStore? socialLinkStore,
     StudioContactDetails? studioContact,
+    this.defaultPhotographer = 'Studio Photographer',
     List<ScheduleEntry>? initialSchedule,
     List<DateTime>? blockedDays,
     List<DateTime>? busyDays,
@@ -169,6 +171,7 @@ class StudioRepository extends ChangeNotifier
   final WorkingHoursStore _workingHours;
   final OfferStore _offerStore;
   final SocialLinkStore _socialLinkStore;
+  final String defaultPhotographer;
   StudioContactDetails _studioContact;
   final List<ScheduleEntry> _initialSchedule;
   final Set<DateTime> _blockedDays;
@@ -177,6 +180,13 @@ class StudioRepository extends ChangeNotifier
   final Set<String> _savedPackageIds = {};
   final Set<String> _savedOfferIds = {};
   final Map<String, _SlotReservation> _reservations = {};
+  BookingDraft? _activeBookingDraft;
+
+  BookingDraft? get activeBookingDraft => _activeBookingDraft;
+
+  void setActiveBookingDraft(BookingDraft? draft) {
+    _activeBookingDraft = draft;
+  }
 
   SharedPreferences? _preferences;
   Future<void> _writeQueue = Future<void>.value();
@@ -322,16 +332,34 @@ class StudioRepository extends ChangeNotifier
   StudioOffer? activeOfferForPackage(String packageId, {DateTime? now}) {
     final current = now ?? DateTime.now();
     final pkg = packages.byId(packageId);
+    final basePrice = pkg?.price ?? 0;
+    StudioOffer? best;
+    var bestTier = 99;
+    var bestEffectivePrice = double.infinity;
+
     for (final offer in _offerStore.all) {
       if (!offer.isLiveAt(current)) continue;
-      if (offer.packageId == packageId) return offer;
-      if (offer.appliesTo == 'All packages') return offer;
-      if (pkg != null &&
+      int tier;
+      if (offer.packageId == packageId) {
+        tier = 0; // Package-specific offer (highest priority)
+      } else if (pkg != null &&
           offer.appliesTo.toLowerCase() == pkg.category.label.toLowerCase()) {
-        return offer;
+        tier = 1; // Category offer
+      } else if (offer.appliesTo == 'All packages') {
+        tier = 2; // Studio-wide offer
+      } else {
+        continue;
+      }
+
+      final effectivePrice = offer.applyToPrice(basePrice);
+      if (tier < bestTier ||
+          (tier == bestTier && effectivePrice < bestEffectivePrice)) {
+        best = offer;
+        bestTier = tier;
+        bestEffectivePrice = effectivePrice;
       }
     }
-    return null;
+    return best;
   }
 
   @override
@@ -405,7 +433,7 @@ class StudioRepository extends ChangeNotifier
             : null,
         sessionType: adminBooking.packageName.split(' ').first,
         client: adminBooking.customerName,
-        photographer: 'Miri',
+        photographer: defaultPhotographer,
         status: switch (status) {
           CustomerStatus.confirmed => ScheduleStatus.confirmed,
           CustomerStatus.pendingVerification =>
@@ -460,7 +488,7 @@ class StudioRepository extends ChangeNotifier
     String timeSlot, {
     String? excludeBookingRef,
     Duration duration = const Duration(hours: 1),
-    bool enforceWorkingHours = false,
+    bool enforceWorkingHours = true,
   }) {
     if (isBlocked(date) || _busyDays.contains(_dayOnly(date))) return false;
     final start = _slotStart(date, timeSlot);
@@ -692,12 +720,14 @@ class StudioRepository extends ChangeNotifier
     String timeSlot, {
     Duration duration = const Duration(hours: 1),
     String? excludeBookingRef,
+    bool enforceWorkingHours = true,
   }) {
     if (!isSlotAvailable(
       date,
       timeSlot,
       duration: duration,
       excludeBookingRef: excludeBookingRef,
+      enforceWorkingHours: enforceWorkingHours,
     )) {
       return false;
     }
@@ -711,12 +741,46 @@ class StudioRepository extends ChangeNotifier
     _reservations.remove(reservationId);
   }
 
-  void setBookingStatus(String ref, PaymentStatus status) {
-    bookings.setStatus(ref, status);
+  void _applyStatusTransitionSync(
+    String ref,
+    PaymentStatus status, {
+    String actor = 'Admin',
+    String? note,
+  }) {
+    final booking = bookings.byRef(ref);
+    if (booking == null) return;
+    final target = booking.current;
+    StudioRules.assertTransition(target.status, status);
+    final updated = booking.withPayment(
+      target.copyWith(status: status, rejectionNote: note),
+      historyEntry: BookingHistoryEntry(
+        timestamp: DateTime.now().toUtc(),
+        actor: actor,
+        action: _historyActionLabel(target.stage, status, false),
+        fromStatus: target.status,
+        toStatus: status,
+        note: note,
+      ),
+    );
+    bookings.replaceBooking(updated);
   }
 
-  void cancelBooking(String ref) {
-    setBookingStatus(ref, PaymentStatus.cancelled);
+  void setBookingStatus(
+    String ref,
+    PaymentStatus status, {
+    String actor = 'Admin',
+    String? note,
+  }) {
+    _applyStatusTransitionSync(ref, status, actor: actor, note: note);
+  }
+
+  void cancelBooking(String ref, {String actor = 'Admin', String? note}) {
+    _applyStatusTransitionSync(
+      ref,
+      PaymentStatus.cancelled,
+      actor: actor,
+      note: note ?? 'Booking cancelled',
+    );
   }
 
   @override

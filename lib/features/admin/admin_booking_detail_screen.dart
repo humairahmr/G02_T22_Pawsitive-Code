@@ -69,6 +69,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
           timeLabel(booking.when),
           duration: _durationForBooking(next.bookingRef),
           excludeBookingRef: booking.ref,
+          enforceWorkingHours: false,
         )) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -144,6 +145,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
           timeLabel(booking.when),
           excludeBookingRef: booking.ref,
           duration: _durationForBooking(payment.bookingRef),
+          enforceWorkingHours: false,
         )) {
       return true;
     }
