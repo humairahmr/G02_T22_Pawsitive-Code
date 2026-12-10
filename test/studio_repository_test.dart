@@ -110,6 +110,7 @@ void main() {
     expect(repository.isBusy(when), isFalse);
     expect(repository.scheduleEntries, isEmpty);
 
+    repository.setBookingStatus(booking.ref, PaymentStatus.pendingVerification);
     repository.setBookingStatus(booking.ref, PaymentStatus.paid);
     expect(repository.isBusy(when), isTrue);
     repository.cancelBooking(booking.ref);

@@ -1,0 +1,82 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // User profiles: users can read/write own profile but NEVER modify `role`.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && (!('role' in request.resource.data) || request.resource.data.role == 'customer');
+      allow update: if (isOwner(uid)
+        && request.resource.data.role == resource.data.role) || isAdmin();
+      allow delete: if isOwner(uid) || isAdmin();
+
+      match /saved/{itemId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // Bookings: customer reads own; only valid initial statuses allowed on create.
+    match /bookings/{bookingRef} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.customerUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.customerUid == request.auth.uid
+        && request.resource.data.total is number
+        && request.resource.data.total > 0
+        && request.resource.data.deposit.status in ['unpaid', 'pendingVerification']
+        && request.resource.data.deposit.status != 'paid'
+        && request.resource.data.balance.status != 'paid';
+      allow update: if isAdmin();
+      allow delete: if false;
+
+      // Append-only payment/status history log.
+      match /paymentHistory/{entryId} {
+        allow read: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/bookings/$(bookingRef)).data.customerUid == request.auth.uid
+        );
+        allow create: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/bookings/$(bookingRef)).data.customerUid == request.auth.uid
+        );
+        allow update, delete: if false;
+      }
+    }
+
+    // Public catalog & studio configuration: anyone reads, only admin writes.
+    match /packages/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /offers/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /studioConfig/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+  }
+}

@@ -16,12 +16,14 @@ class AdminBooking {
     required this.balanceDue,
     required this.deposit,
     required this.balance,
+    this.customerUid,
     this.requiresFullPayment = false,
     this.history = const [],
     this.lastReminderSentAt,
   });
 
   final String ref;
+  final String? customerUid;
   final String customerName;
   final String packageName;
   final double total;
@@ -76,6 +78,7 @@ class AdminBooking {
     final isDeposit = payment.stage == PaymentStage.deposit;
     return AdminBooking(
       ref: ref,
+      customerUid: customerUid,
       customerName: customerName,
       packageName: packageName,
       total: total,
@@ -97,6 +100,7 @@ class AdminBooking {
   }) {
     return AdminBooking(
       ref: ref,
+      customerUid: customerUid,
       customerName: customerName,
       packageName: packageName,
       total: total,

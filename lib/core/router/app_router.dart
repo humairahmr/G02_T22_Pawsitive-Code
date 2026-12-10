@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
@@ -55,14 +56,14 @@ GoRouter createAppRouter(
       final isAdminArea = loc.startsWith('/admin') && loc != '/admin/login';
       if (isAdminArea && !auth.isAdmin) return '/admin/login';
 
-      // Booking: must be signed in (browsing stays open)
-      // Booking and checkout: must be signed in (browsing stays open)
-      final needsLogin =
+      // Customer-only authenticated pages (prevent Admin from entering checkout)
+      final needsCustomerLogin =
           loc.startsWith('/customer/booking') ||
           loc.startsWith('/customer/bookings') ||
           loc.startsWith('/customer/saved') ||
           loc.startsWith('/customer/checkout');
-      if (needsLogin && !auth.isSignedIn) {
+      if (needsCustomerLogin && !auth.isCustomer) {
+        if (auth.isAdmin) return '/admin/dashboard';
         final from = Uri.encodeComponent(state.uri.toString());
         return '/customer/login?from=$from';
       }
@@ -82,21 +83,31 @@ GoRouter createAppRouter(
       GoRoute(
         path: '/admin/login',
         builder: (context, state) => AdminAuthScreen(
-          onSubmit: (_) {
-            auth.signInAs(AuthRole.admin);
-            context.go('/admin/dashboard');
+          onSubmit: (form) async {
+            await auth.signInAdmin(
+              email: form.email,
+              password: form.password,
+            );
+            if (context.mounted && auth.isAdmin) {
+              context.go('/admin/dashboard');
+            }
           },
         ),
       ),
       GoRoute(
         path: '/customer/login',
-        builder: (context, state) => CustomerAuthScreen(
-          onBack: () => context.go('/customer/home'),
-          onSubmit: () {
-            auth.signInAs(AuthRole.customer);
-            context.go(state.uri.queryParameters['from'] ?? '/customer/home');
-          },
-        ),
+        builder: (context, state) {
+          final rawFrom = state.uri.queryParameters['from'] ?? '';
+          final safeFrom =
+              rawFrom.startsWith('/customer/') ? rawFrom : '/customer/home';
+          return CustomerAuthScreen(
+            onBack: () => context.go('/customer/home'),
+            onSubmit: () {
+              auth.signInAs(AuthRole.customer);
+              context.go(safeFrom);
+            },
+          );
+        },
       ),
 
       // ---- Admin pages without the bottom navigation -----------------------
@@ -161,10 +172,10 @@ GoRouter createAppRouter(
         ),
       ),
       GoRoute(
-        path: '/admin/customers/:name',
+        path: '/admin/customers/:uid',
         builder: (context, state) => AdminClientDetailScreen(
-          name: state.pathParameters['name']!,
-          onReply: () => context.go('/admin/reviews'),
+          name: Uri.decodeComponent(state.pathParameters['uid']!),
+          onReply: () => context.push('/admin/reviews'),
         ),
       ),
 
@@ -301,6 +312,10 @@ GoRouter createAppRouter(
       ),
       GoRoute(
         path: '/customer/checkout/summary',
+        redirect: (context, state) {
+          final when = DateTime.tryParse(state.uri.queryParameters['date'] ?? '');
+          return when == null ? '/customer/booking' : null;
+        },
         builder: (context, state) {
           final q = state.uri.queryParameters;
           final pkg = resolvePackage(
@@ -308,8 +323,7 @@ GoRouter createAppRouter(
             id: q['package'],
             category: q['category'],
           );
-          final when =
-              DateTime.tryParse(q['date'] ?? '') ?? DateTime(2026, 12, 12, 17);
+          final when = DateTime.parse(q['date']!);
           return CustomerSummaryScreen(
             package: pkg,
             when: when,
@@ -318,17 +332,50 @@ GoRouter createAppRouter(
             locationLatitude: double.tryParse(q['latitude'] ?? ''),
             locationLongitude: double.tryParse(q['longitude'] ?? ''),
             fromPackage: q['package'] != null,
-            onContinue: (draft) =>
-                context.go('/customer/checkout/payment', extra: draft),
+            onContinue: (draft) {
+              studioRepository.setActiveBookingDraft(draft);
+              context.push('/customer/checkout/payment', extra: draft);
+            },
           );
         },
       ),
       GoRoute(
         path: '/customer/checkout/payment',
-        redirect: (context, state) =>
-            state.extra is BookingDraft ? null : '/customer/home',
         builder: (context, state) {
-          final d = state.extra as BookingDraft;
+          final d = (state.extra is BookingDraft)
+              ? state.extra as BookingDraft
+              : studioRepository.activeBookingDraft;
+          if (d == null) {
+            return Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Session expired',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Please choose your photoshoot date again.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => context.go('/customer/booking'),
+                        child: const Text('Back to booking'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
           return CustomerPaymentScreen(
             reference: d.ref,
             amount: d.deposit,
@@ -339,17 +386,18 @@ GoRouter createAppRouter(
               minutes: (d.package.durationHours * 60).round(),
             ),
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
-            onComplete: (method, {receiptBytes, receiptFileName}) {
-              final profile = studioRepository.customerSession.currentUser;
-              studioRepository.customerBookings.create(
-                d,
-                method,
+            onComplete: (method, {receiptBytes, receiptFileName}) async {
+              final result = await studioRepository.createBookingAtomic(
+                draft: d,
+                method: method,
                 receiptBytes: receiptBytes,
                 receiptFileName: receiptFileName,
-                customerNameOverride: profile?.name,
-                customerEmailOverride: profile?.email,
               );
-              context.go('/customer/checkout/done?ref=${d.ref}');
+              if (result.success && context.mounted) {
+                studioRepository.setActiveBookingDraft(null);
+                context.go('/customer/checkout/done?ref=${d.ref}');
+              }
+              return result;
             },
           );
         },
@@ -371,6 +419,18 @@ GoRouter createAppRouter(
       ),
       GoRoute(
         path: '/customer/bookings/:ref',
+        redirect: (context, state) {
+          final ref = state.pathParameters['ref']!;
+          final booking = studioRepository.bookings.byRef(ref);
+          if (booking != null &&
+              booking.customerUid != null &&
+              auth.uid != null &&
+              booking.customerUid != auth.uid &&
+              !auth.isAdmin) {
+            return '/customer/home';
+          }
+          return null;
+        },
         builder: (context, state) {
           final ref = state.pathParameters['ref']!;
           return CustomerBookingDetailScreen(
@@ -424,6 +484,7 @@ GoRouter createAppRouter(
                 receiptFileName: receiptFileName,
               );
               context.go('/customer/checkout/done?ref=$ref&stage=balance');
+              return null;
             },
           );
         },

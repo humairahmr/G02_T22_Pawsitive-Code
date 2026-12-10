@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
@@ -130,9 +131,34 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                const ScreenHeader(
-                  title: 'Booking',
-                  fallbackLocation: '/admin/dashboard',
+                Row(
+                  children: [
+                    const Expanded(
+                      child: ScreenHeader(
+                        title: 'Booking',
+                        fallbackLocation: '/admin/dashboard',
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Export bookings CSV',
+                      icon: const Icon(Icons.download_outlined, color: Colors.white),
+                      onPressed: () async {
+                        final rows = [
+                          'ref,customer,package,total,date,deposit_status,balance_status',
+                          for (final b in all)
+                            '${b.ref},${b.customerName},${b.packageName},${b.total},${b.dateLabel},${b.deposit.status.name},${b.balance.status.name}',
+                        ].join('\n');
+                        await Clipboard.setData(ClipboardData(text: rows));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Bookings CSV copied to clipboard.'),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 20),
                 _SearchField(

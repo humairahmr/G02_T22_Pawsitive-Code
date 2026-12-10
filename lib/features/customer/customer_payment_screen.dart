@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/state/studio_repositories.dart';
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -39,7 +41,7 @@ class CustomerPaymentScreen extends StatefulWidget {
   final DateTime? slotDate;
   final String? timeSlot;
   final Duration slotDuration;
-  final void Function(
+  final FutureOr<Object?> Function(
     PaymentMethod method, {
     Uint8List? receiptBytes,
     String? receiptFileName,
@@ -145,11 +147,19 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
     });
     final messenger = ScaffoldMessenger.of(context);
     try {
-      widget.onComplete(
+      final outcome = await widget.onComplete(
         _method,
         receiptBytes: _isQr ? _receipt?.bytes : null,
         receiptFileName: _isQr ? _receipt?.name : null,
       );
+      if (outcome is BookingCreationResult && !outcome.success) {
+        if (!mounted) return;
+        await _showSlotConflictDialog(
+          outcome.errorMessage ?? 'That time was just taken.',
+          outcome.suggestedAlternatives,
+        );
+        return;
+      }
       await studioRepository.flush();
       if (messenger.mounted) {
         messenger.showSnackBar(
@@ -172,6 +182,65 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
       studioRepository.releaseSlotReservation(reservationId);
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<void> _showSlotConflictDialog(
+    String message,
+    List<DateTime> alternatives,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(
+          message,
+          style: const TextStyle(
+            color: DesignTokens.cardText,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pick one of the nearest available dates or return to the calendar:',
+              style: TextStyle(color: DesignTokens.cardText),
+            ),
+            if (alternatives.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final alt in alternatives)
+                    ActionChip(
+                      label: Text(dayLabel(alt)),
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        context.go('/customer/booking');
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DesignTokens.studioYellow,
+              foregroundColor: DesignTokens.cardText,
+            ),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              context.go('/customer/booking');
+            },
+            child: const Text('Back to calendar'),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _heading(String t) => Padding(

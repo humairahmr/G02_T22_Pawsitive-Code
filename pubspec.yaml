@@ -40,6 +40,7 @@ dependencies:
   firebase_core: ^5.2.0
   firebase_auth: ^7.1.0
   cloud_firestore: ^7.2.0
+  firebase_storage: any
   file_picker: ^13.4.1
   shared_preferences: ^2.5.6
   flutter_map: ^8.4.0
@@ -68,7 +69,7 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
-    - assets/image/ 
+    - assets/image/
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

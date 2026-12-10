@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/auth/customer_session.dart';
+import '../../core/domain/validators.dart';
+import '../../core/router/app_router.dart';
+import '../../theme/design_tokens.dart';
 
 class CustomerAuthScreen extends StatefulWidget {
   const CustomerAuthScreen({super.key, required this.onSubmit, this.onBack});
@@ -33,7 +38,7 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     if (_isSignUp && !_agreed) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please agree to the terms and policy.')),
@@ -41,19 +46,105 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
       return;
     }
     setState(() => _loading = true);
-    // TODO: replace with real Firebase/Supabase sign in / sign up
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
-    setState(() => _loading = false);
-    final session = CustomerSession.instance;
-    session.updateFromAuth(
-      email: _emailCtrl.text.trim(),
-      name: _isSignUp ? _nameCtrl.text.trim() : '',
-      phone: _isSignUp ? _phoneCtrl.text.trim() : '',
-      isSignUp: _isSignUp,
+    try {
+      final email = _emailCtrl.text.trim();
+      final normalizedPhone = _isSignUp
+          ? StudioValidators.normalizeMalaysianPhone(_phoneCtrl.text)
+          : '';
+      if (_isSignUp) {
+        await authState.signUpCustomer(
+          name: _nameCtrl.text.trim(),
+          phone: normalizedPhone,
+          email: email,
+          password: _passCtrl.text,
+        );
+      } else {
+        await authState.signInCustomer(
+          email: email,
+          password: _passCtrl.text,
+        );
+      }
+      if (!mounted) return;
+      final session = CustomerSession.instance;
+      session.updateFromAuth(
+        email: email,
+        name: _isSignUp ? _nameCtrl.text.trim() : '',
+        phone: normalizedPhone,
+        isSignUp: _isSignUp,
+      );
+      session.isAuthenticated = true;
+      widget.onSubmit();
+    } on AuthFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text(
+          'Reset password',
+          style: TextStyle(
+            color: DesignTokens.cardText,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: TextField(
+          controller: resetCtrl,
+          keyboardType: TextInputType.emailAddress,
+          style: const TextStyle(color: DesignTokens.cardText),
+          decoration: const InputDecoration(
+            labelText: 'Email address',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DesignTokens.studioYellow,
+              foregroundColor: DesignTokens.cardText,
+            ),
+            onPressed: () {
+              if (StudioValidators.validateEmail(resetCtrl.text) != null) {
+                return;
+              }
+              Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Send reset link'),
+          ),
+        ],
+      ),
     );
-    session.isAuthenticated = true;
-    widget.onSubmit();
+    resetCtrl.dispose();
+    if (sent == true && mounted) {
+      try {
+        await authState.sendPasswordReset(resetCtrl.text.trim());
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('If that email exists, a reset link has been sent.'),
+            ),
+          );
+        }
+      } on AuthFailure catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.message)));
+        }
+      }
+    }
   }
 
   @override
@@ -64,6 +155,7 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
           ? null
           : AppBar(
               leading: IconButton(
+                tooltip: 'Back',
                 icon: const Icon(Icons.arrow_back),
                 onPressed: widget.onBack,
               ),
@@ -94,11 +186,10 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
                     ),
                     const SizedBox(height: 8),
                     Image.asset(
-                      'Assets/image/Logo.png',
+                      'assets/image/logo.png',
                       height: 120,
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) {
-                        debugPrint('LOGO ERROR: $error');
                         return const SizedBox(height: 120);
                       },
                     ),
@@ -113,51 +204,47 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
                     if (_isSignUp) ...[
                       TextFormField(
                         controller: _nameCtrl,
+                        textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'Name',
                           hintText: 'Enter your name',
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'Enter your name'
-                            : null,
+                        validator: StudioValidators.validateName,
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _phoneCtrl,
                         keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
-                          labelText: 'Phone number',
-                          hintText: 'Enter your phone number',
+                          labelText: 'Phone number (+60)',
+                          hintText: 'e.g. 012-345 6789',
                         ),
-                        validator: (v) => (v == null || v.trim().length < 8)
-                            ? 'Enter a valid phone number'
-                            : null,
+                        validator: StudioValidators.validatePhone,
                       ),
                       const SizedBox(height: 16),
                     ],
                     TextFormField(
                       controller: _emailCtrl,
                       keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
                         labelText: 'Email address',
                         hintText: 'Enter your email',
                       ),
-                      validator: (v) {
-                        final value = v?.trim() ?? '';
-                        if (!value.contains('@') || !value.contains('.')) {
-                          return 'Enter a valid email';
-                        }
-                        return null;
-                      },
+                      validator: StudioValidators.validateEmail,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _passCtrl,
                       obscureText: _obscure,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _loading ? null : _submit(),
                       decoration: InputDecoration(
                         labelText: 'Password',
                         hintText: 'Enter your password',
                         suffixIcon: IconButton(
+                          tooltip: _obscure ? 'Show password' : 'Hide password',
                           icon: Icon(
                             _obscure
                                 ? Icons.visibility_off_outlined
@@ -166,17 +253,58 @@ class _CustomerAuthScreenState extends State<CustomerAuthScreen> {
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
                       ),
-                      validator: (v) => (v == null || v.length < 6)
-                          ? 'At least 6 characters'
+                      validator: (v) => (v == null || v.length < 8)
+                          ? 'At least 8 characters'
                           : null,
                     ),
+                    if (!_isSignUp)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _showForgotPasswordDialog,
+                          child: const Text('Forgot password?'),
+                        ),
+                      ),
                     if (_isSignUp)
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        value: _agreed,
-                        onChanged: (v) => setState(() => _agreed = v ?? false),
-                        title: const Text('I agree to the terms & policy'),
+                      Row(
+                        children: [
+                          Checkbox(
+                            value: _agreed,
+                            onChanged: (v) =>
+                                setState(() => _agreed = v ?? false),
+                          ),
+                          Expanded(
+                            child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                const Text('I agree to the '),
+                                InkWell(
+                                  onTap: () =>
+                                      context.push('/customer/legal/terms'),
+                                  child: const Text(
+                                    'terms',
+                                    style: TextStyle(
+                                      color: DesignTokens.studioYellow,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                                const Text(' & '),
+                                InkWell(
+                                  onTap: () =>
+                                      context.push('/customer/legal/privacy'),
+                                  child: const Text(
+                                    'privacy policy',
+                                    style: TextStyle(
+                                      color: DesignTokens.studioYellow,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     const SizedBox(height: 24),
                     FilledButton(

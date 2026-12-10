@@ -5,6 +5,7 @@ import '../../theme/design_tokens.dart';
 
 abstract final class AppTheme {
   static ThemeData get dark {
+    GoogleFonts.config.allowRuntimeFetching = false;
     final colorScheme =
         ColorScheme.fromSeed(
           seedColor: DesignTokens.studioYellow,

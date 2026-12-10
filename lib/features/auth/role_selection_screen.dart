@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/design_tokens.dart';
@@ -5,9 +6,14 @@ import '../../theme/design_tokens.dart';
 enum UserRole { customer, admin }
 
 class RoleSelectionScreen extends StatelessWidget {
-  const RoleSelectionScreen({super.key, this.onRoleSelected});
+  const RoleSelectionScreen({
+    super.key,
+    this.onRoleSelected,
+    this.showAdminEntry = kDebugMode,
+  });
 
   final ValueChanged<UserRole>? onRoleSelected;
+  final bool showAdminEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +79,7 @@ class RoleSelectionScreen extends StatelessWidget {
                                   ),
                             ),
                             const SizedBox(height: 48),
-                            if (isWide)
+                            if (isWide && showAdminEntry)
                               // IntrinsicHeight + stretch makes both cards
                               // the same height (the taller one wins).
                               IntrinsicHeight(
@@ -89,8 +95,10 @@ class RoleSelectionScreen extends StatelessWidget {
                               )
                             else ...[
                               customerCard,
-                              const SizedBox(height: 24),
-                              adminCard,
+                              if (showAdminEntry) ...[
+                                const SizedBox(height: 24),
+                                adminCard,
+                              ],
                             ],
                           ],
                         ),

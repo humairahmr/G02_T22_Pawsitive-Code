@@ -71,7 +71,7 @@ void main() {
     await pumpAppRouter(tester);
     await tester.tap(find.text('Admin'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome back!'), findsOneWidget);
+    expect(find.text('Studio Admin'), findsOneWidget);
 
     await tester.enterText(
       find.byType(TextFormField).at(0),
@@ -131,7 +131,7 @@ void main() {
     expect(find.byType(CustomerAuthScreen), findsOneWidget);
   });
 
-  testWidgets('sign in shows credentials, remember option, and mode toggle', (
+  testWidgets('admin auth shows sign-in only without self-registration', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -141,16 +141,20 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: AdminAuthScreen()));
 
-    expect(find.text('Welcome back!'), findsOneWidget);
+    expect(find.text('Studio Admin'), findsOneWidget);
     expect(find.byType(TextFormField), findsNWidgets(2));
-    expect(find.text('Remember for 30 days'), findsOneWidget);
-    expect(find.text('Don’t have an account?'), findsOneWidget);
+    expect(find.text('Don’t have an account?'), findsNothing);
+    expect(find.text('Sign Up'), findsNothing);
   });
 
-  testWidgets('sign up includes name and requires terms acceptance', (
+  testWidgets('customer sign up includes name, phone, and requires terms', (
     tester,
   ) async {
-    AuthFormData? submitted;
+    addTearDown(() {
+      CustomerSession.instance.isAuthenticated = false;
+      CustomerSession.instance.restoreProfile(null);
+    });
+    var submitted = false;
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -159,41 +163,40 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
-        home: AdminAuthScreen(onSubmit: (data) => submitted = data),
+        home: CustomerAuthScreen(onSubmit: () => submitted = true),
       ),
     );
 
-    await tester.ensureVisible(find.text('Sign Up'));
-    await tester.tap(find.text('Sign Up'));
+    await tester.ensureVisible(find.text('Don’t have an account? Sign Up'));
+    await tester.tap(find.text('Don’t have an account? Sign Up'));
     await tester.pumpAndSettle();
 
     expect(find.text('Get Started Now'), findsOneWidget);
-    expect(find.byType(TextFormField), findsNWidgets(3));
+    expect(find.byType(TextFormField), findsNWidgets(4));
     expect(find.text('terms'), findsOneWidget);
-    expect(find.text('policy'), findsOneWidget);
+    expect(find.text('privacy policy'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).at(0), 'Taylor Reed');
+    await tester.enterText(find.byType(TextFormField).at(1), '0123456789');
     await tester.enterText(
-      find.byType(TextFormField).at(1),
+      find.byType(TextFormField).at(2),
       'taylor@example.com',
     );
-    await tester.enterText(find.byType(TextFormField).at(2), 'securepass123');
-    await tester.ensureVisible(find.text('Sign Up'));
-    await tester.tap(find.text('Sign Up').first);
+    await tester.enterText(find.byType(TextFormField).at(3), 'securepass123');
+    await tester.ensureVisible(find.text('Signup'));
+    await tester.tap(find.text('Signup'));
     await tester.pumpAndSettle();
 
-    expect(submitted, isNull);
+    expect(submitted, isFalse);
     expect(find.text('Please agree to the terms and policy.'), findsOneWidget);
 
     await tester.ensureVisible(find.byType(Checkbox));
     await tester.tap(find.byType(Checkbox));
-    await tester.ensureVisible(find.text('Sign Up'));
-    await tester.tap(find.text('Sign Up').first);
+    await tester.ensureVisible(find.text('Signup'));
+    await tester.tap(find.text('Signup'));
     await tester.pumpAndSettle();
 
-    expect(submitted?.mode, AuthMode.signUp);
-    expect(submitted?.name, 'Taylor Reed');
-    expect(submitted?.acceptedTerms, isTrue);
+    expect(submitted, isTrue);
   });
 
   testWidgets(

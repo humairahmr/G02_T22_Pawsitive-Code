@@ -1,43 +1,32 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/auth/auth_state.dart';
+import '../../core/domain/validators.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 
-enum AuthMode { signIn, signUp }
+enum AuthMode { signIn }
 
 @immutable
 class AuthFormData {
   const AuthFormData({
-    required this.mode,
+    this.mode = AuthMode.signIn,
     required this.email,
     required this.password,
-    this.name,
-    this.rememberFor30Days = false,
-    this.acceptedTerms = false,
   });
 
   final AuthMode mode;
   final String email;
   final String password;
-  final String? name;
-  final bool rememberFor30Days;
-  final bool acceptedTerms;
 }
 
 class AdminAuthScreen extends StatefulWidget {
-  const AdminAuthScreen({
-    super.key,
-    this.initialMode = AuthMode.signIn,
-    this.onSubmit,
-    this.onTermsTap,
-    this.onPrivacyTap,
-  });
+  const AdminAuthScreen({super.key, this.onSubmit});
 
-  final AuthMode initialMode;
-  final ValueChanged<AuthFormData>? onSubmit;
-  final VoidCallback? onTermsTap;
-  final VoidCallback? onPrivacyTap;
+  final FutureOr<void> Function(AuthFormData)? onSubmit;
 
   @override
   State<AdminAuthScreen> createState() => _AdminAuthScreenState();
@@ -45,20 +34,14 @@ class AdminAuthScreen extends StatefulWidget {
 
 class _AdminAuthScreenState extends State<AdminAuthScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  late AuthMode _mode = widget.initialMode;
-  bool _rememberFor30Days = false;
-  bool _acceptedTerms = false;
   bool _obscurePassword = true;
-
-  bool get _isSignUp => _mode == AuthMode.signUp;
+  bool _loading = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -71,9 +54,6 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final footerGap = (constraints.maxHeight - (_isSignUp ? 720 : 640))
-                .clamp(48.0, 220.0)
-                .toDouble();
             return SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
@@ -97,16 +77,14 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _isSignUp ? 'Get Started Now' : 'Welcome back!',
+                        'Studio Admin',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.headlineMedium
                             ?.copyWith(fontSize: 38),
                       ),
                       const SizedBox(height: 36),
-                      // Logo (shows the old text wordmark if the image
-                      // path is wrong, so the screen never breaks)
                       Image.asset(
-                        'Assets/image/Logo.png',
+                        'assets/image/logo.png',
                         height: 120,
                         fit: BoxFit.contain,
                         errorBuilder: (context, error, stackTrace) =>
@@ -114,44 +92,22 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       ),
                       const SizedBox(height: 40),
                       Text(
-                        _isSignUp
-                            ? 'Sign up to book your photography session'
-                            : 'Sign in to book your photography session',
+                        'Sign in to manage studio bookings & operations',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyLarge
                             ?.copyWith(fontSize: 18),
                       ),
                       const SizedBox(height: 28),
-                      if (_isSignUp) ...[
-                        _AuthField(
-                          label: 'Name',
-                          hint: 'Enter your name',
-                          controller: _nameController,
-                          textInputAction: TextInputAction.next,
-                          validator: (value) =>
-                              value == null || value.trim().isEmpty
-                              ? 'Enter your name'
-                              : null,
-                        ),
-                        const SizedBox(height: 20),
-                      ],
                       _AuthField(
                         label: 'Email address',
-                        hint: 'Enter your email',
+                        hint: 'Enter your admin email',
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         inputFormatters: [
                           FilteringTextInputFormatter.deny(RegExp(r'\s')),
                         ],
-                        validator: (value) {
-                          final email = value?.trim() ?? '';
-                          if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                              .hasMatch(email)) {
-                            return 'Enter a valid email address';
-                          }
-                          return null;
-                        },
+                        validator: StudioValidators.validateEmail,
                       ),
                       const SizedBox(height: 20),
                       _AuthField(
@@ -184,44 +140,29 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                         },
                         onFieldSubmitted: (_) => _submit(),
                       ),
-                      const SizedBox(height: 16),
-                      if (_isSignUp)
-                        _TermsConsent(
-                          accepted: _acceptedTerms,
-                          onChanged: (value) {
-                            setState(() {
-                              _acceptedTerms = value ?? false;
-                            });
-                          },
-                          onTermsTap: widget.onTermsTap,
-                          onPrivacyTap: widget.onPrivacyTap,
-                        )
-                      else
-                        _RememberCheckbox(
-                          value: _rememberFor30Days,
-                          onChanged: (value) {
-                            setState(() {
-                              _rememberFor30Days = value ?? false;
-                            });
-                          },
-                        ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 28),
                       SizedBox(
                         height: 56,
                         child: FilledButton(
-                          onPressed: _submit,
-                          child: Text(
-                            _isSignUp ? 'Sign Up' : 'Login',
-                            style: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
+                          onPressed: _loading ? null : _submit,
+                          child: _loading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  'Login',
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                 ),
-                          ),
                         ),
                       ),
-                      SizedBox(height: footerGap),
-                      _ModeSwitcher(isSignUp: _isSignUp, onTap: _toggleMode),
                       const SizedBox(height: 12),
                     ],
                   ),
@@ -234,38 +175,29 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
     );
   }
 
-  void _toggleMode() {
-    setState(() {
-      _mode = _isSignUp ? AuthMode.signIn : AuthMode.signUp;
-      _formKey.currentState?.reset();
-      _rememberFor30Days = false;
-      _acceptedTerms = false;
-    });
-  }
-
-  void _submit() {
+  Future<void> _submit() async {
+    if (_loading) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    if (_isSignUp && !_acceptedTerms) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please agree to the terms and policy.')),
+    setState(() => _loading = true);
+    try {
+      await widget.onSubmit?.call(
+        AuthFormData(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        ),
       );
-      return;
+    } on AuthFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
-
-    widget.onSubmit?.call(
-      AuthFormData(
-        mode: _mode,
-        name: _isSignUp ? _nameController.text.trim() : null,
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-        rememberFor30Days: !_isSignUp && _rememberFor30Days,
-        acceptedTerms: _isSignUp && _acceptedTerms,
-      ),
-    );
   }
 }
 
@@ -377,125 +309,6 @@ class _AuthField extends StatelessWidget {
             ),
             suffixIcon: suffixIcon,
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RememberCheckbox extends StatelessWidget {
-  const _RememberCheckbox({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return CheckboxListTile(
-      value: value,
-      onChanged: onChanged,
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      title: Text(
-        'Remember for 30 days',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14),
-      ),
-      activeColor: DesignTokens.studioYellow,
-      checkColor: DesignTokens.background,
-      side: const BorderSide(color: Colors.white),
-    );
-  }
-}
-
-class _TermsConsent extends StatelessWidget {
-  const _TermsConsent({
-    required this.accepted,
-    required this.onChanged,
-    required this.onTermsTap,
-    required this.onPrivacyTap,
-  });
-
-  final bool accepted;
-  final ValueChanged<bool?> onChanged;
-  final VoidCallback? onTermsTap;
-  final VoidCallback? onPrivacyTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Checkbox(
-          value: accepted,
-          onChanged: onChanged,
-          activeColor: DesignTokens.studioYellow,
-          checkColor: DesignTokens.background,
-          side: const BorderSide(color: Colors.white),
-        ),
-        Expanded(
-          child: Wrap(
-            children: [
-              Text(
-                'I agree to the ',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              _PolicyLink(label: 'terms', onTap: onTermsTap),
-              Text(' & ', style: Theme.of(context).textTheme.bodyMedium),
-              _PolicyLink(label: 'policy', onTap: onPrivacyTap),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PolicyLink extends StatelessWidget {
-  const _PolicyLink({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: DesignTokens.studioYellow,
-          decoration: TextDecoration.underline,
-          decorationColor: DesignTokens.studioYellow,
-        ),
-      ),
-    );
-  }
-}
-
-class _ModeSwitcher extends StatelessWidget {
-  const _ModeSwitcher({required this.isSignUp, required this.onTap});
-
-  final bool isSignUp;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      children: [
-        Text(
-          isSignUp ? 'Have an account?' : 'Don’t have an account?',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 16),
-        ),
-        TextButton(
-          onPressed: onTap,
-          style: TextButton.styleFrom(
-            foregroundColor: DesignTokens.studioYellow,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-          ),
-          child: Text(isSignUp ? 'Sign In' : 'Sign Up'),
         ),
       ],
     );
