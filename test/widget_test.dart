@@ -20,6 +20,7 @@ import 'package:pbs_pawsitivecode/features/customer/customer_explore_screen.dart
 import 'package:pbs_pawsitivecode/features/customer/customer_home_screen.dart';
 import 'package:pbs_pawsitivecode/features/customer/customer_profile_screen.dart';
 import 'package:pbs_pawsitivecode/features/customer/customer_app_shell.dart';
+import 'package:pbs_pawsitivecode/features/customer/models/my_booking.dart';
 import 'package:pbs_pawsitivecode/theme/design_tokens.dart';
 import 'package:pbs_pawsitivecode/features/admin/admin_booking_detail_screen.dart';
 import 'package:pbs_pawsitivecode/features/admin/admin_packages_screen.dart';
@@ -719,6 +720,15 @@ void main() {
   testWidgets('customer profile includes booking history and social links', (
     tester,
   ) async {
+    // Keep the confirmed Wedding Classic shoot upcoming even after the seed dates expire.
+    final originalBookings = myBookingStore.bookings;
+    addTearDown(() => myBookingStore.replaceAll(originalBookings));
+    myBookingStore.replaceAll([
+      MyBooking(
+        ref: 'BBS-261220-011',
+        when: DateTime.now().add(const Duration(days: 7)),
+      ),
+    ]);
     final customerSession = CustomerSession.instance;
     customerSession.updateFromAuth(
       email: 'dayang@example.com',
