@@ -61,6 +61,7 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.symmetric(
                 horizontal: _demo && constraints.maxWidth > 528
                     ? (constraints.maxWidth - 480) / 2
@@ -87,9 +88,8 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       Text(
                         'Studio Admin',
                         textAlign: TextAlign.center,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.headlineMedium?.copyWith(fontSize: 38),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontSize: 38),
                       ),
                       const SizedBox(height: 36),
                       Image.asset(
@@ -103,9 +103,8 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       Text(
                         'Sign in to manage studio bookings & operations',
                         textAlign: TextAlign.center,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyLarge?.copyWith(fontSize: 18),
+                        style: Theme.of(context).textTheme.bodyLarge
+                            ?.copyWith(fontSize: 18),
                       ),
                       if (_demo)
                         TextButton.icon(
@@ -114,6 +113,7 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                           onPressed: _loading
                               ? null
                               : () {
+                                  FocusScope.of(context).unfocus();
                                   _emailController.text = _demoEmail;
                                   _passwordController.text = _demoPassword;
                                   _formKey.currentState?.validate();
@@ -219,9 +219,8 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
       );
     } on AuthFailure catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -316,10 +315,8 @@ class _AuthField extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyLarge,
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Colors.white70,
-              fontSize: 14,
-            ),
+            hintStyle: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: Colors.white70, fontSize: 14),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 17,

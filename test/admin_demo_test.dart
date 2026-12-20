@@ -28,14 +28,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tester.showKeyboard(find.byType(TextFormField).first);
     await tap('Use demo admin');
+    expect(tester.testTextInput.isVisible, isFalse);
     expect(find.text('admin@example.com'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).last, 'wrongpass');
     await tap('Login');
     expect(find.text('Use the demo admin credentials.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    await tester.showKeyboard(find.byType(TextFormField).first);
     await tap('Use demo admin');
+    expect(tester.testTextInput.isVisible, isFalse);
     await tap('Login');
     expect(find.byType(AdminDashboardScreen), findsOneWidget);
   });
