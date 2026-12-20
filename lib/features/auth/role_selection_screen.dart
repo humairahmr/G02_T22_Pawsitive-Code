@@ -26,7 +26,9 @@ class RoleSelectionScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: viewportConstraints.maxHeight - 64,
+                  minHeight: (viewportConstraints.maxHeight - 64)
+                      .clamp(0.0, double.infinity)
+                      .toDouble(),
                 ),
                 child: Center(
                   child: LayoutBuilder(
@@ -41,7 +43,8 @@ class RoleSelectionScreen extends StatelessWidget {
 
                       final customerCard = _RoleCard(
                         title: 'Customer',
-                        description: 'Browse styles, check dates and book your photoshoot',
+                        description:
+                            'Browse styles, check dates and book your photoshoot',
                         icon: Icons.account_circle_outlined,
                         isCompact: isCompact,
                         minHeight: isWide ? 0 : 200,
