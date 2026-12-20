@@ -43,6 +43,22 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _demoSelected = false;
+
+  void _useDemoAdmin() {
+    if (_demoSelected) {
+      _submit();
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _emailController.text = _demoEmail;
+    _passwordController.text = _demoPassword;
+    setState(() {
+      _obscurePassword = false;
+      _demoSelected = true;
+    });
+    _formKey.currentState?.validate();
+  }
   bool get _demo => kDebugMode && demoEnabled;
   bool _loading = false;
 
@@ -76,6 +92,13 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                 ),
                 child: Form(
                   key: _formKey,
+                  onChanged: () {
+                    if (_demoSelected &&
+                        (_emailController.text != _demoEmail ||
+                            _passwordController.text != _demoPassword)) {
+                      setState(() => _demoSelected = false);
+                    }
+                  },
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,19 +129,6 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                         style: Theme.of(context).textTheme.bodyLarge
                             ?.copyWith(fontSize: 18),
                       ),
-                      if (_demo)
-                        TextButton.icon(
-                          icon: const Icon(Icons.person_outline),
-                          label: const Text('Use demo admin'),
-                          onPressed: _loading
-                              ? null
-                              : () {
-                                  FocusScope.of(context).unfocus();
-                                  _emailController.text = _demoEmail;
-                                  _passwordController.text = _demoPassword;
-                                  _formKey.currentState?.validate();
-                                },
-                        ),
                       const SizedBox(height: 28),
                       _AuthField(
                         label: 'Email address',
@@ -185,6 +195,34 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                                 ),
                         ),
                       ),
+                      if (_demo) ...[
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          style: ButtonStyle(
+                            minimumSize: const WidgetStatePropertyAll(Size(0, 56)),
+                            animationDuration: Duration.zero,
+                            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                            foregroundColor: WidgetStateProperty.resolveWith(
+                              (states) => _demoSelected || states.contains(WidgetState.pressed)
+                                  ? Colors.white
+                                  : Colors.black,
+                            ),
+                            backgroundColor: WidgetStateProperty.resolveWith(
+                              (states) => _demoSelected || states.contains(WidgetState.pressed)
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.white,
+                            ),
+                            textStyle: const WidgetStatePropertyAll(
+                              TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          icon: const Icon(Icons.person_outline),
+                          label: const Text('Use demo admin'),
+                          onPressed: _loading
+                              ? null
+                              : _useDemoAdmin,
+                        ),
+                      ],
                       const SizedBox(height: 12),
                     ],
                   ),
