@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +8,10 @@ import '../../core/auth/auth_state.dart';
 import '../../core/domain/validators.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+
+bool demoEnabled = false;
+const _demoEmail = 'admin@example.com';
+const _demoPassword = 'password123';
 
 enum AuthMode { signIn }
 
@@ -38,6 +43,7 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool get _demo => kDebugMode && demoEnabled;
   bool _loading = false;
 
   @override
@@ -55,13 +61,15 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.symmetric(
+                horizontal: _demo && constraints.maxWidth > 528
+                    ? (constraints.maxWidth - 480) / 2
+                    : 24,
+                vertical: 24,
+              ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: (constraints.maxHeight - 48)
-                      .clamp(0.0, double.infinity)
-                      .toDouble(),
-                  minWidth: (constraints.maxWidth - 48)
                       .clamp(0.0, double.infinity)
                       .toDouble(),
                 ),
@@ -79,24 +87,38 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       Text(
                         'Studio Admin',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(fontSize: 38),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.headlineMedium?.copyWith(fontSize: 38),
                       ),
                       const SizedBox(height: 36),
                       Image.asset(
                         'assets/image/logo.png',
-                        height: 120,
+                        height: constraints.maxHeight < 700 ? 64 : 120,
                         fit: BoxFit.contain,
                         errorBuilder: (context, error, stackTrace) =>
                             const _StudioWordmark(),
                       ),
-                      const SizedBox(height: 40),
+                      SizedBox(height: constraints.maxHeight < 700 ? 16 : 40),
                       Text(
                         'Sign in to manage studio bookings & operations',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyLarge
-                            ?.copyWith(fontSize: 18),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodyLarge?.copyWith(fontSize: 18),
                       ),
+                      if (_demo)
+                        TextButton.icon(
+                          icon: const Icon(Icons.person_outline),
+                          label: const Text('Use demo admin'),
+                          onPressed: _loading
+                              ? null
+                              : () {
+                                  _emailController.text = _demoEmail;
+                                  _passwordController.text = _demoPassword;
+                                  _formKey.currentState?.validate();
+                                },
+                        ),
                       const SizedBox(height: 28),
                       _AuthField(
                         label: 'Email address',
@@ -184,6 +206,11 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
 
     setState(() => _loading = true);
     try {
+      if (_demo &&
+          (_emailController.text.trim().toLowerCase() != _demoEmail ||
+              _passwordController.text != _demoPassword)) {
+        throw const AuthFailure('Use the demo admin credentials.');
+      }
       await widget.onSubmit?.call(
         AuthFormData(
           email: _emailController.text.trim(),
@@ -192,8 +219,9 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
       );
     } on AuthFailure catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -288,8 +316,10 @@ class _AuthField extends StatelessWidget {
           style: Theme.of(context).textTheme.bodyLarge,
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: Colors.white70, fontSize: 14),
+            hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Colors.white70,
+              fontSize: 14,
+            ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 17,
