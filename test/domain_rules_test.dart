@@ -28,6 +28,28 @@ void main() {
       expect(StudioRules.formatSen(60025), 'RM 600.25');
     });
 
+    test('package deposits preserve sen and match checkout currency display', () {
+      const expectedDeposits = [
+        (price: 651.0, depositSen: 32550, display: 'RM 325.50'),
+        (price: 650.0, depositSen: 32500, display: 'RM 325.00'),
+        (price: 999.0, depositSen: 49950, display: 'RM 499.50'),
+      ];
+      for (final entry in expectedDeposits) {
+        final breakdown = StudioRules.paymentBreakdown(
+          basePrice: entry.price,
+        );
+        expect(StudioRules.toSen(breakdown.dueNow), entry.depositSen);
+        expect(
+          StudioRules.toSen(breakdown.dueNow + breakdown.balance),
+          StudioRules.toSen(entry.price),
+        );
+        expect(
+          moneyWithCents(breakdown.dueNow),
+          entry.display,
+        );
+      }
+    });
+
     test('UTC and MYT (UTC+8) conversion round-trips', () {
       final local = DateTime(2026, 12, 20, 17, 0);
       final utc = StudioRules.toUtcStorage(local);

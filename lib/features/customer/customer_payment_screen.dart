@@ -218,7 +218,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                       label: Text(dayLabel(alt)),
                       onPressed: () {
                         Navigator.of(ctx).pop();
-                        context.go('/customer/booking');
+                        context.pop(alt);
                       },
                     ),
                 ],
@@ -262,7 +262,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           : CheckoutStepper(current: 3, firstLabel: widget.firstStepLabel!),
       bottom: CustomerBottomBar(
         label: _isQr ? 'Total' : 'Pay on arrival',
-        value: formatRm(_isQr ? widget.total : widget.amount),
+        value: moneyWithCents(_isQr ? widget.total : widget.amount),
         buttonLabel: widget.completeLabel,
         isLoading: _isSubmitting,
         onPressed: _isSubmitting ? null : _submit,

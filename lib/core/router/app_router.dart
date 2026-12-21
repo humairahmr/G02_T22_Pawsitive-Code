@@ -350,9 +350,15 @@ GoRouter createAppRouter(
             locationLatitude: double.tryParse(q['latitude'] ?? ''),
             locationLongitude: double.tryParse(q['longitude'] ?? ''),
             fromPackage: q['package'] != null,
-            onContinue: (draft) {
+            onContinue: (draft) async {
               studioRepository.setActiveBookingDraft(draft);
-              context.push('/customer/checkout/payment', extra: draft);
+              final alternative = await context.push<DateTime>(
+                '/customer/checkout/payment',
+                extra: draft,
+              );
+              if (context.mounted && alternative != null) {
+                context.pop(alternative);
+              }
             },
           );
         },

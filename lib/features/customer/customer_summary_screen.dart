@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
-import '../admin/models/payment_review.dart' show formatRm;
 import '../admin/models/studio_package.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
@@ -86,7 +86,11 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
     final offerPrice = activeOffer?.applyToPrice(p.price);
     final effectiveTotal = offerPrice ?? p.price;
     final hasPromo = activeOffer != null;
-    final deposit = hasPromo ? effectiveTotal : (effectiveTotal / 2).roundToDouble();
+    final deposit = StudioRules.paymentBreakdown(
+      basePrice: p.price,
+      offerPrice: offerPrice,
+      hasPromo: hasPromo,
+    ).dueNow;
     final extra = p.included.length > 1 ? ' · ${p.included[1]}' : '';
     const border = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(16)),
@@ -102,7 +106,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
       ),
       bottom: CustomerBottomBar(
         label: 'Total',
-        value: formatRm(effectiveTotal),
+        value: moneyWithCents(effectiveTotal),
         buttonLabel: 'Continue to payment',
         onPressed: _continue,
       ),
@@ -172,11 +176,11 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              KeyValueRow(label: p.name, value: formatRm(p.price)),
+              KeyValueRow(label: p.name, value: moneyWithCents(p.price)),
               if (hasPromo)
                 KeyValueRow(
                   label: 'Promo (${activeOffer.name})',
-                  value: '-${formatRm(p.price - effectiveTotal)}',
+                  value: '-${moneyWithCents(p.price - effectiveTotal)}',
                 ),
               const Divider(height: 20, color: Color(0xFFE0E0E0)),
               Text(
@@ -187,7 +191,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
               ),
               KeyValueRow(
                 label: hasPromo ? 'Paid in full' : 'Deposit',
-                value: formatRm(deposit),
+                value: moneyWithCents(deposit),
                 big: true,
               ),
             ],
