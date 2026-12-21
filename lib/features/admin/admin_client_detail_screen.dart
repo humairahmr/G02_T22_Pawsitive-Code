@@ -6,6 +6,7 @@ import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import '../customer/models/my_booking.dart';
 import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
 
@@ -17,6 +18,9 @@ class ClientSession {
     required this.completed,
     this.note,
     this.hasReceipt = false,
+    this.bookingRef,
+    this.statusLabel,
+    this.statusColor,
   });
 
   final String title;
@@ -24,6 +28,9 @@ class ClientSession {
   final bool completed;
   final String? note;
   final bool hasReceipt;
+  final String? bookingRef;
+  final String? statusLabel;
+  final Color? statusColor;
 }
 
 @immutable
@@ -62,7 +69,7 @@ class ClientDetail {
   final ClientReview? review;
 }
 
-/// Placeholder data until the real backend exists.
+/// Kept only for legacy tests; live screens load dynamically from bookings.
 ClientDetail sampleClientDetail(String name) => ClientDetail(
   name: name,
   since: 'Aug 2026',
@@ -109,9 +116,92 @@ class AdminClientDetailScreen extends StatefulWidget {
 }
 
 class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
-  late final ClientDetail _detail =
-      widget.detail ?? sampleClientDetail(widget.name);
-  late bool _public = _detail.review?.isPublic ?? false;
+  late bool _public = widget.detail?.review?.isPublic ?? false;
+
+  bool _hasReceipt(PaymentReview payment) =>
+      payment.receiptBytes != null ||
+      payment.receiptStoragePath != null ||
+      payment.receiptFileName != null;
+
+  ClientDetail _detailFromBookings(List<AdminBooking> clientBookings) {
+    final sorted = [...clientBookings]
+      ..sort((a, b) {
+        final first = a.sessionDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final second = b.sessionDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return second.compareTo(first);
+      });
+
+    DateTime? earliest;
+    var phone = '';
+    var email = '';
+    for (final b in sorted) {
+      final candidate = b.bookedAt ?? b.sessionDate;
+      if (candidate != null &&
+          (earliest == null || candidate.isBefore(earliest))) {
+        earliest = candidate;
+      }
+      if (phone.isEmpty && (b.customerPhone?.trim().isNotEmpty ?? false)) {
+        phone = b.customerPhone!.trim();
+      }
+      if (email.isEmpty) {
+        final depEmail = b.deposit.email.trim();
+        final balEmail = b.balance.email.trim();
+        email = depEmail.isNotEmpty ? depEmail : balEmail;
+      }
+    }
+
+    final sessions = sorted.map((b) {
+      final mine = studioRepository.customerBookings.byRef(b.ref);
+      final location = mine?.location.trim() ?? '';
+      final when = mine == null
+          ? b.dateLabel
+          : [
+              '${dayLabel(mine.when)} ${mine.when.year}',
+              timeLabel(mine.when),
+              if (location.isNotEmpty) location,
+            ].join(' · ');
+      final (label, color) = b.isCompleted
+          ? ('Completed', const Color(0xFFB0B0B0))
+          : switch (customerStatus(b)) {
+              CustomerStatus.confirmed => (
+                'Confirmed',
+                DesignTokens.confirmedGreen,
+              ),
+              CustomerStatus.pendingVerification => (
+                'Pending verification',
+                DesignTokens.studioYellow,
+              ),
+              CustomerStatus.paymentDue => (
+                'Payment due',
+                const Color(0xFFC0392B),
+              ),
+              CustomerStatus.rejected => ('Rejected', const Color(0xFFC0392B)),
+              CustomerStatus.cancelled => (
+                'Cancelled',
+                const Color(0xFF757575),
+              ),
+            };
+      final rawNote = mine?.note?.trim();
+      return ClientSession(
+        title: b.packageName,
+        when: when,
+        completed: b.isCompleted,
+        note: (rawNote != null && rawNote.isNotEmpty) ? rawNote : null,
+        hasReceipt: _hasReceipt(b.deposit) || _hasReceipt(b.balance),
+        bookingRef: b.ref,
+        statusLabel: label,
+        statusColor: color,
+      );
+    }).toList();
+
+    return ClientDetail(
+      name: sorted.isNotEmpty ? sorted.first.customerName : widget.name,
+      since: earliest == null ? '' : '${shortMonth(earliest)} ${earliest.year}',
+      phone: phone,
+      email: email,
+      sessions: sessions,
+    );
+  }
 
   Future<void> _launchContact(Uri uri) async {
     try {
@@ -128,6 +218,12 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
         );
       }
     }
+  }
+
+  void _missingContact(String label) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('No $label provided by this customer.')),
+    );
   }
 
   Future<void> _recordManualPayment(AdminBooking b) async {
@@ -192,23 +288,24 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final d = _detail;
-    final review = d.review;
-
     return ListenableBuilder(
       listenable: studioRepository,
       builder: (context, _) {
         final now = DateTime.now();
+        final targetName = (widget.detail?.name ?? widget.name)
+            .trim()
+            .toLowerCase();
         final clientBookings = studioRepository.bookings.bookings
+            .where((b) => b.customerName.trim().toLowerCase() == targetName)
+            .toList();
+        final d = widget.detail ?? _detailFromBookings(clientBookings);
+        final review = d.review;
+        final overdue = clientBookings
             .where(
-              (b) =>
-                  b.customerName.trim().toLowerCase() ==
-                  d.name.trim().toLowerCase(),
+              (b) => b.isDepositCashOverdueAt(now) || b.isBalanceOverdueAt(now),
             )
             .toList();
-        final overdue = clientBookings
-            .where((b) => b.isOverdueAt(now))
-            .toList();
+        final phoneDigits = d.phone.replaceAll(RegExp(r'[^0-9]'), '');
 
         return Scaffold(
           backgroundColor: DesignTokens.background,
@@ -225,13 +322,10 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                   for (final b in overdue) ...[
                     _OverdueWarningCard(
                       booking: b,
-                      withinSevenDays: studioRepository.customerBookings
-                                  .byRef(b.ref) !=
-                              null &&
+                      withinSevenDays:
+                          b.sessionDate != null &&
                           StudioRules.isWithinSevenDays(
-                            studioRepository.customerBookings
-                                .byRef(b.ref)!
-                                .when,
+                            b.sessionDate!,
                             now: now,
                           ),
                       onSendReminder: () async {
@@ -252,214 +346,259 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                   ],
                 ],
                 const SizedBox(height: 24),
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 46,
-                  backgroundColor: DesignTokens.studioYellow,
-                  child: Text(
-                    d.name.isEmpty ? '?' : d.name[0].toUpperCase(),
-                    style: const TextStyle(
-                      color: DesignTokens.cardText,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 44,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        d.name,
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 38,
-                            ),
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 46,
+                      backgroundColor: DesignTokens.studioYellow,
+                      child: Text(
+                        d.name.isEmpty ? '?' : d.name[0].toUpperCase(),
+                        style: const TextStyle(
+                          color: DesignTokens.cardText,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 44,
+                        ),
                       ),
-                      Text('Customer since ${d.since}'),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d.name,
+                            style: Theme.of(context).textTheme.headlineMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 38,
+                                ),
+                          ),
+                          if (d.since.isNotEmpty)
+                            Text('Customer since ${d.since}'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    _ActionTile(
+                      icon: Icons.phone,
+                      label: 'Call',
+                      onTap: () {
+                        if (phoneDigits.isEmpty) {
+                          _missingContact('phone number');
+                          return;
+                        }
+                        _launchContact(
+                          Uri(
+                            scheme: 'tel',
+                            path: d.phone.replaceAll(RegExp(r'[\s-]'), ''),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                    _ActionTile(
+                      icon: Icons.chat_bubble,
+                      label: 'Message',
+                      onTap: () {
+                        if (phoneDigits.isEmpty) {
+                          _missingContact('phone number');
+                          return;
+                        }
+                        _launchContact(Uri.parse('https://wa.me/$phoneDigits'));
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                    _ActionTile(
+                      icon: Icons.email,
+                      label: 'Email',
+                      onTap: () {
+                        if (d.email.trim().isEmpty) {
+                          _missingContact('email address');
+                          return;
+                        }
+                        _launchContact(
+                          Uri(scheme: 'mailto', path: d.email.trim()),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: _cardDecoration,
+                  child: Column(
+                    children: [
+                      _InfoRow(
+                        label: 'Phone',
+                        value: d.phone.isEmpty ? 'Not provided' : d.phone,
+                      ),
+                      const SizedBox(height: 12),
+                      _InfoRow(
+                        label: 'Email',
+                        value: d.email.isEmpty ? 'Not provided' : d.email,
+                      ),
                     ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                _ActionTile(
-                  icon: Icons.phone,
-                  label: 'Call',
-                  onTap: () => _launchContact(
-                    Uri(
-                      scheme: 'tel',
-                      path: d.phone.replaceAll(RegExp(r'[\s-]'), ''),
-                    ),
+                const SizedBox(height: 28),
+                Text(
+                  'History',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 8,
                   ),
-                ),
-                const SizedBox(width: 12),
-                _ActionTile(
-                  icon: Icons.chat_bubble,
-                  label: 'Message',
-                  onTap: () {
-                    final digits = d.phone.replaceAll(RegExp(r'[^0-9]'), '');
-                    _launchContact(Uri.parse('https://wa.me/$digits'));
-                  },
-                ),
-                const SizedBox(width: 12),
-                _ActionTile(
-                  icon: Icons.email,
-                  label: 'Email',
-                  onTap: () => _launchContact(
-                    Uri(scheme: 'mailto', path: d.email),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: _cardDecoration,
-              child: Column(
-                children: [
-                  _InfoRow(label: 'Phone', value: d.phone),
-                  const SizedBox(height: 12),
-                  _InfoRow(label: 'Email', value: d.email),
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
-            Text('History', style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              decoration: _cardDecoration,
-              child: Column(
-                children: [
-                  for (var i = 0; i < d.sessions.length; i++) ...[
-                    _SessionTile(
-                      session: d.sessions[i],
-                      onReceipt: () {
-                        if (clientBookings.isNotEmpty) {
-                          context.push(
-                            '/admin/bookings/${clientBookings.first.ref}',
-                          );
-                        }
-                      },
-                    ),
-                    if (i < d.sessions.length - 1)
-                      const Divider(height: 1, color: Color(0xFFE0E0E0)),
-                  ],
-                ],
-              ),
-            ),
-            if (review != null) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: _cardDecoration,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                review.session,
-                                style: const TextStyle(
-                                  color: DesignTokens.cardText,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 22,
-                                ),
-                              ),
-                              Text(
-                                review.when,
-                                style: const TextStyle(
-                                  color: Color(0xFF858585),
-                                ),
-                              ),
-                            ],
+                  decoration: _cardDecoration,
+                  child: d.sessions.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Text(
+                            'No bookings yet.',
+                            style: TextStyle(color: Color(0xFF858585)),
                           ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                        )
+                      : Column(
                           children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (var i = 1; i <= 5; i++)
-                                  Icon(
-                                    Icons.star,
-                                    size: 20,
-                                    color: i <= review.rating
-                                        ? DesignTokens.studioYellow
-                                        : const Color(0xFFBDBDBD),
+                            for (var i = 0; i < d.sessions.length; i++) ...[
+                              _SessionTile(
+                                session: d.sessions[i],
+                                onReceipt: () {
+                                  final ref =
+                                      d.sessions[i].bookingRef ??
+                                      (clientBookings.isNotEmpty
+                                          ? clientBookings.first.ref
+                                          : null);
+                                  if (ref != null) {
+                                    context.push('/admin/bookings/$ref');
+                                  }
+                                },
+                              ),
+                              if (i < d.sessions.length - 1)
+                                const Divider(
+                                  height: 1,
+                                  color: Color(0xFFE0E0E0),
+                                ),
+                            ],
+                          ],
+                        ),
+                ),
+                if (review != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: _cardDecoration,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    review.session,
+                                    style: const TextStyle(
+                                      color: DesignTokens.cardText,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 22,
+                                    ),
                                   ),
+                                  Text(
+                                    review.when,
+                                    style: const TextStyle(
+                                      color: Color(0xFF858585),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (var i = 1; i <= 5; i++)
+                                      Icon(
+                                        Icons.star,
+                                        size: 20,
+                                        color: i <= review.rating
+                                            ? DesignTokens.studioYellow
+                                            : const Color(0xFFBDBDBD),
+                                      ),
+                                  ],
+                                ),
+                                Text(
+                                  'Rated ${review.rating}.0/5.0 by users',
+                                  style: const TextStyle(
+                                    color: Color(0xFF757575),
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ],
                             ),
-                            Text(
-                              'Rated ${review.rating}.0/5.0 by users',
-                              style: const TextStyle(
-                                color: Color(0xFF757575),
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          '"${review.text}"',
+                          style: const TextStyle(
+                            color: DesignTokens.cardText,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Divider(
+                          height: 1,
+                          color: DesignTokens.studioYellow,
+                        ),
+                        Row(
+                          children: [
+                            TextButton.icon(
+                              onPressed: widget.onReply,
+                              style: TextButton.styleFrom(
+                                foregroundColor: DesignTokens.cardText,
+                                padding: EdgeInsets.zero,
                               ),
+                              icon: const Icon(Icons.reply, size: 18),
+                              label: const Text('Reply'),
+                            ),
+                            const Spacer(),
+                            const Text(
+                              'Show on public profile',
+                              style: TextStyle(
+                                color: Color(0xFF858585),
+                                fontSize: 13,
+                              ),
+                            ),
+                            Switch.adaptive(
+                              value: _public,
+                              onChanged: (v) => setState(() => _public = v),
+                              activeTrackColor: DesignTokens.studioYellow,
+                              activeThumbColor: Colors.white,
+                              inactiveTrackColor: const Color(0xFFB0B0B0),
                             ),
                           ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '"${review.text}"',
-                      style: const TextStyle(
-                        color: DesignTokens.cardText,
-                        fontSize: 16,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    const Divider(height: 1, color: DesignTokens.studioYellow),
-                    Row(
-                      children: [
-                        TextButton.icon(
-                          onPressed: widget.onReply,
-                          style: TextButton.styleFrom(
-                            foregroundColor: DesignTokens.cardText,
-                            padding: EdgeInsets.zero,
-                          ),
-                          icon: const Icon(Icons.reply, size: 18),
-                          label: const Text('Reply'),
-                        ),
-                        const Spacer(),
-                        const Text(
-                          'Show on public profile',
-                          style: TextStyle(
-                            color: Color(0xFF858585),
-                            fontSize: 13,
-                          ),
-                        ),
-                        Switch.adaptive(
-                          value: _public,
-                          onChanged: (v) => setState(() => _public = v),
-                          activeTrackColor: DesignTokens.studioYellow,
-                          activeThumbColor: Colors.white,
-                          inactiveTrackColor: const Color(0xFFB0B0B0),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
       },
     );
   }
@@ -480,6 +619,12 @@ class _OverdueWarningCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final depositDue = booking.depositCashDueAt;
+    final dueLabel =
+        booking.current.stage == PaymentStage.deposit && depositDue != null
+        ? formatDateTime(depositDue)
+        : booking.balanceDue;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -509,7 +654,7 @@ class _OverdueWarningCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${booking.current.stageLabel} of ${formatRm(booking.current.amount)} was due ${booking.balanceDue}.',
+            '${booking.current.stageLabel} of ${formatRm(booking.current.amount)} was due $dueLabel.',
             style: const TextStyle(color: Colors.white),
           ),
           const SizedBox(height: 12),
@@ -600,11 +745,16 @@ class _InfoRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: const TextStyle(color: Color(0xFF858585))),
-        Text(
-          value,
-          style: const TextStyle(
-            color: DesignTokens.cardText,
-            fontWeight: FontWeight.bold,
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: DesignTokens.cardText,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
       ],
@@ -620,6 +770,17 @@ class _SessionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pillColor =
+        session.statusColor ??
+        (session.completed
+            ? const Color(0xFFB0B0B0)
+            : DesignTokens.confirmedGreen);
+    final pillLabel =
+        session.statusLabel ?? (session.completed ? 'Completed' : 'Confirmed');
+    final pillTextColor = pillColor == DesignTokens.studioYellow
+        ? DesignTokens.cardText
+        : Colors.white;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Column(
@@ -652,15 +813,13 @@ class _SessionTile extends StatelessWidget {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: session.completed
-                      ? const Color(0xFFB0B0B0)
-                      : DesignTokens.confirmedGreen,
+                  color: pillColor,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  session.completed ? 'Completed' : 'Confirmed',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  pillLabel,
+                  style: TextStyle(
+                    color: pillTextColor,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

@@ -50,12 +50,12 @@ const sampleCustomerBookings = [
 class AdminCustomerScreen extends StatefulWidget {
   const AdminCustomerScreen({
     super.key,
-    this.bookings = sampleCustomerBookings,
+    this.bookings,
     this.onBack,
     this.onBookingSelected,
   });
 
-  final List<CustomerBooking> bookings;
+  final List<CustomerBooking>? bookings;
   final VoidCallback? onBack;
   final ValueChanged<CustomerBooking>? onBookingSelected;
 
@@ -83,72 +83,102 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bookings = _visibleBookings;
+    final availableFilters = widget.bookings == null
+        ? _filters
+              .where((item) => item.$1 != CustomerBookingFilter.unpaid)
+              .toList()
+        : _filters;
 
-    return Scaffold(
-      backgroundColor: DesignTokens.background,
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Text(
-              'Customer',
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(fontSize: 36),
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) {
+        final source =
+            widget.bookings ?? _liveConfirmedBookings(DateTime.now());
+        final bookings = _visibleBookings(source);
+
+        return Scaffold(
+          backgroundColor: DesignTokens.background,
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(
+                  'Customer',
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(fontSize: 36),
+                ),
+                const SizedBox(height: 28),
+                _SearchBar(
+                  controller: _searchController,
+                  fallbackLocation: '/admin/dashboard',
+                  onBack: widget.onBack,
+                  onChanged: (value) {
+                    setState(() {
+                      _searchQuery = value;
+                    });
+                  },
+                  onClear: () {
+                    _searchController.clear();
+                    setState(() {
+                      _searchQuery = '';
+                    });
+                  },
+                ),
+                const SizedBox(height: 32),
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final (filter, label) in availableFilters) ...[
+                        _FilterChip(
+                          label: label,
+                          selected: _selectedFilter == filter,
+                          onSelected: () {
+                            setState(() {
+                              _selectedFilter = filter;
+                            });
+                          },
+                        ),
+                        if (filter != availableFilters.last.$1)
+                          const SizedBox(width: 10),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                _CustomerBookingsCard(
+                  bookings: bookings,
+                  onBookingSelected: widget.onBookingSelected,
+                ),
+              ],
             ),
-            const SizedBox(height: 28),
-            _SearchBar(
-              controller: _searchController,
-              fallbackLocation: '/admin/dashboard',
-              onBack: widget.onBack,
-              onChanged: (value) {
-                setState(() {
-                  _searchQuery = value;
-                });
-              },
-              onClear: () {
-                _searchController.clear();
-                setState(() {
-                  _searchQuery = '';
-                });
-              },
-            ),
-            const SizedBox(height: 32),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final (filter, label) in _filters) ...[
-                    _FilterChip(
-                      label: label,
-                      selected: _selectedFilter == filter,
-                      onSelected: () {
-                        setState(() {
-                          _selectedFilter = filter;
-                        });
-                      },
-                    ),
-                    if (filter != CustomerBookingFilter.past)
-                      const SizedBox(width: 10),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
-            _CustomerBookingsCard(
-              bookings: bookings,
-              onBookingSelected: widget.onBookingSelected,
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  List<CustomerBooking> get _visibleBookings {
+  List<CustomerBooking> _liveConfirmedBookings(DateTime now) {
+    final today = DateUtils.dateOnly(now);
+    return studioRepository.confirmedCustomerBookings.map((b) {
+      final session = b.sessionDate;
+      final isUpcoming =
+          !b.isCompleted &&
+          (session == null || !DateUtils.dateOnly(session).isBefore(today));
+      return CustomerBooking(
+        customerName: b.customerName,
+        sessionType: b.packageName,
+        bookingDate: b.dateLabel,
+        isUpcoming: isUpcoming,
+        isPaid: b.isConfirmed,
+      );
+    }).toList();
+  }
+
+  List<CustomerBooking> _visibleBookings(List<CustomerBooking> source) {
     final query = _searchQuery.trim().toLowerCase();
-    return widget.bookings.where((booking) {
+    return source.where((booking) {
       final matchesFilter = switch (_selectedFilter) {
         CustomerBookingFilter.all => true,
         CustomerBookingFilter.upcoming => booking.isUpcoming,

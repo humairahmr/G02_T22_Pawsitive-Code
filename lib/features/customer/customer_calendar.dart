@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
+import '../admin/admin_working_hours_screen.dart';
+import '../admin/models/admin_booking.dart';
+import '../admin/models/payment_review.dart';
+import 'customer_widgets.dart';
+import 'models/my_booking.dart';
 
 class CustomerCalendar extends StatefulWidget {
   const CustomerCalendar({
@@ -9,12 +15,14 @@ class CustomerCalendar extends StatefulWidget {
     this.initialDate,
     this.compact = false,
     this.showAvailabilityLegend = false,
+    this.disablePastDates = false,
     this.onDateSelected,
   });
 
   final DateTime? initialDate;
   final bool compact;
   final bool showAvailabilityLegend;
+  final bool disablePastDates;
   final ValueChanged<DateTime>? onDateSelected;
 
   @override
@@ -44,7 +52,7 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
   @override
   void initState() {
     super.initState();
-    final initialDate = widget.initialDate ?? DateTime(2026, 10, 1);
+    final initialDate = widget.initialDate ?? DateTime.now();
     _visibleMonth = DateTime(initialDate.year, initialDate.month);
     _selectedDate = widget.initialDate;
   }
@@ -52,20 +60,24 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
   @override
   void didUpdateWidget(covariant CustomerCalendar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialDate != oldWidget.initialDate &&
-        widget.initialDate != null) {
+    if (widget.initialDate != oldWidget.initialDate) {
       _selectedDate = widget.initialDate;
-      _visibleMonth = DateTime(
-        widget.initialDate!.year,
-        widget.initialDate!.month,
-      );
+      if (widget.initialDate != null) {
+        _visibleMonth = DateTime(
+          widget.initialDate!.year,
+          widget.initialDate!.month,
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: studioRepository,
+      listenable: Listenable.merge([
+        studioRepository,
+        WorkingHoursStore.instance,
+      ]),
       builder: (context, _) => _buildCalendar(context),
     );
   }
@@ -82,6 +94,7 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     );
     final itemCount = ((firstWeekday - 1 + daysInMonth + 6) ~/ 7) * 7;
     final padding = widget.compact ? 14.0 : 20.0;
+    final paymentDueByDay = _paymentDueDates();
 
     return Card(
       color: Colors.white,
@@ -130,13 +143,14 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
                     label: 'Available',
                   ),
                   _LegendItem(
-                    color: Color(0xFFD8D8D8),
-                    label: 'Fully booked',
+                    color: Color(0xFFE0E0E0),
+                    label: 'Closed / Booked',
                   ),
                   _LegendItem(
                     color: DesignTokens.studioYellow,
                     label: 'Selected',
                   ),
+                  _LegendItem(color: customerRed, label: 'Payment due'),
                 ],
               ),
               const SizedBox(height: 10),
@@ -178,7 +192,12 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
                   _visibleMonth.month,
                   day,
                 );
-                return _buildDay(context, date);
+                return _buildDay(
+                  context,
+                  date,
+                  dueBookings:
+                      paymentDueByDay[DateUtils.dateOnly(date)] ?? const [],
+                );
               },
             ),
           ],
@@ -187,23 +206,67 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     );
   }
 
-  Widget _buildDay(BuildContext context, DateTime date) {
+  Map<DateTime, List<AdminBooking>> _paymentDueDates() {
+    final map = <DateTime, List<AdminBooking>>{};
+    for (final myBooking in studioRepository.customerBookings.bookings) {
+      final admin = studioRepository.customerBookings.paymentsOf(myBooking.ref);
+      if (admin == null) continue;
+      final status = customerStatus(admin);
+      if (status == CustomerStatus.cancelled ||
+          admin.requiresFullPayment ||
+          admin.deposit.status != PaymentStatus.paid ||
+          admin.balance.status != PaymentStatus.unpaid ||
+          admin.balance.amount <= 0) {
+        continue;
+      }
+      final dueDay = DateUtils.dateOnly(
+        admin.balanceDueAt ?? StudioRules.balanceDueDate(myBooking.when),
+      );
+      map.putIfAbsent(dueDay, () => []).add(admin);
+    }
+    return map;
+  }
+
+  Widget _buildDay(
+    BuildContext context,
+    DateTime date, {
+    required List<AdminBooking> dueBookings,
+  }) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final dayOnly = DateUtils.dateOnly(date);
+    final isPast = widget.disablePastDates && dayOnly.isBefore(today);
     final isSelected = _isSameDay(date, _selectedDate);
-    final isToday = _isSameDay(date, DateTime.now());
-    final isBlocked = studioRepository.isBlocked(date);
+    final isToday = _isSameDay(date, today);
+    final isPaymentDue = dueBookings.isNotEmpty;
+    final isClosedWeekday =
+        WorkingHoursStore.instance.days[date.weekday - 1].closed;
+    final isBlocked = studioRepository.isBlocked(date) || isClosedWeekday;
     final isBusy = studioRepository.isBusy(date);
-    final isUnavailable = isBlocked || isBusy;
+    final isUnavailable = isPast || isBlocked || isBusy;
+    final reason = isPast
+        ? 'Past date'
+        : isBlocked
+        ? 'Studio closed'
+        : 'Fully booked';
+    final dueSummary = dueBookings
+        .map((b) => '${b.ref} (${formatRm(b.balance.amount)})')
+        .join(', ');
 
     final backgroundColor = isUnavailable
-        ? const Color(0xFFD8D8D8)
+        ? const Color(0xFFE0E0E0)
         : isSelected
         ? DesignTokens.studioYellow
         : Colors.transparent;
     final foregroundColor = isUnavailable
-        ? const Color(0xFF666666)
-        : isSelected
-        ? DesignTokens.cardText
-        : const Color(0xFF666666);
+        ? const Color(0xFF9E9E9E)
+        : DesignTokens.cardText;
+    final border = isSelected
+        ? null
+        : isPaymentDue
+        ? Border.all(color: customerRed, width: 2)
+        : isToday
+        ? Border.all(color: DesignTokens.studioYellow, width: 2)
+        : null;
 
     return Center(
       child: Semantics(
@@ -211,16 +274,37 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
         selected: isSelected,
         label:
             '${_months[date.month - 1]} ${date.day}, ${date.year}'
-            '${isBlocked ? ', Studio day off' : isBusy ? ', Fully booked' : ', Available'}',
+            '${isUnavailable ? ', $reason' : ', Available'}'
+            '${isPaymentDue ? ', Payment due: $dueSummary' : ''}',
         child: InkWell(
           onTap: isUnavailable
               ? () {
-                  final reason = isBlocked ? 'Studio day off' : 'Fully booked';
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
-                    ..showSnackBar(SnackBar(content: Text(reason)));
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isPaymentDue
+                              ? '$reason · Payment due: $dueSummary'
+                              : reason,
+                        ),
+                      ),
+                    );
                 }
-              : () => _selectDate(date),
+              : () {
+                  _selectDate(date);
+                  if (isPaymentDue) {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Last day for full payment: $dueSummary',
+                          ),
+                        ),
+                      );
+                  }
+                },
           customBorder: const CircleBorder(),
           child: Container(
             width: widget.compact ? 32 : 40,
@@ -229,19 +313,34 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
             decoration: BoxDecoration(
               color: backgroundColor,
               shape: BoxShape.circle,
-              border: isToday && !isSelected
-                  ? Border.all(color: DesignTokens.studioYellow, width: 2)
-                  : null,
+              border: border,
             ),
-            child: Text(
-              '${date.day}',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: foregroundColor,
-                fontSize: widget.compact ? 13 : 15,
-                fontWeight: isSelected || isToday
-                    ? FontWeight.bold
-                    : FontWeight.normal,
-              ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Text(
+                  '${date.day}',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: foregroundColor,
+                    fontSize: widget.compact ? 13 : 15,
+                    fontWeight: isSelected || isToday || isPaymentDue
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+                if (isPaymentDue)
+                  Positioned(
+                    bottom: widget.compact ? 3 : 5,
+                    child: Container(
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: isSelected ? DesignTokens.cardText : customerRed,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -295,7 +394,9 @@ class _LegendItem extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
-            border: borderColor == null ? null : Border.all(color: borderColor!),
+            border: borderColor == null
+                ? null
+                : Border.all(color: borderColor!),
           ),
         ),
         const SizedBox(width: 6),

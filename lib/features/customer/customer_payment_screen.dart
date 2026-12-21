@@ -60,6 +60,9 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   String? _inputError;
 
   bool get _isQr => _method == PaymentMethod.qrCode;
+  bool get _isBalance => widget.firstStepLabel == null;
+  String get _displayReference =>
+      _isBalance ? '${widget.reference}-BAL' : widget.reference;
   bool get _canComplete => !_isQr || _receipt != null;
 
   Future<void> _pick() async {
@@ -154,6 +157,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
       );
       if (outcome is BookingCreationResult && !outcome.success) {
         if (!mounted) return;
+        setState(() => _isSubmitting = false);
         await _showSlotConflictDialog(
           outcome.errorMessage ?? 'That time was just taken.',
           outcome.suggestedAlternatives,
@@ -165,8 +169,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              date == null
-                  ? 'Payment submitted.'
+              _isBalance
+                  ? 'Balance payment submitted! Awaiting verification.'
                   : 'Booking submitted! Awaiting verification.',
             ),
           ),
@@ -188,6 +192,16 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
     String message,
     List<DateTime> alternatives,
   ) async {
+    final lower = message.toLowerCase();
+    final isAuthError = lower.contains('sign in');
+    final isSlotConflict =
+        alternatives.isNotEmpty || lower.contains('just taken');
+    final bodyText = isAuthError
+        ? 'Your session is missing or has expired. Sign in again to finish booking.'
+        : isSlotConflict
+        ? 'Pick one of the nearest available dates or return to the calendar:'
+        : 'Your booking was not saved. Please try again.';
+
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -203,11 +217,11 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Pick one of the nearest available dates or return to the calendar:',
-              style: TextStyle(color: DesignTokens.cardText),
+            Text(
+              bodyText,
+              style: const TextStyle(color: DesignTokens.cardText),
             ),
-            if (alternatives.isNotEmpty) ...[
+            if (isSlotConflict && alternatives.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -227,17 +241,46 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           ],
         ),
         actions: [
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: DesignTokens.studioYellow,
-              foregroundColor: DesignTokens.cardText,
+          if (isAuthError) ...[
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: DesignTokens.cardText,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
             ),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              context.go('/customer/booking');
-            },
-            child: const Text('Back to calendar'),
-          ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                context.go('/customer/login');
+              },
+              child: const Text('Sign in'),
+            ),
+          ] else if (isSlotConflict)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                context.go('/customer/booking');
+              },
+              child: const Text('Back to calendar'),
+            )
+          else
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('OK'),
+            ),
         ],
       ),
     );
@@ -261,12 +304,17 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
           ? null
           : CheckoutStepper(current: 3, firstLabel: widget.firstStepLabel!),
       bottom: CustomerBottomBar(
-        label: _isQr ? 'Total' : 'Pay on arrival',
-        value: moneyWithCents(_isQr ? widget.total : widget.amount),
+        label: _isBalance
+            ? (_isQr ? 'Balance' : 'Pay at the studio')
+            : (_isQr ? 'Total' : 'Pay within 24 hrs'),
+        value: moneyWithCents(
+          _isBalance ? widget.amount : (_isQr ? widget.total : widget.amount),
+        ),
         buttonLabel: widget.completeLabel,
         isLoading: _isSubmitting,
         onPressed: _isSubmitting ? null : _submit,
       ),
+
       children: [
         Container(
           padding: const EdgeInsets.all(20),
@@ -307,7 +355,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                     ),
                   ),
                   Text(
-                    widget.reference,
+                    _displayReference,
                     style: const TextStyle(
                       color: DesignTokens.cardText,
                       fontWeight: FontWeight.bold,
@@ -325,8 +373,10 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         ),
         const SizedBox(height: 16),
         if (_isQr) ...[
-          QrPaymentCard(reference: widget.reference),
-          _heading('Upload payment receipt'),
+          QrPaymentCard(reference: _displayReference),
+          _heading(
+            _isBalance ? 'Upload balance receipt' : 'Upload payment receipt',
+          ),
           ReceiptUploadBox(
             fileName: _receipt?.name,
             onPick: _pick,
@@ -349,6 +399,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                   _inputError ??
                       (_receipt == null
                           ? '${widget.completeLabel} unlocks after you attach a receipt.'
+                          : _isBalance
+                          ? 'Receipt attached. You can submit your balance payment.'
                           : 'Receipt attached. You can complete your booking.'),
                   style: TextStyle(
                     color: _inputError != null

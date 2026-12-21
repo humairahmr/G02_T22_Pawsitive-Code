@@ -26,6 +26,7 @@ import 'package:pbs_pawsitivecode/features/admin/admin_booking_detail_screen.dar
 import 'package:pbs_pawsitivecode/features/admin/admin_packages_screen.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/studio_package.dart';
+import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
 
 AuthState signedInAdmin() => AuthState()..signInAs(AuthRole.admin);
 AuthState signedInCustomer() => AuthState()..signInAs(AuthRole.customer);
@@ -50,6 +51,23 @@ Future<void> pumpAppRouter(
 }
 
 void main() {
+  void seedStudioBookings() {
+    final bookings = studioRepository.bookings;
+    final customerPayments = studioRepository.customerBookings.payments;
+    final originalBookings = bookings.bookings;
+    final originalCustomerPayments = customerPayments.bookings;
+    addTearDown(() {
+      bookings.replaceAll(originalBookings);
+      if (!identical(customerPayments, bookings)) {
+        customerPayments.replaceAll(originalCustomerPayments);
+      }
+    });
+    bookings.replaceAll(sampleAdminBookings);
+    if (!identical(customerPayments, bookings)) {
+      customerPayments.replaceAll(sampleAdminBookings);
+    }
+  }
+
   testWidgets('app starts at role selection', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -263,6 +281,7 @@ void main() {
   testWidgets(
     'dashboard Pending verification opens bookings filtered to pending verification',
     (tester) async {
+      seedStudioBookings();
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -315,7 +334,7 @@ void main() {
       MaterialApp(
         theme: AppTheme.dark,
         home: AdminBookingsScreen(
-          store: BookingStore(),
+          store: BookingStore(sampleAdminBookings),
           onBookingSelected: (b) => selected = b,
         ),
       ),
@@ -348,7 +367,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final store = BookingStore();
+    final store = BookingStore(sampleAdminBookings);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
@@ -411,6 +430,7 @@ void main() {
   });
 
   testWidgets('Booking destination opens AdminBookingsScreen', (tester) async {
+    seedStudioBookings();
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -441,6 +461,7 @@ void main() {
       MaterialApp(
         theme: AppTheme.dark,
         home: AdminCustomerScreen(
+          bookings: sampleCustomerBookings,
           onBookingSelected: (booking) => selectedBooking = booking,
         ),
       ),
@@ -660,7 +681,22 @@ void main() {
     expect(find.text('Wedding'), findsOneWidget);
     expect(find.text('Maternity'), findsOneWidget);
     expect(find.text('Graduation'), findsOneWidget);
-    expect(find.text('October 2026'), findsOneWidget);
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final now = DateTime.now();
+    expect(find.text('${months[now.month - 1]} ${now.year}'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Contact studio'),
       300,
@@ -723,14 +759,26 @@ void main() {
     tester,
   ) async {
     // Keep the confirmed Wedding Classic shoot upcoming even after the seed dates expire.
+    seedStudioBookings();
     final originalBookings = myBookingStore.bookings;
-    addTearDown(() => myBookingStore.replaceAll(originalBookings));
-    myBookingStore.replaceAll([
+    final originalCustomerBookings = studioRepository.customerBookings.bookings;
+    addTearDown(() {
+      myBookingStore.replaceAll(originalBookings);
+      if (!identical(studioRepository.customerBookings, myBookingStore)) {
+        studioRepository.customerBookings.replaceAll(originalCustomerBookings);
+      }
+    });
+    final seeded = [
       MyBooking(
         ref: 'BBS-261220-011',
         when: DateTime.now().add(const Duration(days: 7)),
+        // ...existing fields unchanged
       ),
-    ]);
+    ];
+    myBookingStore.replaceAll(seeded);
+    if (!identical(studioRepository.customerBookings, myBookingStore)) {
+      studioRepository.customerBookings.replaceAll(seeded);
+    }
     final customerSession = CustomerSession.instance;
     customerSession.updateFromAuth(
       email: 'dayang@example.com',
@@ -951,6 +999,7 @@ void main() {
   testWidgets(
     'tapping a schedule entry shows matching status, opens booking detail, and back returns to schedule',
     (tester) async {
+      seedStudioBookings();
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);

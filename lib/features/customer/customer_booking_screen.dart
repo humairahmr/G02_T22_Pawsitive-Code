@@ -12,6 +12,7 @@ import '../../core/domain/validators.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import '../admin/admin_working_hours_screen.dart';
 import 'customer_calendar.dart';
 import 'models/my_booking.dart';
 
@@ -43,18 +44,14 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     'Convocation',
   ];
   static const _locations = ['Outdoor', 'Indoor'];
-  static const _times = ['Morning', 'Golden Hour', 'Evening'];
-  static const _hourSlots = <String, List<int>>{
-    'Morning': [9, 10, 11, 12],
-    'Golden Hour': [16, 17],
-    'Evening': [18, 19, 20],
-  };
+  static const _times = ['Morning', 'Afternoon', 'Golden Hour', 'Evening'];
 
   late String _sessionType;
+  String? _activePackageId;
   String _location = 'Outdoor';
   String _timeOfDay = 'Morning';
   DateTime? _selectedDate;
-  int? _selectedHour;
+  int? _selectedMinutes;
   DateTime? _maternityDueDate;
   String _locationName = '';
   final _locationController = TextEditingController();
@@ -76,9 +73,27 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   @override
   void initState() {
     super.initState();
-    _sessionType = _sessionTypes.contains(widget.initialSessionType)
-        ? widget.initialSessionType!
-        : _sessionTypes.first;
+    _sessionType = _resolveSessionType(widget.initialSessionType);
+    _activePackageId = widget.packageId;
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerBookingScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialSessionType != oldWidget.initialSessionType ||
+        widget.packageId != oldWidget.packageId) {
+      _sessionType = _resolveSessionType(widget.initialSessionType);
+      _activePackageId = widget.packageId;
+    }
+  }
+
+  String _resolveSessionType(String? raw) {
+    if (raw == null) return _sessionTypes.first;
+    if (_sessionTypes.contains(raw)) return raw;
+    return switch (raw) {
+      'Graduation' => 'Convocation',
+      _ => _sessionTypes.first,
+    };
   }
 
   @override
@@ -102,252 +117,266 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                    const ScreenHeader(
-                      title: 'Booking',
-                      fallbackLocation: '/customer/home',
-                    ),
-                    Text(
-                      'Start planning your book with us!',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: Colors.white,
-                        fontSize: 18,
+                const ScreenHeader(
+                  title: 'Booking',
+                  fallbackLocation: '/customer/home',
+                ),
+                Text(
+                  'Start planning your book with us!',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: Colors.white,
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                _BookingStep(
+                  number: 1,
+                  title: 'Type of photoshoot',
+                  compact: compact,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final type in _sessionTypes)
+                        _BookingChoiceChip(
+                          label: type,
+                          selected: _sessionType == type,
+                          onSelected: () => setState(() {
+                            if (_sessionType != type) {
+                              _sessionType = type;
+                              _activePackageId = null;
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _BookingStep(
+                  number: 2,
+                  title: 'What kind of location do you prefer?',
+                  compact: compact,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Setting',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    _BookingStep(
-                      number: 1,
-                      title: 'Type of photoshoot',
-                      compact: compact,
-                      child: Wrap(
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final location in _locations)
+                            _BookingChoiceChip(
+                              label: location,
+                              selected: _location == location,
+                              onSelected: () =>
+                                  setState(() => _location = location),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Time of day',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          for (final type in _sessionTypes)
+                          for (final time in _times)
                             _BookingChoiceChip(
-                              label: type,
-                              selected: _sessionType == type,
-                              onSelected: () =>
-                                  setState(() => _sessionType = type),
+                              label: time,
+                              selected: _timeOfDay == time,
+                              onSelected: () => setState(() {
+                                _timeOfDay = time;
+                                _selectedMinutes = null;
+                              }),
                             ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    _BookingStep(
-                      number: 2,
-                      title: 'What kind of location do you prefer?',
-                      compact: compact,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _buildAiFinder(context),
+                const SizedBox(height: 18),
+                _BookingStep(
+                  number: 3,
+                  title: 'Where do you want to shoot?',
+                  compact: compact,
+                  fullWidthChild: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Location name', style: theme.textTheme.bodyMedium),
+                      const SizedBox(height: 6),
+                      Row(
                         children: [
-                          Text(
-                            'Setting',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              for (final location in _locations)
-                                _BookingChoiceChip(
-                                  label: location,
-                                  selected: _location == location,
-                                  onSelected: () =>
-                                      setState(() => _location = location),
+                          Expanded(
+                            child: TextField(
+                              controller: _locationController,
+                              style: const TextStyle(color: Colors.white),
+                              textInputAction: TextInputAction.search,
+                              onSubmitted: (_) => _searchSarawakLocations(),
+                              onChanged: (_) {
+                                // Drop a previous selection once, then avoid
+                                // rebuilding the full map and AI card for each
+                                // character typed into the search field.
+                                if (_locationName.isNotEmpty ||
+                                    _locationError != null) {
+                                  setState(() {
+                                    _locationError = null;
+                                    _locationName = '';
+                                  });
+                                }
+                              },
+                              decoration: InputDecoration(
+                                hintText: 'Search address, building or place in Sarawak',
+                                hintStyle: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 12,
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'Time of day',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final time in _times)
-                                _BookingChoiceChip(
-                                  label: time,
-                                  selected: _timeOfDay == time,
-                                  onSelected: () => setState(() {
-                                    _timeOfDay = time;
-                                    _selectedHour = null;
-                                  }),
+                                filled: true,
+                                fillColor: const Color(0xFF1B1B1B),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(
+                                    color: Colors.white70,
+                                  ),
                                 ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    _buildAiFinder(context),
-                    const SizedBox(height: 18),
-                    _BookingStep(
-                      number: 3,
-                      title: 'Where do you want to shoot?',
-                      compact: compact,
-                      fullWidthChild: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Location name',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _locationController,
-                                  style: const TextStyle(color: Colors.white),
-                                  textInputAction: TextInputAction.search,
-                                  onSubmitted: (_) => _searchSarawakLocations(),
-                                  onChanged: (_) {
-                                    // Drop a previous selection once, then avoid
-                                    // rebuilding the full map and AI card for each
-                                    // character typed into the search field.
-                                    if (_locationName.isNotEmpty ||
-                                        _locationError != null) {
-                                      setState(() {
-                                        _locationError = null;
-                                        _locationName = '';
-                                      });
-                                    }
-                                  },
-                                  decoration: InputDecoration(
-                                    hintText: 'Search address, building or place in Sarawak',
-                                    hintStyle: const TextStyle(
-                                      color: Colors.white54,
-                                      fontSize: 12,
-                                    ),
-                                    filled: true,
-                                    fillColor: const Color(0xFF1B1B1B),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                        color: Colors.white70,
-                                      ),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                        color: Colors.white70,
-                                      ),
-                                    ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(
+                                    color: Colors.white70,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              IconButton.filled(
-                                tooltip: 'Search Sarawak',
-                                onPressed: _searchingLocation
-                                    ? null
-                                    : _searchSarawakLocations,
-                                icon: _searchingLocation
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.search),
-                              ),
-                            ],
+                            ),
                           ),
-                          if (_locationResults.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF34312C),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                children: [
-                                  for (final result in _locationResults)
-                                    ListTile(
-                                      dense: true,
-                                      leading: const Icon(
-                                        Icons.place_outlined,
-                                        color: DesignTokens.studioYellow,
-                                      ),
-                                      title: Text(
-                                        result.name,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        result.displayName,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white60,
-                                          fontSize: 10,
-                                        ),
-                                      ),
-                                      onTap: () => _selectSearchResult(result),
+                          const SizedBox(width: 6),
+                          IconButton.filled(
+                            tooltip: 'Search Sarawak',
+                            onPressed: _searchingLocation
+                                ? null
+                                : _searchSarawakLocations,
+                            icon: _searchingLocation
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
                                     ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          if (_locationError != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                _locationError!,
-                                style: const TextStyle(
-                                  color: Colors.orangeAccent,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 10),
-                          _SarawakMap(
-                            controller: _mapController,
-                            pin: _pin,
-                            resolvingPin: _resolvingPin,
-                            compact: compact,
-                            showTiles: widget.showMapTiles,
-                            onPinMoved: _movePin,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _locationName.isEmpty
-                                ? 'Tap the map to place your pin, or search for a specific address.'
-                                : 'Pinned: ${_pin.latitude.toStringAsFixed(5)}, ${_pin.longitude.toStringAsFixed(5)}',
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                            ),
+                                  )
+                                : const Icon(Icons.search),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    LayoutBuilder(
+                      if (_locationResults.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF34312C),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            children: [
+                              for (final result in _locationResults)
+                                ListTile(
+                                  dense: true,
+                                  leading: const Icon(
+                                    Icons.place_outlined,
+                                    color: DesignTokens.studioYellow,
+                                  ),
+                                  title: Text(
+                                    result.name,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    result.displayName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white60,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                  onTap: () => _selectSearchResult(result),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_locationError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            _locationError!,
+                            style: const TextStyle(
+                              color: Colors.orangeAccent,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      _SarawakMap(
+                        controller: _mapController,
+                        pin: _pin,
+                        resolvingPin: _resolvingPin,
+                        compact: compact,
+                        showTiles: widget.showMapTiles,
+                        onPinMoved: _movePin,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _locationName.isEmpty
+                            ? 'Tap the map to place your pin, or search for a specific address.'
+                            : 'Pinned: ${_pin.latitude.toStringAsFixed(5)}, ${_pin.longitude.toStringAsFixed(5)}',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    studioRepository,
+                    WorkingHoursStore.instance,
+                  ]),
+                  builder: (context, _) {
+                    final candidateMinutes = _candidateMinutesFor(
+                      _selectedDate,
+                      _timeOfDay,
+                    );
+                    final activeMinutes = _effectiveSelectedMinutes;
+                    return LayoutBuilder(
                       builder: (context, calendarConstraints) {
                         final calendar = CustomerCalendar(
                           initialDate: _selectedDate,
                           showAvailabilityLegend: true,
+                          disablePastDates: true,
                           onDateSelected: _selectDate,
                         );
                         final timePicker = _TimeSlotPicker(
-                          hours: _hourSlots[_timeOfDay]!,
-                          selectedHour: _selectedHour,
+                          slotMinutes: candidateMinutes,
+                          periodName: _timeOfDay,
+                          selectedMinutes: activeMinutes,
                           hasSelectedDate: _selectedDate != null,
                           isAvailable: _isTimeAvailable,
-                          onSelected: (hour) =>
-                              setState(() => _selectedHour = hour),
+                          onSelected: (minutes) =>
+                              setState(() => _selectedMinutes = minutes),
                         );
                         if (calendarConstraints.maxWidth < 900) {
                           return Column(
@@ -367,21 +396,32 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                           ],
                         );
                       },
-                    ),
+                    );
+                  },
+                ),
               ],
             );
           },
         ),
       ),
-      bottomNavigationBar: _BookingConfirmationBar(
-        selectedDate: _selectedDate,
-        onConfirm: () => _confirmBooking(context),
-        canConfirm:
-            _selectedDate != null &&
-            _selectedHour != null &&
-            _locationName.trim().isNotEmpty,
-        hasLocation: _locationName.trim().isNotEmpty,
-        selectedHour: _selectedHour,
+      bottomNavigationBar: ListenableBuilder(
+        listenable: Listenable.merge([
+          studioRepository,
+          WorkingHoursStore.instance,
+        ]),
+        builder: (context, _) {
+          final validMinutes = _effectiveSelectedMinutes;
+          return _BookingConfirmationBar(
+            selectedDate: _selectedDate,
+            onConfirm: () => _confirmBooking(context),
+            canConfirm:
+                _selectedDate != null &&
+                validMinutes != null &&
+                _locationName.trim().isNotEmpty,
+            hasLocation: _locationName.trim().isNotEmpty,
+            selectedMinutes: validMinutes,
+          );
+        },
       ),
     );
   }
@@ -423,42 +463,93 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     },
   );
 
-  bool _isSlotAvailableOn(DateTime date, int hour) {
-    final when = DateTime(date.year, date.month, date.day, hour);
-    return studioRepository.isSlotAvailable(when, timeLabel(when));
+  List<int> _candidateMinutesFor(DateTime? date, String timeOfDay) {
+    if (date == null) {
+      return switch (timeOfDay) {
+        'Morning' => const [540, 600, 660],
+        'Afternoon' => const [720, 780, 840, 900],
+        'Golden Hour' => const [960, 1020],
+        _ => const [1080, 1140, 1200],
+      };
+    }
+    final pkg = _activePackageId == null
+        ? null
+        : studioRepository.packages.byId(_activePackageId!);
+    final durationMins = ((pkg?.durationHours ?? 1) * 60).round();
+    return WorkingHoursStore.instance
+        .openSlotMinutes(date, durationMinutes: durationMins)
+        .where((m) => _periodForMinutes(m) == timeOfDay)
+        .toList();
   }
 
-  bool _isTimeAvailable(int hour) {
+  String _periodForMinutes(int minutes) {
+    if (minutes < 720) return 'Morning';
+    if (minutes < 960) return 'Afternoon';
+    if (minutes < 1080) return 'Golden Hour';
+    return 'Evening';
+  }
+
+  int? get _effectiveSelectedMinutes {
+    final m = _selectedMinutes;
     final date = _selectedDate;
-    return date == null || _isSlotAvailableOn(date, hour);
+    if (m == null || date == null) return null;
+    final candidates = _candidateMinutesFor(date, _timeOfDay);
+    if (!candidates.contains(m) || !_isSlotAvailableOn(date, m)) return null;
+    return m;
+  }
+
+  bool _isSlotAvailableOn(DateTime date, int minutes) {
+    final when = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      minutes ~/ 60,
+      minutes % 60,
+    );
+    return WorkingHoursStore.instance.isWithinWorkingHours(when) &&
+        studioRepository.isSlotAvailable(when, timeLabel(when));
+  }
+
+  bool _isTimeAvailable(int minutes) {
+    final date = _selectedDate;
+    return date == null || _isSlotAvailableOn(date, minutes);
   }
 
   void _selectDate(DateTime date) {
     setState(() {
       _selectedDate = date;
-      if (_selectedHour != null && !_isSlotAvailableOn(date, _selectedHour!)) {
-        _selectedHour = null;
+      if (_selectedMinutes != null &&
+          (!_candidateMinutesFor(date, _timeOfDay).contains(_selectedMinutes) ||
+              !_isSlotAvailableOn(date, _selectedMinutes!))) {
+        _selectedMinutes = null;
       }
     });
   }
 
   void _selectSuggestedDay(SuggestedDay suggestion) {
-    final hour = switch (suggestion.recommendedTime) {
-      '5:00 PM' => 17,
-      '7:00 PM' => 19,
-      _ => 9,
+    final minutes = switch (suggestion.recommendedTime) {
+      '5:00 PM' => 17 * 60,
+      '7:00 PM' => 19 * 60,
+      _ => 9 * 60,
     };
+    final period = _periodForMinutes(minutes);
+    final candidates = _candidateMinutesFor(suggestion.date, period);
     setState(() {
       _selectedDate = suggestion.date;
-      _selectedHour = hour;
+      _timeOfDay = period;
+      _selectedMinutes =
+          candidates.contains(minutes) &&
+              _isSlotAvailableOn(suggestion.date, minutes)
+          ? minutes
+          : null;
     });
   }
 
   Future<void> _confirmBooking(BuildContext context) async {
     final date = _selectedDate;
     if (date == null) return;
-    final selectedHour = _selectedHour;
-    if (selectedHour == null) {
+    final selectedMinutes = _effectiveSelectedMinutes;
+    if (selectedMinutes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Choose a time slot to continue.')),
       );
@@ -480,8 +571,15 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       return;
     }
 
-    final when = DateTime(date.year, date.month, date.day, selectedHour);
-    if (!studioRepository.isSlotAvailable(when, timeLabel(when))) {
+    final when = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      selectedMinutes ~/ 60,
+      selectedMinutes % 60,
+    );
+    if (!WorkingHoursStore.instance.isWithinWorkingHours(when) ||
+        !studioRepository.isSlotAvailable(when, timeLabel(when))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -501,7 +599,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         'location': _locationName,
         'latitude': _pin.latitude.toString(),
         'longitude': _pin.longitude.toString(),
-        if (widget.packageId != null) 'package': widget.packageId!,
+        'package': ?_activePackageId,
       },
     );
     final alternative = await context.push<DateTime>(uri.toString());
@@ -886,11 +984,7 @@ class _BookingStep extends StatelessWidget {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              heading,
-              const SizedBox(height: 8),
-              child,
-            ],
+            children: [heading, const SizedBox(height: 8), child],
           ),
         ),
       ],
@@ -952,6 +1046,7 @@ class _AiDayFinderCard extends StatelessWidget {
   final ValueChanged<SuggestedDay>? onSuggestionSelected;
 
   String get _recommendedTime => switch (timeOfDay) {
+    'Afternoon' => '2:00 p.m.',
     'Golden Hour' => '5:00 p.m.',
     'Evening' => '7:00 p.m.',
     _ => '9:00 a.m.',
@@ -1059,22 +1154,24 @@ class _AiDayFinderCard extends StatelessWidget {
 
 class _TimeSlotPicker extends StatelessWidget {
   const _TimeSlotPicker({
-    required this.hours,
-    required this.selectedHour,
+    required this.slotMinutes,
+    required this.periodName,
+    required this.selectedMinutes,
     required this.hasSelectedDate,
     required this.isAvailable,
     required this.onSelected,
   });
 
-  final List<int> hours;
-  final int? selectedHour;
+  final List<int> slotMinutes;
+  final String periodName;
+  final int? selectedMinutes;
   final bool hasSelectedDate;
-  final bool Function(int hour) isAvailable;
+  final bool Function(int minutes) isAvailable;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final openHours = hours.where(isAvailable).toList();
+    final openSlots = slotMinutes.where(isAvailable).toList();
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -1101,39 +1198,39 @@ class _TimeSlotPicker extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             hasSelectedDate
-                ? 'Available ${_periodLabel(hours)} slots'
+                ? 'Available ${periodName.toLowerCase()} slots'
                 : 'Choose a date to check availability',
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 14),
-          if (openHours.isEmpty)
+          if (openSlots.isEmpty)
             const Text(
               'No time slots are available for this date. Choose another date or time of day.',
               style: TextStyle(color: Colors.white70),
             )
           else
-            for (final hour in hours)
+            for (final minutes in slotMinutes)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: SizedBox(
                   width: double.infinity,
                   height: 42,
                   child: OutlinedButton(
-                    onPressed: isAvailable(hour)
-                        ? () => onSelected(hour)
+                    onPressed: isAvailable(minutes)
+                        ? () => onSelected(minutes)
                         : null,
                     style: OutlinedButton.styleFrom(
-                      backgroundColor: selectedHour == hour
+                      backgroundColor: selectedMinutes == minutes
                           ? DesignTokens.studioYellow
                           : const Color(0xFF2D2A24),
-                      foregroundColor: selectedHour == hour
+                      foregroundColor: selectedMinutes == minutes
                           ? DesignTokens.cardText
                           : Colors.white,
                       disabledForegroundColor: Colors.white38,
                       side: BorderSide(
-                        color: selectedHour == hour
+                        color: selectedMinutes == minutes
                             ? DesignTokens.studioYellow
-                            : isAvailable(hour)
+                            : isAvailable(minutes)
                             ? Colors.white30
                             : Colors.white12,
                       ),
@@ -1142,7 +1239,10 @@ class _TimeSlotPicker extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      TimeOfDay(hour: hour, minute: 0).format(context),
+                      TimeOfDay(
+                        hour: minutes ~/ 60,
+                        minute: minutes % 60,
+                      ).format(context),
                     ),
                   ),
                 ),
@@ -1150,12 +1250,6 @@ class _TimeSlotPicker extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _periodLabel(List<int> hours) {
-    if (hours.first < 12) return 'morning';
-    if (hours.first < 17) return 'golden hour';
-    return 'evening';
   }
 }
 
@@ -1165,14 +1259,14 @@ class _BookingConfirmationBar extends StatelessWidget {
     required this.onConfirm,
     required this.canConfirm,
     required this.hasLocation,
-    required this.selectedHour,
+    required this.selectedMinutes,
   });
 
   final DateTime? selectedDate;
   final VoidCallback onConfirm;
   final bool canConfirm;
   final bool hasLocation;
-  final int? selectedHour;
+  final int? selectedMinutes;
 
   @override
   Widget build(BuildContext context) {
@@ -1180,9 +1274,9 @@ class _BookingConfirmationBar extends StatelessWidget {
         ? 'Choose a location to continue'
         : selectedDate == null
         ? 'Choose a date to continue'
-        : selectedHour == null
+        : selectedMinutes == null
         ? 'Choose a time to continue'
-        : '${dayLabel(selectedDate!)} · ${TimeOfDay(hour: selectedHour!, minute: 0).format(context)}';
+        : '${dayLabel(selectedDate!)} · ${TimeOfDay(hour: selectedMinutes! ~/ 60, minute: selectedMinutes! % 60).format(context)}';
 
     return SafeArea(
       top: false,

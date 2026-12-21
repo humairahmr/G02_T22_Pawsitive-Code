@@ -8,6 +8,7 @@ import '../../theme/design_tokens.dart';
 import 'admin_filter.dart';
 import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
+import '../customer/models/my_booking.dart';
 import 'admin_payment_status_pill.dart';
 
 export 'models/admin_booking.dart';
@@ -57,7 +58,6 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     (PaymentStatus.unpaid, 'Unpaid'),
     (PaymentStatus.paid, 'Paid'),
     (PaymentStatus.rejected, 'Rejected'),
-    (PaymentStatus.cancelled, 'Cancelled'),
   ];
 
   BookingStore get _store => widget.store ?? studioRepository.bookings;
@@ -130,7 +130,11 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     return ListenableBuilder(
       listenable: widget.store == null ? studioRepository : _store,
       builder: (context, _) {
-        final all = _store.bookings;
+        final all = widget.store == null
+            ? studioRepository.adminVisibleBookings
+            : _store.bookings
+                  .where((b) => customerStatus(b) != CustomerStatus.cancelled)
+                  .toList();
         final visible = _visible(all);
 
         return Scaffold(

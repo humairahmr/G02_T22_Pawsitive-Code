@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
@@ -47,6 +47,19 @@ GoRouter createAppRouter(
   DateTime? scheduleInitialDate,
   bool enableNetworkMapTiles = true,
 }) {
+  String? guardCustomerBooking(BuildContext _, GoRouterState state) {
+    final ref = state.pathParameters['ref']!;
+    final booking = studioRepository.bookings.byRef(ref);
+    if (booking == null) return '/customer/home';
+    if (booking.customerUid != null &&
+        auth.uid != null &&
+        booking.customerUid != auth.uid &&
+        !auth.isAdmin) {
+      return '/customer/home';
+    }
+    return null;
+  }
+
   return GoRouter(
     initialLocation: initialLocation,
     refreshListenable: auth,
@@ -113,7 +126,9 @@ GoRouter createAppRouter(
       GoRoute(
         redirect: (_, state) {
           if (state.uri.queryParameters['stage'] != 'balance') return null;
-          final booking = bookingStore.byRef(state.pathParameters['ref']!);
+          final booking = studioRepository.bookings.byRef(
+            state.pathParameters['ref']!,
+          );
           if (booking == null) return '/admin/bookings';
           if (!booking.balanceLocked && !booking.requiresFullPayment) {
             return null;
@@ -146,7 +161,7 @@ GoRouter createAppRouter(
         builder: (context, state) => AdminScheduleScreen(
           initialDate: scheduleInitialDate,
           onEntrySelected: (entry) {
-            final booking = bookingStore.findForSchedule(
+            final booking = studioRepository.bookings.findForSchedule(
               bookingRef: entry.bookingRef,
               client: entry.client,
               sessionType: entry.sessionType,
@@ -346,7 +361,7 @@ GoRouter createAppRouter(
             package: pkg,
             when: when,
             style: q['style'],
-            location: q['location'] ?? 'Miri',
+            location: (q['location'] ?? '').trim(),
             locationLatitude: double.tryParse(q['latitude'] ?? ''),
             locationLongitude: double.tryParse(q['longitude'] ?? ''),
             fromPackage: q['package'] != null,
@@ -457,33 +472,53 @@ GoRouter createAppRouter(
         },
         builder: (context, state) {
           final ref = state.pathParameters['ref']!;
+          String stageQuery() {
+            final booking = studioRepository.bookings.byRef(ref);
+            if (booking == null) return '';
+            return customerPayment(booking).stage == PaymentStage.balance
+                ? '?stage=balance'
+                : '';
+          }
+
           return CustomerBookingDetailScreen(
             bookingRef: ref,
-            onReupload: () => context.go('/customer/bookings/$ref/reupload'),
-            onSwitchToCash: () => context.go('/customer/bookings/$ref/cash'),
+            onReupload: () =>
+                context.go('/customer/bookings/$ref/reupload${stageQuery()}'),
+            onSwitchToCash: () =>
+                context.go('/customer/bookings/$ref/cash${stageQuery()}'),
             onPayBalance: () => context.go('/customer/bookings/$ref/balance'),
           );
         },
       ),
       GoRoute(
         path: '/customer/bookings/:ref/reupload',
+        redirect: guardCustomerBooking,
         builder: (context, state) {
           final ref = state.pathParameters['ref']!;
+          final stageParam = state.uri.queryParameters['stage'] == 'balance'
+              ? '&stage=balance'
+              : '';
           return CustomerPaymentFixScreen(
             bookingRef: ref,
             mode: PaymentFixMode.reupload,
-            onDone: () => context.go('/customer/checkout/done?ref=$ref'),
+            onDone: () =>
+                context.go('/customer/checkout/done?ref=$ref$stageParam'),
           );
         },
       ),
       GoRoute(
         path: '/customer/bookings/:ref/cash',
+        redirect: guardCustomerBooking,
         builder: (context, state) {
           final ref = state.pathParameters['ref']!;
+          final stageParam = state.uri.queryParameters['stage'] == 'balance'
+              ? '&stage=balance'
+              : '';
           return CustomerPaymentFixScreen(
             bookingRef: ref,
             mode: PaymentFixMode.cash,
-            onDone: () => context.go('/customer/checkout/done?ref=$ref'),
+            onDone: () =>
+                context.go('/customer/checkout/done?ref=$ref$stageParam'),
           );
         },
       ),
@@ -496,13 +531,17 @@ GoRouter createAppRouter(
                   booking.customerUid != auth.uid)) {
             return '/customer/home';
           }
-          return booking.canPayBalance ? null : '/customer/bookings/$ref';
+          if (studioRepository.customerBookings.paymentsOf(ref) == null ||
+              !booking.canPayBalance) {
+            return '/customer/bookings/$ref';
+          }
+          return null;
         },
         path: '/customer/bookings/:ref/balance',
         builder: (context, state) {
           final ref = state.pathParameters['ref']!;
-          final b = myBookingStore.paymentsOf(ref);
-          final amount = b!.requiredSen(PaymentStage.balance) / 100;
+          final payments = studioRepository.customerBookings.paymentsOf(ref)!;
+          final amount = payments.requiredSen(PaymentStage.balance) / 100;
           return CustomerPaymentScreen(
             title: 'Balance payment',
             reference: ref,
@@ -510,7 +549,7 @@ GoRouter createAppRouter(
             total: amount,
             completeLabel: 'Complete payment',
             onComplete: (method, {receiptBytes, receiptFileName}) {
-              myBookingStore.submitPayment(
+              studioRepository.customerBookings.submitPayment(
                 ref,
                 PaymentStage.balance,
                 method,
@@ -523,6 +562,7 @@ GoRouter createAppRouter(
           );
         },
       ),
+
       GoRoute(
         path: '/customer/saved',
         builder: (context, state) => const CustomerSavedScreen(),

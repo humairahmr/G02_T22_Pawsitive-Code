@@ -66,13 +66,71 @@ class AdminBooking {
     return (totalSen - paid).clamp(0, totalSen);
   }
 
-  bool get canPayBalance =>
+  /// When the booking was first created (from the initial history entry).
+  DateTime? get createdAt {
+    for (final entry in history) {
+      if (entry.action.startsWith('Booking requested')) return entry.timestamp;
+    }
+    return history.isEmpty ? null : history.first.timestamp;
+  }
+
+  /// Last moment to pay an unpaid cash deposit (24 hours after booking).
+  DateTime? get cashDepositDeadline =>
+      createdAt == null ? null : StudioRules.depositDueDate(createdAt!);
+
+  /// Last calendar day to pay the remaining 50% balance (7 days before shoot).
+  DateTime? get balanceDeadlineDate {
+    final shoot = sessionDate;
+    return shoot == null ? dueDate : StudioRules.balanceDueDate(shoot);
+  }
+
+  /// 24-hour window to re-upload/switch after the latest rejection.
+  DateTime? get reuploadDeadline {
+    DateTime? latest;
+    for (final entry in history) {
+      if (entry.toStatus == PaymentStatus.rejected &&
+          (latest == null || entry.timestamp.isAfter(latest))) {
+        latest = entry.timestamp;
+      }
+    }
+    return latest == null ? null : StudioRules.reuploadDueDate(latest);
+  }
+
+  bool isCashDepositExpiredAt(DateTime now) {
+    if (deposit.method != PaymentMethod.cash ||
+        deposit.status != PaymentStatus.unpaid) {
+      return false;
+    }
+    final deadline = cashDepositDeadline;
+    return deadline != null &&
+        StudioRules.isTimestampExpired(deadline, now: now);
+  }
+
+  bool isBalanceExpiredAt(DateTime now) {
+    if (requiresFullPayment ||
+        deposit.status != PaymentStatus.paid ||
+        balance.status != PaymentStatus.unpaid ||
+        requiredSen(PaymentStage.balance) <= 0) {
+      return false;
+    }
+    final due = balanceDeadlineDate;
+    if (due == null) return false;
+    return StudioRules.isOverdue(balance.status, due, now: now);
+  }
+
+  bool isExpiredAt(DateTime now) =>
+      isCashDepositExpiredAt(now) || isBalanceExpiredAt(now);
+
+  bool canPayBalanceAt(DateTime now) =>
       !balanceLocked &&
       !requiresFullPayment &&
       !isCompleted &&
+      !isExpiredAt(now) &&
       requiredSen(PaymentStage.balance) > 0 &&
       (balance.status == PaymentStatus.unpaid ||
           balance.status == PaymentStatus.rejected);
+
+  bool get canPayBalance => canPayBalanceAt(DateTime.now());
 
   void validatePayment(
     PaymentStage stage,
@@ -141,6 +199,85 @@ class AdminBooking {
     final due = dueDate;
     if (due == null) return false;
     return StudioRules.isOverdue(current.status, due, now: now);
+  }
+
+  /// Timestamp when this booking was first created (from history log).
+  DateTime? get bookedAt {
+    for (final entry in history) {
+      if (entry.action.startsWith('Booking requested')) {
+        return entry.timestamp;
+      }
+    }
+    return null;
+  }
+
+  /// 24-hour deadline for an unpaid cash deposit, or null if not applicable.
+  /// If a customer switched to cash after a rejection, starts from that switch.
+  DateTime? get depositCashDueAt {
+    if (deposit.method != PaymentMethod.cash ||
+        deposit.status != PaymentStatus.unpaid) {
+      return null;
+    }
+    DateTime? cashSwitchAt;
+    for (final entry in history) {
+      if (entry.action == 'Customer switched deposit to cash' &&
+          (cashSwitchAt == null || entry.timestamp.isAfter(cashSwitchAt))) {
+        cashSwitchAt = entry.timestamp;
+      }
+    }
+    final start = cashSwitchAt ?? bookedAt;
+    return start == null ? null : StudioRules.depositDueDate(start);
+  }
+
+  /// Timestamp of the most recent rejection entry in history.
+  DateTime? get latestRejectedAt {
+    DateTime? latest;
+    for (final entry in history) {
+      if (entry.toStatus == PaymentStatus.rejected &&
+          (latest == null || entry.timestamp.isAfter(latest))) {
+        latest = entry.timestamp;
+      }
+    }
+    return latest;
+  }
+
+  /// 24-hour deadline to re-upload/update payment details after a rejection.
+  DateTime? get reuploadDueAt {
+    final hasRejected =
+        deposit.status == PaymentStatus.rejected ||
+        balance.status == PaymentStatus.rejected;
+    if (!hasRejected) return null;
+    final rejectedAt = latestRejectedAt;
+    return rejectedAt == null ? null : StudioRules.reuploadDueDate(rejectedAt);
+  }
+
+  /// Last calendar day to pay the remaining 50% balance (7 days before shoot).
+  DateTime? get balanceDueAt {
+    if (requiresFullPayment || balance.amount <= 0) return null;
+    final shoot = sessionDate;
+    if (shoot != null) return StudioRules.balanceDueDate(shoot);
+    return dueDate;
+  }
+
+  bool isDepositCashOverdueAt(DateTime now) {
+    final deadline = depositCashDueAt;
+    return deadline != null && StudioRules.isDeadlinePassed(deadline, now: now);
+  }
+
+  bool isBalanceOverdueAt(DateTime now) {
+    if (requiresFullPayment ||
+        deposit.status != PaymentStatus.paid ||
+        balance.status != PaymentStatus.unpaid ||
+        balance.amount <= 0) {
+      return false;
+    }
+    final due = balanceDueAt;
+    return due != null && StudioRules.isOverdue(balance.status, due, now: now);
+  }
+
+  bool isReuploadOverdueAt(DateTime now) {
+    final deadline = reuploadDueAt;
+    return deadline != null && StudioRules.isDeadlinePassed(deadline, now: now);
   }
 
   /// The balance can only be handled after the deposit is paid.
@@ -393,7 +530,7 @@ final sampleAdminBookings = <AdminBooking>[
 /// Holds all bookings in memory. Replace with real backend calls later.
 class BookingStore extends ChangeNotifier {
   BookingStore([List<AdminBooking>? initial])
-    : _bookings = List.of(initial ?? sampleAdminBookings);
+    : _bookings = List.of(initial ?? const []);
 
   final List<AdminBooking> _bookings;
 
@@ -407,6 +544,15 @@ class BookingStore extends ChangeNotifier {
   /// Customers who paid both deposit and balance.
   List<AdminBooking> get confirmed =>
       _bookings.where((b) => b.isConfirmed).toList();
+
+  /// All bookings except cancelled ones (keeps Admin views uncluttered).
+  List<AdminBooking> get activeForAdmin => _bookings
+      .where(
+        (b) =>
+            b.deposit.status != PaymentStatus.cancelled &&
+            b.balance.status != PaymentStatus.cancelled,
+      )
+      .toList();
 
   AdminBooking? byRef(String ref) {
     for (final b in _bookings) {

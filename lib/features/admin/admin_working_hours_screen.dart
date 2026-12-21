@@ -129,11 +129,33 @@ class WorkingHoursStore extends ChangeNotifier {
     return null;
   }
 
+  /// Start times (minutes since midnight) that fit [durationMinutes] inside
+  /// configured working hours on [date]'s weekday.
+  List<int> openSlotMinutes(
+    DateTime date, {
+    int stepMinutes = 60,
+    int durationMinutes = 60,
+  }) {
+    final schedule = _days[date.weekday - 1];
+    if (schedule.closed || schedule.slots.isEmpty) return const [];
+    final results = <int>[];
+    for (final slot in schedule.slots) {
+      final start = _parseMinutes(slot.start);
+      final end = _parseMinutes(slot.end);
+      if (start == null || end == null || start >= end) continue;
+      for (var m = start; m + durationMinutes <= end; m += stepMinutes) {
+        results.add(m);
+      }
+    }
+    results.sort();
+    return results;
+  }
+
   void replaceAll(List<DaySchedule> updated, Set<DateTime> blocked) {
     for (var i = 0; i < 7 && i < updated.length; i++) {
       _days[i] = updated[i];
     }
-    _blockedDates = Set<DateTime>.from(blocked);
+    _blockedDates = blocked.map(DateUtils.dateOnly).toSet();
     notifyListeners();
   }
 
@@ -452,8 +474,12 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
 
   void _removeSlot(int dayIdx, int slotIdx) {
     setState(() {
-      _days[dayIdx].slots.removeAt(slotIdx);
-      if (_days[dayIdx].slots.isEmpty) _days[dayIdx].closed = true;
+      for (final idx in _selectedDays) {
+        if (slotIdx < _days[idx].slots.length) {
+          _days[idx].slots.removeAt(slotIdx);
+          if (_days[idx].slots.isEmpty) _days[idx].closed = true;
+        }
+      }
     });
   }
 
@@ -536,16 +562,17 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
           if (proceed != true || !mounted) return;
         }
       }
+      final normalized = DateUtils.dateOnly(picked);
       setState(() {
         // toggle: re-pick same day removes it
         final existing = _blocked.firstWhere(
-          (d) => _sameDay(d, picked),
+          (d) => _sameDay(d, normalized),
           orElse: () => DateTime(0),
         );
-        if (_sameDay(existing, picked)) {
-          _blocked.removeWhere((d) => _sameDay(d, picked));
+        if (_sameDay(existing, normalized)) {
+          _blocked.removeWhere((d) => _sameDay(d, normalized));
         } else {
-          _blocked.add(picked);
+          _blocked.add(normalized);
         }
       });
     }
