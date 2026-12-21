@@ -1,10 +1,12 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
 
 import '../../core/domain/validators.dart';
+import '../../core/state/firestore_studio_sync.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -181,7 +183,8 @@ class _CustomerReceiptPreviewDialogState
       );
     }
 
-    final storagePath = payment.receiptStoragePath;
+    final storagePath =
+        payment.receiptStoragePath ?? _derivedReceiptStoragePath(payment);
     if (storagePath == null || storagePath.isEmpty) {
       throw StateError('Receipt data is unavailable.');
     }
@@ -202,6 +205,22 @@ class _CustomerReceiptPreviewDialogState
       bytes: bytes,
       contentType: metadata.contentType,
       fileName: payment.receiptFileName ?? storagePath,
+    );
+  }
+
+  String? _derivedReceiptStoragePath(PaymentReview payment) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final extension = _receiptExtension(payment.receiptFileName);
+    if (uid == null ||
+        extension == null ||
+        !const {'pdf', 'png', 'jpg', 'jpeg'}.contains(extension)) {
+      return null;
+    }
+    return FirestoreStudioSync.receiptStoragePath(
+      customerUid: uid,
+      bookingRef: payment.bookingRef,
+      stage: payment.stage,
+      extension: extension,
     );
   }
 

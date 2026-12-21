@@ -46,10 +46,13 @@ enum CustomerStatus {
   cancelled,
 }
 
-PaymentReview customerPayment(AdminBooking booking) =>
-    booking.deposit.status != PaymentStatus.paid
-    ? booking.deposit
-    : booking.balance;
+PaymentReview customerPayment(AdminBooking booking) {
+  if (booking.requiresFullPayment ||
+      booking.deposit.status != PaymentStatus.paid) {
+    return booking.deposit;
+  }
+  return booking.balance;
+}
 
 CustomerStatus customerStatus(AdminBooking booking) {
   if (booking.deposit.status != PaymentStatus.paid) {
