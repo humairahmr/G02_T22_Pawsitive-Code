@@ -454,7 +454,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     });
   }
 
-  void _confirmBooking(BuildContext context) {
+  Future<void> _confirmBooking(BuildContext context) async {
     final date = _selectedDate;
     if (date == null) return;
     final selectedHour = _selectedHour;
@@ -504,7 +504,10 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         if (widget.packageId != null) 'package': widget.packageId!,
       },
     );
-    context.go(uri.toString());
+    final alternative = await context.push<DateTime>(uri.toString());
+    if (mounted && alternative != null) {
+      _selectDate(DateUtils.dateOnly(alternative));
+    }
   }
 
   Future<void> _searchSarawakLocations() async {
