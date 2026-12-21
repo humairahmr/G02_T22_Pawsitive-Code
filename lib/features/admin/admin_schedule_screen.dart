@@ -168,7 +168,7 @@ class AdminScheduleScreen extends StatefulWidget {
   }) : _customEntries = entries,
        entries = entries ?? sampleScheduleEntries,
        blockedDays = blockedDays ?? sampleBlockedDays,
-       initialDate = initialDate ?? DateTime(2026, 12, 12);
+       initialDate = initialDate ?? DateTime.now();
 
   final List<ScheduleEntry>? _customEntries;
   final List<ScheduleEntry> entries;
@@ -214,7 +214,7 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
     if (widget._customEntries == null) {
       for (final booking in _store.bookings) {
         if (coveredRefs.contains(booking.ref)) continue;
-        final parsed = _parseBookingDate(booking.dateLabel);
+        final parsed = booking.sessionDate;
         if (parsed == null) continue;
         resolved.add(
           ScheduleEntry(
@@ -229,19 +229,6 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
       }
     }
     return resolved;
-  }
-
-  DateTime? _parseBookingDate(String dateLabel) {
-    final parts = dateLabel.trim().split(' ');
-    if (parts.length != 3) return null;
-    final day = int.tryParse(parts[0]);
-    final year = int.tryParse(parts[2]);
-    if (day == null || year == null) return null;
-    final monthIndex = _months.indexWhere(
-      (m) => m.substring(0, 3).toLowerCase() == parts[1].toLowerCase(),
-    );
-    if (monthIndex < 0) return null;
-    return DateTime(year, monthIndex + 1, day);
   }
 
   List<ScheduleEntry> _entriesFor(DateTime d) =>

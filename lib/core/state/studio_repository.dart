@@ -239,9 +239,10 @@ class StudioRepository extends ChangeNotifier
 
       if (version >= 2) {
         if (root['workingHours'] is List) {
-          final days = _readList(root['workingHours'], 'workingHours')
-              .map((item) => DaySchedule.fromJson(_readMap(item, 'day')))
-              .toList();
+          final days = _readList(
+            root['workingHours'],
+            'workingHours',
+          ).map((item) => DaySchedule.fromJson(_readMap(item, 'day'))).toList();
           _workingHours.replaceAll(days, _blockedDays);
         }
         if (root['offers'] is List) {
@@ -254,7 +255,9 @@ class StudioRepository extends ChangeNotifier
         if (root['socialLinks'] is List) {
           _socialLinkStore.replaceAll(
             _readList(root['socialLinks'], 'socialLinks')
-                .map((item) => SocialLink.fromJson(_readMap(item, 'socialLink')))
+                .map(
+                  (item) => SocialLink.fromJson(_readMap(item, 'socialLink')),
+                )
                 .toList(),
           );
         }
@@ -271,16 +274,20 @@ class StudioRepository extends ChangeNotifier
           _savedPackageIds
             ..clear()
             ..addAll(
-              _readList(root['savedPackageIds'], 'savedPackageIds')
-                  .map((item) => _readString(item, 'savedPackageIds[]')),
+              _readList(
+                root['savedPackageIds'],
+                'savedPackageIds',
+              ).map((item) => _readString(item, 'savedPackageIds[]')),
             );
         }
         if (root['savedOfferIds'] is List) {
           _savedOfferIds
             ..clear()
             ..addAll(
-              _readList(root['savedOfferIds'], 'savedOfferIds')
-                  .map((item) => _readString(item, 'savedOfferIds[]')),
+              _readList(
+                root['savedOfferIds'],
+                'savedOfferIds',
+              ).map((item) => _readString(item, 'savedOfferIds[]')),
             );
         }
       }
@@ -323,9 +330,7 @@ class StudioRepository extends ChangeNotifier
   @override
   List<StudioOffer> get liveOffers {
     final now = DateTime.now();
-    return List.unmodifiable(
-      _offerStore.all.where((o) => o.isLiveAt(now)),
-    );
+    return List.unmodifiable(_offerStore.all.where((o) => o.isLiveAt(now)));
   }
 
   @override
@@ -576,11 +581,7 @@ class StudioRepository extends ChangeNotifier
     final duration = Duration(
       minutes: (draft.package.durationHours * 60).round().clamp(30, 480),
     );
-    final available = isSlotAvailable(
-      draft.when,
-      slotTime,
-      duration: duration,
-    );
+    final available = isSlotAvailable(draft.when, slotTime, duration: duration);
     if (!available) {
       return BookingCreationResult.conflict(
         message: 'That time was just taken.',
@@ -601,6 +602,7 @@ class StudioRepository extends ChangeNotifier
         receiptBytes: receiptBytes,
         receiptFileName: receiptFileName,
         customerNameOverride: profile?.name,
+        customerPhone: profile?.phone,
         customerEmailOverride: profile?.email,
       );
       await flush();
@@ -625,6 +627,7 @@ class StudioRepository extends ChangeNotifier
     if (booking == null) {
       throw const DomainRuleException('Booking not found.');
     }
+    booking.validatePayment(stage, nextStatus, receivedAmount);
     final currentPayment = booking.paymentFor(stage);
     StudioRules.assertTransition(
       currentPayment.status,
@@ -679,6 +682,9 @@ class StudioRepository extends ChangeNotifier
     required DateTime receivedAt,
     required String actor,
   }) async {
+    final booking = bookings.byRef(bookingRef);
+    if (booking == null) throw const DomainRuleException('Booking not found.');
+    booking.validateCash(stage, amount);
     await transitionPaymentStatus(
       bookingRef: bookingRef,
       stage: stage,
@@ -706,7 +712,8 @@ class StudioRepository extends ChangeNotifier
           timestamp: now,
           actor: actor,
           action: 'Payment reminder sent',
-          note: 'Reminded ${booking.customerName} for ${booking.current.stageWord}',
+          note:
+              'Reminded ${booking.customerName} for ${booking.current.stageWord}',
         ),
         lastReminderSentAt: now,
       ),
@@ -750,6 +757,7 @@ class StudioRepository extends ChangeNotifier
     final booking = bookings.byRef(ref);
     if (booking == null) return;
     final target = booking.current;
+    booking.validatePayment(target.stage, status, null);
     StudioRules.assertTransition(target.status, status);
     final updated = booking.withPayment(
       target.copyWith(status: status, rejectionNote: note),
@@ -819,6 +827,8 @@ class StudioRepository extends ChangeNotifier
 
   @override
   void updateWorkingHours(List<DaySchedule> days, Set<DateTime> blockedDates) {
+    final error = WorkingHoursStore.validationError(days);
+    if (error != null) throw DomainRuleException(error);
     _blockedDays
       ..clear()
       ..addAll(blockedDates.map(_dayOnly));
@@ -943,6 +953,9 @@ class StudioRepository extends ChangeNotifier
 
   static Map<String, Object?> _adminBookingToJson(AdminBooking booking) => {
     'ref': booking.ref,
+    'customerPhone': booking.customerPhone,
+    'customerUid': booking.customerUid,
+    'sessionAt': booking.sessionAt?.toIso8601String(),
     'customerName': booking.customerName,
     'packageName': booking.packageName,
     'total': booking.total,
@@ -990,6 +1003,7 @@ class StudioRepository extends ChangeNotifier
     'durationHours': package.durationHours,
     'description': package.description,
     'included': package.included,
+    'photos': package.photos.map(base64Encode).toList(),
     'visible': package.visible,
   };
 
@@ -1022,12 +1036,23 @@ class StudioRepository extends ChangeNotifier
     final rawHistory = map['history'];
     final history = rawHistory is List
         ? rawHistory
-            .whereType<Map>()
-            .map((m) => BookingHistoryEntry.fromJson(m.cast<String, Object?>()))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (m) => BookingHistoryEntry.fromJson(m.cast<String, Object?>()),
+              )
+              .toList()
         : const <BookingHistoryEntry>[];
     return AdminBooking(
       ref: _readString(map['ref'], 'booking.ref'),
+      customerUid: _readNullableString(
+        map['customerUid'],
+        'booking.customerUid',
+      ),
+      customerPhone: _readNullableString(
+        map['customerPhone'],
+        'booking.customerPhone',
+      ),
+      sessionAt: _readNullableDate(map['sessionAt'], 'booking.sessionAt'),
       customerName: _readString(map['customerName'], 'booking.customerName'),
       packageName: _readString(map['packageName'], 'booking.packageName'),
       total: _readDouble(map['total'], 'booking.total'),
@@ -1105,6 +1130,10 @@ class StudioRepository extends ChangeNotifier
         map['included'],
         'package.included',
       ).map((item) => _readString(item, 'package.included[]')).toList(),
+      photos: (map['photos'] as List? ?? const [])
+          .whereType<String>()
+          .map(base64Decode)
+          .toList(),
       visible: _readBool(map['visible'], 'package.visible'),
     );
   }

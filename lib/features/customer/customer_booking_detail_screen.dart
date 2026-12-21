@@ -130,9 +130,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                       label: 'Switch to cash',
                       onPressed: onSwitchToCash!,
                     ),
-                  if (!admin.balanceLocked &&
-                      admin.balance.status != PaymentStatus.paid &&
-                      onPayBalance != null)
+                  if (admin.canPayBalance && onPayBalance != null)
                     _ActionButton(
                       label: 'Pay balance',
                       onPressed: onPayBalance!,

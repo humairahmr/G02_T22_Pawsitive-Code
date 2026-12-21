@@ -16,6 +16,8 @@ class AdminBooking {
     required this.balanceDue,
     required this.deposit,
     required this.balance,
+    this.customerPhone,
+    this.sessionAt,
     this.customerUid,
     this.requiresFullPayment = false,
     this.history = const [],
@@ -23,6 +25,91 @@ class AdminBooking {
   });
 
   final String ref;
+  final String? customerPhone;
+  final DateTime? sessionAt;
+
+  // Older saved bookings only have a human-readable date.
+  DateTime? get sessionDate {
+    if (sessionAt != null) return sessionAt;
+    final parts = dateLabel.trim().split(RegExp(r'\s+'));
+    if (parts.length != 3) return null;
+    final day = int.tryParse(parts.first);
+    final year = int.tryParse(parts.last);
+    final month =
+        'jan feb mar apr may jun jul aug sep oct nov dec'
+            .split(' ')
+            .indexOf(parts[1].toLowerCase()) +
+        1;
+    if (day == null || year == null || month == 0 || day < 1) return null;
+    final date = DateTime(year, month, day);
+    return date.month == month ? date : null;
+  }
+
+  static const completionAction = 'Booking completed';
+  bool get isCompleted =>
+      history.any((entry) => entry.action == completionAction);
+
+  bool canCompleteAt(DateTime now) {
+    final start = sessionDate;
+    return isConfirmed && !isCompleted && start != null && !start.isAfter(now);
+  }
+
+  int requiredSen(PaymentStage stage) {
+    final totalSen = StudioRules.toSen(total);
+    final split = StudioRules.paymentBreakdownSen(
+      basePriceSen: totalSen,
+      hasPromo: requiresFullPayment,
+    );
+    if (stage == PaymentStage.deposit) return split.dueNowSen;
+    if (balanceLocked) return split.balanceSen;
+    final paid = StudioRules.toSen(deposit.receivedAmount ?? deposit.amount);
+    return (totalSen - paid).clamp(0, totalSen);
+  }
+
+  bool get canPayBalance =>
+      !balanceLocked &&
+      !requiresFullPayment &&
+      !isCompleted &&
+      requiredSen(PaymentStage.balance) > 0 &&
+      (balance.status == PaymentStatus.unpaid ||
+          balance.status == PaymentStatus.rejected);
+
+  void validatePayment(
+    PaymentStage stage,
+    PaymentStatus status,
+    double? received,
+  ) {
+    if (isCompleted) {
+      throw const DomainRuleException('Booking already completed.');
+    }
+    if (stage == PaymentStage.balance &&
+        (balanceLocked || requiresFullPayment)) {
+      throw const DomainRuleException('Balance payment is unavailable.');
+    }
+    if (status == PaymentStatus.paid &&
+        paymentFor(stage).method == PaymentMethod.cash) {
+      validateCash(stage, received);
+    }
+  }
+
+  void validateCash(PaymentStage stage, double? received) {
+    final minimum = requiredSen(stage);
+    if (received == null ||
+        !received.isFinite ||
+        received <= 0 ||
+        received > total ||
+        received != StudioRules.fromSen(StudioRules.toSen(received))) {
+      throw DomainRuleException(
+        'Enter a valid amount up to ${StudioRules.formatSen(StudioRules.toSen(total))}.',
+      );
+    }
+    if (received < StudioRules.fromSen(minimum)) {
+      throw DomainRuleException(
+        'Cash received must cover ${StudioRules.formatSen(minimum)}.',
+      );
+    }
+  }
+
   final String? customerUid;
   final String customerName;
   final String packageName;
@@ -76,9 +163,23 @@ class AdminBooking {
     BookingHistoryEntry? historyEntry,
   }) {
     final isDeposit = payment.stage == PaymentStage.deposit;
+    var remaining = balance;
+    if (isDeposit &&
+        payment.status == PaymentStatus.paid &&
+        !requiresFullPayment) {
+      final outstanding =
+          StudioRules.toSen(total) -
+          StudioRules.toSen(payment.receivedAmount ?? payment.amount);
+      remaining = balance.copyWith(
+        amount: StudioRules.fromSen(outstanding),
+        status: outstanding == 0 ? PaymentStatus.paid : null,
+      );
+    }
     return AdminBooking(
       ref: ref,
       customerUid: customerUid,
+      customerPhone: customerPhone,
+      sessionAt: sessionAt,
       customerName: customerName,
       packageName: packageName,
       total: total,
@@ -87,7 +188,7 @@ class AdminBooking {
       dueKey: dueKey,
       balanceDue: balanceDue,
       deposit: isDeposit ? payment : deposit,
-      balance: isDeposit ? balance : payment,
+      balance: isDeposit ? remaining : payment,
       requiresFullPayment: requiresFullPayment,
       history: historyEntry == null ? history : [...history, historyEntry],
       lastReminderSentAt: lastReminderSentAt,
@@ -101,6 +202,8 @@ class AdminBooking {
     return AdminBooking(
       ref: ref,
       customerUid: customerUid,
+      customerPhone: customerPhone,
+      sessionAt: sessionAt,
       customerName: customerName,
       packageName: packageName,
       total: total,
@@ -164,7 +267,7 @@ final sampleAdminBookings = <AdminBooking>[
       'Fong',
       _dep,
       _qr,
-      420,
+      700,
       PaymentStatus.pendingVerification,
       receipt: DateTime(2026, 11, 24, 15, 42),
     ),
@@ -173,7 +276,7 @@ final sampleAdminBookings = <AdminBooking>[
       'Fong',
       _bal,
       _qr,
-      980,
+      700,
       PaymentStatus.unpaid,
     ),
   ),
@@ -191,7 +294,7 @@ final sampleAdminBookings = <AdminBooking>[
       'Siti',
       _dep,
       _cash,
-      195,
+      325,
       PaymentStatus.unpaid,
     ),
     balance: _pay(
@@ -199,7 +302,7 @@ final sampleAdminBookings = <AdminBooking>[
       'Siti',
       _bal,
       _cash,
-      455,
+      325,
       PaymentStatus.unpaid,
     ),
   ),
@@ -217,7 +320,7 @@ final sampleAdminBookings = <AdminBooking>[
       'Ros',
       _dep,
       _cash,
-      135,
+      225,
       PaymentStatus.rejected,
       note: 'Deposit was not received.',
     ),
@@ -226,7 +329,7 @@ final sampleAdminBookings = <AdminBooking>[
       'Ros',
       _bal,
       _cash,
-      315,
+      225,
       PaymentStatus.unpaid,
     ),
   ),
@@ -341,9 +444,32 @@ class BookingStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void completeBooking(String ref, DateTime now) {
+    final booking = byRef(ref);
+    if (booking == null || !booking.canCompleteAt(now)) {
+      throw const DomainRuleException(
+        'Only fully paid sessions that have started can be completed.',
+      );
+    }
+    replaceBooking(
+      booking.withHistory(
+        BookingHistoryEntry(
+          timestamp: now,
+          actor: 'Admin',
+          action: AdminBooking.completionAction,
+        ),
+      ),
+    );
+  }
+
   void updatePayment(PaymentReview payment) {
     final i = _bookings.indexWhere((b) => b.ref == payment.bookingRef);
     if (i == -1) return;
+    _bookings[i].validatePayment(
+      payment.stage,
+      payment.status,
+      payment.receivedAmount,
+    );
     _bookings[i] = _bookings[i].withPayment(payment);
     notifyListeners();
   }
@@ -359,6 +485,12 @@ class BookingStore extends ChangeNotifier {
     final i = _bookings.indexWhere((b) => b.ref == ref);
     if (i == -1) return;
     final booking = _bookings[i];
+    if (status == PaymentStatus.paid) {
+      throw const DomainRuleException('Approve each payment separately.');
+    }
+    if (booking.isCompleted) {
+      throw const DomainRuleException('Booking already completed.');
+    }
     _bookings[i] = booking
         .withPayment(booking.deposit.copyWith(status: status))
         .withPayment(booking.balance.copyWith(status: status));

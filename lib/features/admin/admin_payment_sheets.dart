@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../core/domain/studio_rules.dart';
 import '../../theme/design_tokens.dart';
+import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
 import 'admin_payment_status_pill.dart';
 
@@ -185,17 +186,19 @@ InputDecoration _fieldDecoration({Widget? suffix, String? prefixText}) {
 Future<({double amount, DateTime receivedOn})?> showReviewCashSheet(
   BuildContext context, {
   required PaymentReview payment,
+  required AdminBooking booking,
 }) {
   return showModalBottomSheet<({double amount, DateTime receivedOn})>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => _ReviewCashSheet(payment: payment),
+    builder: (_) => _ReviewCashSheet(payment: payment, booking: booking),
   );
 }
 
 class _ReviewCashSheet extends StatefulWidget {
-  const _ReviewCashSheet({required this.payment});
+  const _ReviewCashSheet({required this.payment, required this.booking});
+  final AdminBooking booking;
   final PaymentReview payment;
 
   @override
@@ -204,7 +207,8 @@ class _ReviewCashSheet extends StatefulWidget {
 
 class _ReviewCashSheetState extends State<_ReviewCashSheet> {
   late final TextEditingController _amount = TextEditingController(
-    text: widget.payment.amount.toStringAsFixed(2),
+    text: StudioRules.fromSen(widget.booking.requiredSen(widget.payment.stage))
+        .toStringAsFixed(2),
   );
   DateTime _receivedOn = DateTime.now();
   bool _confirmed = false;
@@ -242,8 +246,17 @@ class _ReviewCashSheetState extends State<_ReviewCashSheet> {
   @override
   Widget build(BuildContext context) {
     final p = widget.payment;
-    final parsed = double.tryParse(_amount.text);
-    final valid = _confirmed && parsed != null && parsed > 0;
+    final raw = _amount.text.trim();
+    final parsed = RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(raw)
+        ? double.tryParse(raw)
+        : null;
+    String? error;
+    try {
+      widget.booking.validatePayment(p.stage, PaymentStatus.paid, parsed);
+    } on DomainRuleException catch (e) {
+      error = e.message;
+    }
+    final valid = _confirmed && parsed != null && error == null;
 
     return SheetFrame(
       title: 'Review ${p.stageWord}',
@@ -259,12 +272,10 @@ class _ReviewCashSheetState extends State<_ReviewCashSheet> {
           TextField(
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-            ],
             onChanged: (_) => setState(() {}),
             style: const TextStyle(color: _dark),
-            decoration: _fieldDecoration(prefixText: 'RM '),
+            decoration: _fieldDecoration(prefixText: 'RM ')
+                .copyWith(errorText: error, errorMaxLines: 2),
           ),
           const SizedBox(height: 16),
           const Text(

@@ -49,7 +49,7 @@ class WorkingHoursStore extends ChangeNotifier {
     DaySchedule(
       slots: [
         TimeSlot(start: '09:00 AM', end: '02:00 PM'),
-        TimeSlot(start: '04:00 AM', end: '06:00 PM'),
+        TimeSlot(start: '04:00 PM', end: '06:00 PM'),
       ],
     ),
     DaySchedule(
@@ -98,9 +98,35 @@ class WorkingHoursStore extends ChangeNotifier {
     if (m == null) return null;
     final h12 = int.parse(m.group(1)!);
     final min = int.parse(m.group(2)!);
+    if (h12 < 1 || h12 > 12 || min > 59) return null;
     final isPm = m.group(3)!.toUpperCase() == 'PM';
     final h24 = (h12 % 12) + (isPm ? 12 : 0);
     return h24 * 60 + min;
+  }
+
+  static String? validationError(List<DaySchedule> days) {
+    if (days.length != 7) return 'Provide hours for all seven days.';
+    for (var i = 0; i < days.length; i++) {
+      final day = days[i];
+      if (day.closed) continue;
+      final name = _dayNames[i];
+      if (day.slots.isEmpty) {
+        return '$name needs a time slot or must be closed.';
+      }
+      final intervals = <(int, int)>[];
+      for (final slot in day.slots) {
+        final start = _parseMinutes(slot.start);
+        final end = _parseMinutes(slot.end);
+        if (start == null || end == null || start >= end) {
+          return '$name must have a valid start time before the end time.';
+        }
+        if (intervals.any((other) => start < other.$2 && end > other.$1)) {
+          return '$name has overlapping time slots. Adjust the hours before saving.';
+        }
+        intervals.add((start, end));
+      }
+    }
+    return null;
   }
 
   void replaceAll(List<DaySchedule> updated, Set<DateTime> blocked) {
@@ -112,6 +138,8 @@ class WorkingHoursStore extends ChangeNotifier {
   }
 
   void update(List<DaySchedule> updated, Set<DateTime> blocked) {
+    final error = validationError(updated);
+    if (error != null) throw ArgumentError(error);
     replaceAll(updated, blocked);
   }
 }
@@ -528,6 +556,7 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     // Show slots of the first selected day
     final primaryIdx = _selectedDays.first;
+    final error = WorkingHoursStore.validationError(_days);
     final primarySchedule = _days[primaryIdx];
 
     return Container(
@@ -662,7 +691,7 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
                     ],
                   ),
                 ),
-            if (!primarySchedule.closed && primarySchedule.slots.isEmpty)
+            if (primarySchedule.slots.isEmpty)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -716,6 +745,14 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
             ),
             const SizedBox(height: 24),
             // ── actions ──────────────────────────────────────────────────
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  error,
+                  style: const TextStyle(color: Color(0xFF9B2C1F)),
+                ),
+              ),
             Row(
               children: [
                 Expanded(
@@ -735,10 +772,12 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () {
-                      widget.onSave(_days, _blocked);
-                      Navigator.of(context).pop();
-                    },
+                    onPressed: error != null
+                        ? null
+                        : () {
+                            widget.onSave(_days, _blocked);
+                            Navigator.of(context).pop();
+                          },
                     style: FilledButton.styleFrom(
                       backgroundColor: DesignTokens.studioYellow,
                       foregroundColor: DesignTokens.cardText,

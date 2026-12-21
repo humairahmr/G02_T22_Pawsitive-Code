@@ -33,12 +33,14 @@ AuthState signedInCustomer() => AuthState()..signInAs(AuthRole.customer);
 Future<void> pumpAppRouter(
   WidgetTester tester, {
   String initialLocation = '/',
+  DateTime? scheduleInitialDate,
   AuthState? auth,
 }) async {
   final authState = auth ?? AuthState();
   final router = createAppRouter(
     authState,
     initialLocation: initialLocation,
+    scheduleInitialDate: scheduleInitialDate,
     enableNetworkMapTiles: false,
   );
   addTearDown(router.dispose);
@@ -930,6 +932,7 @@ void main() {
 
     await pumpAppRouter(
       tester,
+      scheduleInitialDate: DateTime(2026, 12, 12),
       initialLocation: '/admin/dashboard',
       auth: signedInAdmin(),
     );
@@ -956,6 +959,7 @@ void main() {
       await pumpAppRouter(
         tester,
         initialLocation: '/admin/schedule',
+        scheduleInitialDate: DateTime(2026, 12, 12),
         auth: signedInAdmin(),
       );
 
