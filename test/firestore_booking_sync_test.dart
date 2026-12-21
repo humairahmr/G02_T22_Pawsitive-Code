@@ -1,0 +1,258 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pbs_pawsitivecode/core/state/firestore_booking_sync.dart';
+import 'package:pbs_pawsitivecode/core/state/studio_repositories.dart';
+import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
+import 'package:pbs_pawsitivecode/features/admin/models/studio_package.dart';
+import 'package:pbs_pawsitivecode/features/customer/models/my_booking.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> _settle() =>
+    Future<void>.delayed(const Duration(milliseconds: 50));
+
+/// Who is signed in on a pretend phone.
+class _Auth extends ChangeNotifier {
+  _Auth(this.uid, {this.admin = false});
+  String? uid;
+  bool admin;
+  void signOut() {
+    uid = null;
+    admin = false;
+    notifyListeners();
+  }
+}
+
+/// One phone running the app: its own stores, repository and sync.
+class _Phone {
+  _Phone(FakeFirebaseFirestore db, this.auth) {
+    bookings = BookingStore([]);
+    mine = MyBookingStore(payments: bookings, initial: []);
+    repo = StudioRepository(
+      bookings: bookings,
+      packages: PackageStore(samplePackages),
+      customerBookings: mine,
+      initialSchedule: [],
+      blockedDays: [],
+      busyDays: [],
+    );
+    sync = FirestoreBookingSync(
+      repository: repo,
+      firestore: db,
+      currentUid: () => auth.uid,
+      isAdmin: () => auth.admin,
+      authChanges: auth,
+    );
+  }
+
+  final _Auth auth;
+  late final BookingStore bookings;
+  late final MyBookingStore mine;
+  late final StudioRepository repo;
+  late final FirestoreBookingSync sync;
+
+  Future<void> start() async {
+    await repo.load();
+    sync.start();
+    await _settle();
+  }
+
+  Future<void> stop() async {
+    await sync.dispose();
+    repo.dispose();
+    mine.dispose();
+  }
+
+  Future<BookingCreationResult> book(String ref, DateTime when) =>
+      repo.createBookingAtomic(
+        draft: BookingDraft(
+          ref: ref,
+          package: samplePackages.first,
+          when: when,
+        ),
+        method: PaymentMethod.cash,
+      );
+}
+
+void main() {
+  // A Monday at 10:00, inside the default working hours.
+  final slot = DateTime(2027, 1, 4, 10);
+
+  late FakeFirebaseFirestore db;
+  late _Phone alice;
+  late _Phone bob;
+  late _Phone admin;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    db = FakeFirebaseFirestore();
+    alice = _Phone(db, _Auth('alice'));
+    bob = _Phone(db, _Auth('bob'));
+    admin = _Phone(db, _Auth('admin1', admin: true));
+    await alice.start();
+    await bob.start();
+    await admin.start();
+  });
+
+  tearDown(() async {
+    await alice.stop();
+    await bob.stop();
+    await admin.stop();
+  });
+
+  test('a booking is saved with its owner, session and slot lock', () async {
+    final result = await alice.book('BBS-270104-101', slot);
+    expect(result.success, isTrue);
+
+    final doc = await db.collection('bookings').doc('BBS-270104-101').get();
+    expect(doc.data()!['customerUid'], 'alice');
+    expect(doc.data()!['session']['when'], slot.toIso8601String());
+    expect(doc.data()!['total'], samplePackages.first.price);
+    final keys = (doc.data()!['slotKeys'] as List).cast<String>();
+    // Wedding Classic lasts 2 hours, so two hourly locks.
+    expect(keys.length, 2);
+    for (final k in keys) {
+      final lock = await db.collection('slotLocks').doc(k).get();
+      expect(lock.data()!['active'], isTrue);
+    }
+  });
+
+  test('a second customer cannot take the same time', () async {
+    expect((await alice.book('BBS-270104-101', slot)).success, isTrue);
+    await _settle();
+
+    // Bob's phone already knows the slot is taken, from the locks.
+    expect(bob.repo.isSlotAvailable(slot, '10:00 AM'), isFalse);
+
+    // Even if he tries at the same moment, Firestore refuses.
+    final result = await bob.book('BBS-270104-102', slot);
+    expect(result.success, isFalse);
+    expect(result.errorMessage, 'That time was just taken.');
+    expect(bob.bookings.byRef('BBS-270104-102'), isNull);
+    expect(
+      (await db.collection('bookings').doc('BBS-270104-102').get()).exists,
+      isFalse,
+    );
+  });
+
+  test(
+    'each customer only sees their own bookings; the admin sees all',
+    () async {
+      await alice.book('BBS-270104-101', slot);
+      await bob.book('BBS-270105-102', slot.add(const Duration(days: 1)));
+      await _settle();
+
+      expect(alice.bookings.bookings.map((b) => b.ref), ['BBS-270104-101']);
+      expect(bob.bookings.bookings.map((b) => b.ref), ['BBS-270105-102']);
+      expect(admin.bookings.bookings.length, 2);
+      expect(admin.mine.byRef('BBS-270104-101')!.when, slot);
+    },
+  );
+
+  test(
+    'the admin approving a payment shows up on the customer phone',
+    () async {
+      final ref = 'BBS-270104-101';
+      await alice.book(ref, slot);
+      await _settle();
+
+      await admin.repo.recordManualPayment(
+        bookingRef: ref,
+        stage: PaymentStage.deposit,
+        amount: admin.bookings.byRef(ref)!.deposit.amount,
+        receivedAt: DateTime.now(),
+        actor: 'Admin',
+      );
+      await _settle();
+
+      expect(alice.bookings.byRef(ref)!.deposit.status, PaymentStatus.paid);
+      final doc = await db.collection('bookings').doc(ref).get();
+      expect(doc.data()!['deposit']['status'], 'paid');
+    },
+  );
+
+  test('a customer uploading a receipt is saved without the image', () async {
+    final ref = 'BBS-270104-101';
+    await alice.book(ref, slot);
+    await _settle();
+
+    alice.mine.submitPayment(
+      ref,
+      PaymentStage.deposit,
+      PaymentMethod.qrCode,
+      receiptBytes: Uint8List.fromList([1, 2, 3]),
+      receiptFileName: 'receipt.jpg',
+    );
+    await _settle();
+
+    final doc = await db.collection('bookings').doc(ref).get();
+    expect(doc.data()!['deposit']['status'], 'pendingVerification');
+    expect(doc.data()!['deposit']['receiptFileName'], 'receipt.jpg');
+    expect(doc.data()!['deposit'].containsKey('receiptBytes'), isFalse);
+    // The customer's own phone keeps showing the receipt.
+    expect(alice.bookings.byRef(ref)!.deposit.receiptBytes, isNotNull);
+    expect(
+      admin.bookings.byRef(ref)!.deposit.status,
+      PaymentStatus.pendingVerification,
+    );
+  });
+
+  test('cancelling a booking frees the time for others', () async {
+    final ref = 'BBS-270104-101';
+    await alice.book(ref, slot);
+    await _settle();
+
+    admin.repo.cancelBooking(ref);
+    await _settle();
+    await _settle();
+
+    final doc = await db.collection('bookings').doc(ref).get();
+    for (final k in (doc.data()!['slotKeys'] as List).cast<String>()) {
+      final lock = await db.collection('slotLocks').doc(k).get();
+      expect(lock.data()!['active'], isFalse);
+    }
+    expect((await bob.book('BBS-270104-102', slot)).success, isTrue);
+  });
+
+  test('signing out clears the bookings from the phone', () async {
+    await alice.book('BBS-270104-101', slot);
+    await _settle();
+    alice.auth.signOut();
+    await _settle();
+    expect(alice.bookings.bookings, isEmpty);
+  });
+
+  test('the payment screen hold does not block its own booking', () async {
+    // The payment screen holds the slot first, then books it.
+    expect(
+      alice.repo.tryReserveSlot(
+        'BBS-270104-101',
+        slot,
+        '10:00 AM',
+        duration: const Duration(hours: 2),
+      ),
+      isTrue,
+    );
+    // Pressing Pay a second time must not trip over the first hold.
+    expect(
+      alice.repo.tryReserveSlot(
+        'BBS-270104-101',
+        slot,
+        '10:00 AM',
+        duration: const Duration(hours: 2),
+      ),
+      isTrue,
+    );
+    expect((await alice.book('BBS-270104-101', slot)).success, isTrue);
+  });
+
+  test('slot keys cover every hour the session touches', () {
+    final start = DateTime.utc(2027, 1, 4, 2, 30);
+    expect(slotKeysFor(start, start.add(const Duration(minutes: 90))), [
+      '2027-01-04T02',
+      '2027-01-04T03',
+    ]);
+  });
+}

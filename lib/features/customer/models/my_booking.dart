@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/domain/studio_rules.dart';
@@ -208,6 +210,13 @@ class MyBookingStore extends ChangeNotifier {
 
   AdminBooking? paymentsOf(String ref) => payments.byRef(ref);
 
+  /// Removes a booking that could not be saved, from both stores.
+  void remove(String ref) {
+    _mine.removeWhere((b) => b.ref == ref);
+    payments.remove(ref);
+    notifyListeners();
+  }
+
   List<MyBooking> on(DateTime day) =>
       bookings.where((booking) => sameDay(booking.when, day)).toList();
 
@@ -238,11 +247,14 @@ class MyBookingStore extends ChangeNotifier {
         '${(when.year % 100).toString().padLeft(2, '0')}'
         '${when.month.toString().padLeft(2, '0')}'
         '${when.day.toString().padLeft(2, '0')}';
-    var sequence = payments.bookings.length + 10;
+    // Each phone only sees its own customer's bookings, so start from a
+    // random number to keep references from different customers apart.
+    // Firestore still refuses a reference that is already taken.
+    var sequence = 100 + _refRandom.nextInt(900);
     String ref;
     do {
       ref = 'BBS-$date-${sequence.toString().padLeft(3, '0')}';
-      sequence++;
+      sequence = sequence >= 999 ? 100 : sequence + 1;
     } while (payments.byRef(ref) != null);
     return ref;
   }
@@ -380,5 +392,7 @@ class MyBookingStore extends ChangeNotifier {
     super.dispose();
   }
 }
+
+final _refRandom = Random();
 
 final myBookingStore = MyBookingStore();

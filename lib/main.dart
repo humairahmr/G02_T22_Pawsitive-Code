@@ -5,25 +5,69 @@ import 'core/state/studio_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+
+import 'core/state/firestore_booking_sync.dart';
+import 'core/state/firestore_package_sync.dart';
+import 'core/state/firestore_studio_config_sync.dart';
+import 'features/admin/admin_offers_screen.dart';
+import 'features/admin/admin_social_media_screen.dart';
+import 'features/admin/admin_working_hours_screen.dart';
 
 import 'features/auth/admin_auth_screen.dart' show demoEnabled;
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (kDebugMode && const bool.fromEnvironment('ADMIN_DEMO', defaultValue: true)) {
+  if (kDebugMode &&
+      const bool.fromEnvironment('ADMIN_DEMO', defaultValue: true)) {
     demoEnabled = true;
     runApp(const BlackboxStudioApp());
     return;
   }
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
   } catch (e) {
     debugPrint('Firebase initialization skipped: $e');
   }
   await studioRepository.load();
+  _startFirestoreSync();
   runApp(const BlackboxStudioApp());
+}
+
+/// Connects the app's data to Firestore. Skipped when Firebase didn't start
+/// (for example in tests), so the app still works from local data.
+void _startFirestoreSync() {
+  if (Firebase.apps.isEmpty) return;
+  FirestorePackageSync(
+    store: studioRepository.packages,
+    firestore: FirebaseFirestore.instance,
+    isAdmin: () => authState.isAdmin,
+    authChanges: authState,
+  ).start();
+  FirestoreBookingSync(
+    repository: studioRepository,
+    firestore: FirebaseFirestore.instance,
+    currentUid: () => authState.uid,
+    isAdmin: () => authState.isAdmin,
+    authChanges: authState,
+  ).start();
+  FirestoreStudioConfigSync(
+    firestore: FirebaseFirestore.instance,
+    offers: OfferStore.instance,
+    socialLinks: SocialLinkStore.instance,
+    workingHours: WorkingHoursStore.instance,
+    contact: ContactBinding(
+      read: () => studioRepository.studioContact,
+      write: studioRepository.updateStudioContact,
+      changes: studioRepository,
+    ),
+    isAdmin: () => authState.isAdmin,
+    authChanges: authState,
+  ).start();
 }
 
 class BlackboxStudioApp extends StatelessWidget {
