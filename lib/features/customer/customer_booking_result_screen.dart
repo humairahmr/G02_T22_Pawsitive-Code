@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
+import '../admin/models/admin_booking.dart';
 import '../admin/models/payment_review.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
@@ -37,7 +38,27 @@ class CustomerBookingResultScreen extends StatelessWidget {
           );
         }
         final p = admin.paymentFor(stage);
-        final pending = p.status == PaymentStatus.pendingVerification;
+        final bookingStatus = customerStatus(admin);
+        final title = switch (bookingStatus) {
+          CustomerStatus.confirmed => 'Booking confirmed',
+          CustomerStatus.pendingVerification => 'Booking submitted',
+          CustomerStatus.paymentDue => 'Booking reserved',
+          CustomerStatus.rejected => 'Payment needs attention',
+          CustomerStatus.cancelled => 'Booking cancelled',
+        };
+        final icon = switch (bookingStatus) {
+          CustomerStatus.confirmed => Icons.check_circle_outline,
+          CustomerStatus.pendingVerification => Icons.schedule,
+          CustomerStatus.paymentDue => Icons.payments_outlined,
+          CustomerStatus.rejected => Icons.error_outline,
+          CustomerStatus.cancelled => Icons.cancel_outlined,
+        };
+        final amountLabel = switch (p.status) {
+          PaymentStatus.paid => 'Amount paid',
+          PaymentStatus.pendingVerification => 'Amount submitted',
+          PaymentStatus.unpaid || PaymentStatus.rejected => 'Amount due',
+          PaymentStatus.cancelled => 'Amount',
+        };
 
         return Scaffold(
           backgroundColor: DesignTokens.background,
@@ -63,7 +84,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                           radius: 80,
                           backgroundColor: DesignTokens.studioYellow,
                           child: Icon(
-                            pending ? Icons.schedule : Icons.payments_outlined,
+                            icon,
                             size: 80,
                             color: DesignTokens.cardText,
                           ),
@@ -71,7 +92,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
                       Text(
-                        pending ? 'Booking submitted' : 'Booking reserved',
+                        title,
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.headlineMedium
                             ?.copyWith(fontSize: 42),
@@ -79,18 +100,12 @@ class CustomerBookingResultScreen extends StatelessWidget {
                       const SizedBox(height: 14),
                       Center(
                         child: CustomerStatusPill(
-                          status: pending
-                              ? CustomerStatus.pendingVerification
-                              : CustomerStatus.paymentDue,
+                          status: customerStatus(admin),
                         ),
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        pending
-                            ? 'We’ll verify your receipt within 24 hours. '
-                                  'You’ll get an email and SMS once it’s approved.'
-                            : 'Your slot is held. Pay ${formatRm(p.amount)} in person '
-                                  'when you arrive. We’ll email and SMS a reminder.',
+                        _confirmationMessage(admin, p),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white70,
@@ -113,15 +128,31 @@ class CustomerBookingResultScreen extends StatelessWidget {
                                   '${dayLabel(mine.when)} · ${timeLabel(mine.when)}',
                             ),
                             KeyValueRow(
+                              label: 'Payment stage',
+                              value: p.stageLabel,
+                            ),
+                            KeyValueRow(
                               label: 'Payment method',
                               value: p.methodLabel,
                             ),
                             const Divider(height: 24, color: Color(0xFFE0E0E0)),
                             KeyValueRow(
-                              label: pending ? 'Amount paid' : 'Amount due',
-                              value: formatRm(p.amount),
+                              label: amountLabel,
+                              value: moneyWithCents(p.amount),
                               big: true,
                             ),
+                            PaymentChip(status: p.status),
+                            if (p.receiptBytes != null ||
+                                p.receiptStoragePath != null ||
+                                p.receiptFileName != null) ...[
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    showCustomerReceiptPreview(context, p),
+                                icon: const Icon(Icons.receipt_long_outlined),
+                                label: const Text('View uploaded receipt'),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -173,5 +204,50 @@ class CustomerBookingResultScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  String _confirmationMessage(AdminBooking booking, PaymentReview payment) {
+    if (booking.isConfirmed) {
+      return 'Your booking is fully paid. No further payment is due.';
+    }
+    if (payment.status == PaymentStatus.pendingVerification) {
+      return 'We’ll verify your ${payment.stageWord} receipt within 24 hours. '
+          'You’ll get an email and SMS once it’s approved.';
+    }
+    if (payment.status == PaymentStatus.paid) {
+      if (booking.balance.status == PaymentStatus.pendingVerification) {
+        return 'Your ${payment.stageWord} payment is approved. '
+            'Your balance payment is pending verification.';
+      }
+      if (booking.balance.status == PaymentStatus.rejected) {
+        return 'Your ${payment.stageWord} payment is approved. '
+            'The balance payment was rejected. View booking details for next steps.';
+      }
+      if (booking.balance.status == PaymentStatus.cancelled) {
+        return 'Your ${payment.stageWord} payment is approved. '
+            'The balance payment was cancelled. View booking details for next steps.';
+      }
+      if (booking.balance.amount > 0) {
+        return 'Your ${payment.stageWord} payment is approved. '
+            'The remaining balance of ${moneyWithCents(booking.balance.amount)} '
+            'is still due.';
+      }
+      return 'Your ${payment.stageWord} payment is approved.';
+    }
+    if (payment.status == PaymentStatus.unpaid &&
+        payment.method == PaymentMethod.cash) {
+      return 'Your slot is held. Pay ${moneyWithCents(payment.amount)} in person '
+          'when you arrive. We’ll email and SMS a reminder.';
+    }
+    if (payment.status == PaymentStatus.rejected) {
+      return 'Your ${payment.stageWord} payment was rejected. '
+          'View booking details for next steps.';
+    }
+    if (payment.status == PaymentStatus.cancelled) {
+      return 'Your ${payment.stageWord} payment was cancelled. '
+          'View booking details for next steps.';
+    }
+    return 'This ${payment.stageWord} payment is not recorded as paid. '
+        'View booking details for next steps.';
   }
 }

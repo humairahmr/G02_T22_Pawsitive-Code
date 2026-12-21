@@ -1050,6 +1050,7 @@ class StudioRepository extends ChangeNotifier
     'status': payment.status.name,
     'receiptUploadedAt': payment.receiptUploadedAt?.toIso8601String(),
     'receiptFileName': payment.receiptFileName,
+    'receiptStoragePath': payment.receiptStoragePath,
     'receiptBytes': payment.receiptBytes == null
         ? null
         : base64Encode(payment.receiptBytes!),
@@ -1162,6 +1163,10 @@ class StudioRepository extends ChangeNotifier
       receiptFileName: _readNullableString(
         map['receiptFileName'],
         'receiptFileName',
+      ),
+      receiptStoragePath: _readNullableString(
+        map['receiptStoragePath'],
+        'receiptStoragePath',
       ),
       receiptBytes: receiptBytes == null ? null : base64Decode(receiptBytes),
       receivedAmount: _readNullableDouble(

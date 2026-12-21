@@ -108,14 +108,27 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                       style: const TextStyle(color: customerRed),
                     ),
                   ],
-                  if (payment.receiptFileName != null) ...[
+                  if (payment.receiptBytes != null ||
+                      payment.receiptStoragePath != null ||
+                      payment.receiptFileName != null) ...[
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: payment.receiptBytes == null
-                          ? null
-                          : () => _showReceipt(context, payment),
+                      onPressed: () =>
+                          showCustomerReceiptPreview(context, payment),
                       icon: const Icon(Icons.receipt_long_outlined),
                       label: const Text('View uploaded receipt'),
+                    ),
+                  ],
+                  if (payment.stage != PaymentStage.deposit &&
+                      (admin.deposit.receiptFileName != null ||
+                          admin.deposit.receiptBytes != null ||
+                          admin.deposit.receiptStoragePath != null)) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          showCustomerReceiptPreview(context, admin.deposit),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: const Text('View deposit receipt'),
                     ),
                   ],
                   if (payment.status == PaymentStatus.rejected &&
@@ -141,53 +154,6 @@ class CustomerBookingDetailScreen extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-
-  void _showReceipt(BuildContext context, PaymentReview payment) {
-    final bytes = payment.receiptBytes;
-    if (bytes == null) return;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: DesignTokens.background,
-        child: SizedBox(
-          height: MediaQuery.sizeOf(dialogContext).height * .75,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        payment.receiptFileName ?? 'Receipt',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      icon: const Icon(Icons.close, color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: InteractiveViewer(
-                  minScale: .5,
-                  maxScale: 5,
-                  child: Center(
-                    child: Image.memory(bytes, fit: BoxFit.contain),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
