@@ -14,6 +14,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
     this.onReupload,
     this.onSwitchToCash,
     this.onPayBalance,
+    this.receiptPdfDocumentLoader,
   });
 
   final String bookingRef;
@@ -21,6 +22,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
   final VoidCallback? onReupload;
   final VoidCallback? onSwitchToCash;
   final VoidCallback? onPayBalance;
+  final CustomerReceiptPdfLoader? receiptPdfDocumentLoader;
 
   MyBookingStore get _store => store ?? studioRepository.customerBookings;
 
@@ -113,8 +115,11 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                       payment.receiptFileName != null) ...[
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: () =>
-                          showCustomerReceiptPreview(context, payment),
+                      onPressed: () => showCustomerReceiptPreview(
+                        context,
+                        payment,
+                        pdfDocumentLoader: receiptPdfDocumentLoader,
+                      ),
                       icon: const Icon(Icons.receipt_long_outlined),
                       label: const Text('View uploaded receipt'),
                     ),
@@ -125,8 +130,11 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                           admin.deposit.receiptStoragePath != null)) ...[
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: () =>
-                          showCustomerReceiptPreview(context, admin.deposit),
+                      onPressed: () => showCustomerReceiptPreview(
+                        context,
+                        admin.deposit,
+                        pdfDocumentLoader: receiptPdfDocumentLoader,
+                      ),
                       icon: const Icon(Icons.receipt_long_outlined),
                       label: const Text('View deposit receipt'),
                     ),

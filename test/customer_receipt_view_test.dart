@@ -263,17 +263,21 @@ void main() {
         home: CustomerBookingDetailScreen(
           bookingRef: booking.ref,
           store: store,
+          receiptPdfDocumentLoader: (_) =>
+              Future<PdfDocument>.error(const FormatException('invalid PDF')),
         ),
       ),
     );
     await tester.ensureVisible(find.text('View uploaded receipt'));
     await tester.tap(find.text('View uploaded receipt'));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.byType(PdfView), findsOneWidget);
     expect(find.byType(Image), findsNothing);
-    expect(find.text('Invalid image data'), findsNothing);
+    expect(
+      find.text('This PDF receipt is corrupted or could not be opened.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('booking result reopens a PDF receipt without image decoding', (
@@ -300,17 +304,20 @@ void main() {
         home: CustomerBookingResultScreen(
           bookingRef: booking.ref,
           store: store,
+          receiptPdfDocumentLoader: (_) async => _EmptyPdfDocument(),
         ),
       ),
     );
     await tester.ensureVisible(find.text('View uploaded receipt'));
     await tester.tap(find.text('View uploaded receipt'));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.byType(PdfView), findsOneWidget);
     expect(find.byType(Image), findsNothing);
-    expect(find.text('Invalid image data'), findsNothing);
+    expect(
+      find.byKey(const Key('pdfx.root.success.test-receipt')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('corrupted image receipt shows a friendly preview error', (
@@ -563,4 +570,24 @@ MyBookingStore _storeFor(AdminBooking booking) {
     payments: payments,
     initial: [MyBooking(ref: booking.ref, when: DateTime(2026, 12, 1, 10))],
   );
+}
+
+class _EmptyPdfDocument extends PdfDocument {
+  _EmptyPdfDocument()
+    : super(sourceName: 'test', id: 'test-receipt', pagesCount: 0);
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<PdfPage> getPage(
+    int pageNumber, {
+    bool autoCloseAndroid = false,
+  }) async => throw StateError('Empty test document has no pages.');
+
+  @override
+  bool operator ==(Object other) => identical(this, other);
+
+  @override
+  int get hashCode => identityHashCode(this);
 }

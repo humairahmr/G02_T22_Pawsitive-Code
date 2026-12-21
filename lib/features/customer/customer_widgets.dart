@@ -17,6 +17,10 @@ const mutedText = Color(0xFF858585);
 const _acceptedReceiptFormats =
     'Accepted payment receipt formats: PDF, PNG and JPG/JPEG.';
 
+typedef CustomerReceiptPdfLoader = Future<PdfDocument> Function(
+  Uint8List bytes,
+);
+
 void showSoon(BuildContext context, String what) {
   ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text('$what will be connected later.')));
@@ -137,17 +141,28 @@ String? _receiptExtension(String? source) {
   return dot < 0 ? null : name.substring(dot + 1).toLowerCase();
 }
 
-void showCustomerReceiptPreview(BuildContext context, PaymentReview payment) {
+void showCustomerReceiptPreview(
+  BuildContext context,
+  PaymentReview payment, {
+  CustomerReceiptPdfLoader? pdfDocumentLoader,
+}) {
   showDialog<void>(
     context: context,
-    builder: (_) => _CustomerReceiptPreviewDialog(payment: payment),
+    builder: (_) => _CustomerReceiptPreviewDialog(
+      payment: payment,
+      pdfDocumentLoader: pdfDocumentLoader ?? PdfDocument.openData,
+    ),
   );
 }
 
 class _CustomerReceiptPreviewDialog extends StatefulWidget {
-  const _CustomerReceiptPreviewDialog({required this.payment});
+  const _CustomerReceiptPreviewDialog({
+    required this.payment,
+    required this.pdfDocumentLoader,
+  });
 
   final PaymentReview payment;
+  final CustomerReceiptPdfLoader pdfDocumentLoader;
 
   @override
   State<_CustomerReceiptPreviewDialog> createState() =>
@@ -263,6 +278,7 @@ class _CustomerReceiptPreviewDialogState
                 return _CustomerReceiptRenderer(
                   bytes: receipt.bytes,
                   fileType: fileType,
+                  pdfDocumentLoader: widget.pdfDocumentLoader,
                 );
               },
             ),
@@ -286,10 +302,15 @@ class _CustomerReceiptData {
 }
 
 class _CustomerReceiptRenderer extends StatefulWidget {
-  const _CustomerReceiptRenderer({required this.bytes, required this.fileType});
+  const _CustomerReceiptRenderer({
+    required this.bytes,
+    required this.fileType,
+    required this.pdfDocumentLoader,
+  });
 
   final Uint8List bytes;
   final String fileType;
+  final CustomerReceiptPdfLoader pdfDocumentLoader;
 
   @override
   State<_CustomerReceiptRenderer> createState() =>
@@ -304,7 +325,7 @@ class _CustomerReceiptRendererState extends State<_CustomerReceiptRenderer> {
     super.initState();
     if (widget.fileType == 'pdf') {
       _pdfController = PdfController(
-        document: PdfDocument.openData(widget.bytes),
+        document: widget.pdfDocumentLoader(widget.bytes),
       );
     }
   }

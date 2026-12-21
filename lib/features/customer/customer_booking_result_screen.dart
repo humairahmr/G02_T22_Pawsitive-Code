@@ -15,6 +15,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
     this.onViewBooking,
     this.onHome,
     this.store,
+    this.receiptPdfDocumentLoader,
   });
 
   final String bookingRef;
@@ -22,6 +23,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
   final VoidCallback? onViewBooking;
   final VoidCallback? onHome;
   final MyBookingStore? store;
+  final CustomerReceiptPdfLoader? receiptPdfDocumentLoader;
 
   @override
   Widget build(BuildContext context) {
@@ -147,8 +149,11 @@ class CustomerBookingResultScreen extends StatelessWidget {
                                 p.receiptFileName != null) ...[
                               const SizedBox(height: 12),
                               OutlinedButton.icon(
-                                onPressed: () =>
-                                    showCustomerReceiptPreview(context, p),
+                                onPressed: () => showCustomerReceiptPreview(
+                                  context,
+                                  p,
+                                  pdfDocumentLoader: receiptPdfDocumentLoader,
+                                ),
                                 icon: const Icon(Icons.receipt_long_outlined),
                                 label: const Text('View uploaded receipt'),
                               ),
