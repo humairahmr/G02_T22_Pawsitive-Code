@@ -397,6 +397,11 @@ class BookingStore extends ChangeNotifier {
 
   final List<AdminBooking> _bookings;
 
+  /// Called after an existing booking changes (payment, approval, reminder,
+  /// cancellation...), with the version before and after. Used to save the
+  /// change to Firestore. New bookings are saved by `createBookingAtomic`.
+  void Function(AdminBooking before, AdminBooking after)? onUpdated;
+
   List<AdminBooking> get bookings => List.unmodifiable(_bookings);
 
   /// Customers who paid both deposit and balance.
@@ -437,10 +442,19 @@ class BookingStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Replaces the whole list, for example with what Firestore sent.
+  /// Does not call [onUpdated].
   void replaceAll(List<AdminBooking> bookings) {
     _bookings
       ..clear()
       ..addAll(bookings);
+    notifyListeners();
+  }
+
+  /// Removes a booking that could not be saved (for example, someone else
+  /// took the slot first).
+  void remove(String ref) {
+    _bookings.removeWhere((b) => b.ref == ref);
     notifyListeners();
   }
 
@@ -470,15 +484,19 @@ class BookingStore extends ChangeNotifier {
       payment.status,
       payment.receivedAmount,
     );
+    final before = _bookings[i];
     _bookings[i] = _bookings[i].withPayment(payment);
     notifyListeners();
+    onUpdated?.call(before, _bookings[i]);
   }
 
   void replaceBooking(AdminBooking updated) {
     final i = _bookings.indexWhere((b) => b.ref == updated.ref);
     if (i == -1) return;
+    final before = _bookings[i];
     _bookings[i] = updated;
     notifyListeners();
+    onUpdated?.call(before, updated);
   }
 
   void setStatus(String ref, PaymentStatus status) {
@@ -495,6 +513,7 @@ class BookingStore extends ChangeNotifier {
         .withPayment(booking.deposit.copyWith(status: status))
         .withPayment(booking.balance.copyWith(status: status));
     notifyListeners();
+    onUpdated?.call(booking, _bookings[i]);
   }
 }
 

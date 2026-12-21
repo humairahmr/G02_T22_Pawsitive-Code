@@ -6,7 +6,12 @@ service firebase.storage {
     }
 
     function isAdmin() {
-      return isSignedIn() && request.auth.token.role == 'admin';
+      // Same admin check as firestore.rules: a custom claim OR role: "admin"
+      // in the user's Firestore profile.
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
     }
 
     match /receipts/{uid}/{bookingRef}/{fileName} {

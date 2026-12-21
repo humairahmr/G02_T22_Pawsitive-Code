@@ -69,6 +69,20 @@ class _SlotReservation {
   final DateTime end;
 }
 
+/// A time slot held by a booking, as stored in Firestore `slotLocks`.
+@immutable
+class RemoteSlotLock {
+  const RemoteSlotLock({
+    required this.bookingRef,
+    required this.start,
+    required this.end,
+  });
+
+  final String bookingRef;
+  final DateTime start;
+  final DateTime end;
+}
+
 class StudioRepository extends ChangeNotifier
     implements
         BookingRepository,
@@ -180,6 +194,23 @@ class StudioRepository extends ChangeNotifier
   final Set<String> _savedPackageIds = {};
   final Set<String> _savedOfferIds = {};
   final Map<String, _SlotReservation> _reservations = {};
+
+  /// Saves a new booking to Firestore. Returns null when it worked, or a
+  /// message when the slot was taken on another phone. Set by
+  /// `FirestoreBookingSync`; null when Firebase isn't running.
+  Future<String?> Function(String bookingRef, Duration duration)?
+  remoteCreateBooking;
+
+  /// Time slots other customers have booked (from Firestore `slotLocks`).
+  /// A customer's phone can't read other customers' bookings, so this is how
+  /// it knows a slot is taken.
+  List<RemoteSlotLock> _remoteLocks = const [];
+
+  void setRemoteSlotLocks(List<RemoteSlotLock> locks) {
+    _remoteLocks = List.unmodifiable(locks);
+    notifyListeners();
+  }
+
   BookingDraft? _activeBookingDraft;
 
   BookingDraft? get activeBookingDraft => _activeBookingDraft;
@@ -533,6 +564,13 @@ class StudioRepository extends ChangeNotifier
       }
     }
 
+    for (final lock in _remoteLocks) {
+      if (lock.bookingRef == excludeBookingRef) continue;
+      // Bookings this phone already knows about were checked above.
+      if (customerBookings.byRef(lock.bookingRef) != null) continue;
+      if (_overlaps(start, end, lock.start, lock.end)) return false;
+    }
+
     for (final reservation in _reservations.entries) {
       if (reservation.key == excludeBookingRef) continue;
       if (_overlaps(
@@ -581,7 +619,14 @@ class StudioRepository extends ChangeNotifier
     final duration = Duration(
       minutes: (draft.package.durationHours * 60).round().clamp(30, 480),
     );
-    final available = isSlotAvailable(draft.when, slotTime, duration: duration);
+    // Ignore the hold the payment screen placed on this slot for this same
+    // booking, otherwise the booking blocks itself.
+    final available = isSlotAvailable(
+      draft.when,
+      slotTime,
+      duration: duration,
+      excludeBookingRef: draft.ref,
+    );
     if (!available) {
       return BookingCreationResult.conflict(
         message: 'That time was just taken.',
@@ -605,6 +650,21 @@ class StudioRepository extends ChangeNotifier
         customerPhone: profile?.phone,
         customerEmailOverride: profile?.email,
       );
+      final remote = remoteCreateBooking;
+      if (remote != null) {
+        final problem = await remote(draft.ref, duration);
+        if (problem != null) {
+          customerBookings.remove(draft.ref);
+          return BookingCreationResult.conflict(
+            message: problem,
+            alternatives: findNearestAvailableDates(
+              draft.when,
+              timeSlot: slotTime,
+              duration: duration,
+            ),
+          );
+        }
+      }
       await flush();
       return BookingCreationResult.ok(draft.ref);
     } finally {
@@ -733,7 +793,8 @@ class StudioRepository extends ChangeNotifier
       date,
       timeSlot,
       duration: duration,
-      excludeBookingRef: excludeBookingRef,
+      // A hold never blocks itself (e.g. when the customer presses Pay again).
+      excludeBookingRef: excludeBookingRef ?? reservationId,
       enforceWorkingHours: enforceWorkingHours,
     )) {
       return false;
@@ -950,6 +1011,15 @@ class StudioRepository extends ChangeNotifier
     'savedPackageIds': _savedPackageIds.toList(),
     'savedOfferIds': _savedOfferIds.toList(),
   };
+
+  /// The same format the app uses to save bookings on the phone, reused for
+  /// Firestore.
+  static Map<String, Object?> bookingToJson(AdminBooking booking) =>
+      _adminBookingToJson(booking);
+
+  /// Reads a booking saved with [bookingToJson].
+  static AdminBooking bookingFromJson(Object? value) =>
+      _readAdminBooking(value);
 
   static Map<String, Object?> _adminBookingToJson(AdminBooking booking) => {
     'ref': booking.ref,

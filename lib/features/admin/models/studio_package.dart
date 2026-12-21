@@ -117,12 +117,20 @@ const samplePackages = <StudioPackage>[
   ),
 ];
 
-/// Holds packages in memory. Replace with real backend calls later.
+/// Holds packages in memory. When Firebase is running,
+/// `FirestorePackageSync` keeps this list in step with Firestore.
 class PackageStore extends ChangeNotifier {
   PackageStore([List<StudioPackage>? initial])
     : _packages = List.of(initial ?? samplePackages);
 
   final List<StudioPackage> _packages;
+
+  /// Called after the admin adds or edits a package, with the version before
+  /// the change (null when it is new). Used to save the change to Firestore.
+  void Function(StudioPackage? before, StudioPackage after)? onSaved;
+
+  /// Called after the admin deletes a package.
+  void Function(String id)? onDeleted;
 
   List<StudioPackage> get packages => List.unmodifiable(_packages);
 
@@ -138,13 +146,16 @@ class PackageStore extends ChangeNotifier {
   void add(StudioPackage package) {
     _packages.add(package);
     notifyListeners();
+    onSaved?.call(null, package);
   }
 
   void update(StudioPackage package) {
     final i = _packages.indexWhere((p) => p.id == package.id);
     if (i == -1) return;
+    final before = _packages[i];
     _packages[i] = package;
     notifyListeners();
+    onSaved?.call(before, package);
   }
 
   void setVisible(String id, bool visible) {
@@ -155,8 +166,11 @@ class PackageStore extends ChangeNotifier {
   void delete(String id) {
     _packages.removeWhere((p) => p.id == id);
     notifyListeners();
+    onDeleted?.call(id);
   }
 
+  /// Replaces the whole list, for example with what Firestore sent.
+  /// Does not call [onSaved] or [onDeleted].
   void replaceAll(List<StudioPackage> packages) {
     _packages
       ..clear()

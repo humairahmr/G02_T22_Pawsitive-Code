@@ -16,6 +16,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // A customer may move a payment stage from unpaid/rejected to
+    // pendingVerification (receipt uploaded) or unpaid (switched to cash),
+    // without changing the amount. Unchanged stages always pass.
+    function customerPaymentChangeOk(stage) {
+      let before = resource.data[stage];
+      let after = request.resource.data[stage];
+      return after == before || (
+        before.status in ['unpaid', 'rejected']
+        && after.status in ['unpaid', 'pendingVerification']
+        && after.amount == before.amount
+      );
+    }
+
     // User profiles: users can read/write own profile but NEVER modify `role`.
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
@@ -32,15 +45,38 @@ service cloud.firestore {
 
     // Bookings: customer reads own; only valid initial statuses allowed on create.
     match /bookings/{bookingRef} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.customerUid == request.auth.uid);
+      // Reading a booking number that doesn't exist yet is allowed, so the
+      // app can check a new number is free before using it.
+      allow read: if isAdmin() || (isSignedIn() && (
+        resource == null || resource.data.customerUid == request.auth.uid
+      ));
       allow create: if isSignedIn()
         && request.resource.data.customerUid == request.auth.uid
         && request.resource.data.total is number
         && request.resource.data.total > 0
         && request.resource.data.deposit.status in ['unpaid', 'pendingVerification']
-        && request.resource.data.deposit.status != 'paid'
-        && request.resource.data.balance.status != 'paid';
-      allow update: if isAdmin();
+        // The balance starts unpaid, except for promo bookings that are paid
+        // in full upfront and so have no balance (amount 0).
+        && (request.resource.data.balance.status == 'unpaid' || (
+          request.resource.data.balance.status == 'paid'
+          && request.resource.data.balance.amount == 0
+          && request.resource.data.requiresFullPayment == true
+        ));
+      // Admin can update anything. A customer can only touch the payment
+      // parts of their own booking: upload a receipt (-> pendingVerification)
+      // or switch to cash (-> unpaid). They can never mark it paid or change
+      // the amount.
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.customerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['deposit', 'balance', 'history', 'updatedAt'])
+        // The history can only grow, never be rewritten.
+        && request.resource.data.get('history', []).hasAll(resource.data.get('history', []))
+        && request.resource.data.get('history', []).size() >= resource.data.get('history', []).size()
+        && customerPaymentChangeOk('deposit')
+        && customerPaymentChangeOk('balance')
+      );
       allow delete: if false;
 
       // Append-only payment/status history log.
@@ -49,18 +85,43 @@ service cloud.firestore {
           isSignedIn() &&
           get(/databases/$(database)/documents/bookings/$(bookingRef)).data.customerUid == request.auth.uid
         );
+        // getAfter() so the entry can be written in the same transaction
+        // that creates the booking.
         allow create: if isAdmin() || (
           isSignedIn() &&
-          get(/databases/$(database)/documents/bookings/$(bookingRef)).data.customerUid == request.auth.uid
+          getAfter(/databases/$(database)/documents/bookings/$(bookingRef)).data.customerUid == request.auth.uid
         );
         allow update, delete: if false;
       }
+    }
+
+    // Slot locks stop two customers booking the same hour. A customer can
+    // claim a free slot only for a booking they create in the same
+    // transaction. Only admins can release (cancel) a lock.
+    match /slotLocks/{slotKey} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.active == true
+        && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.bookingRef)).data.customerUid == request.auth.uid;
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.active == false
+        && request.resource.data.active == true
+        && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.bookingRef)).data.customerUid == request.auth.uid
+      );
+      allow delete: if isAdmin();
     }
 
     // Public catalog & studio configuration: anyone reads, only admin writes.
     match /packages/{id} {
       allow read: if true;
       allow write: if isAdmin();
+
+      // Package photos, one per document (a document holds at most 1 MB).
+      match /photos/{index} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
     }
 
     match /offers/{id} {
