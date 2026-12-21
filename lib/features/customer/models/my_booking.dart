@@ -253,6 +253,7 @@ class MyBookingStore extends ChangeNotifier {
     Uint8List? receiptBytes,
     String? receiptFileName,
     String? customerNameOverride,
+    String? customerPhone,
     String? customerEmailOverride,
   }) {
     final name = customerNameOverride ?? customerName;
@@ -303,6 +304,8 @@ class MyBookingStore extends ChangeNotifier {
     payments.add(
       AdminBooking(
         ref: draft.ref,
+        customerPhone: customerPhone,
+        sessionAt: draft.when,
         customerName: name,
         packageName: draft.package.name,
         total: draft.total,
@@ -338,6 +341,9 @@ class MyBookingStore extends ChangeNotifier {
   }) {
     final booking = payments.byRef(ref);
     if (booking == null) return;
+    if (stage == PaymentStage.balance && !booking.canPayBalance) {
+      throw const DomainRuleException('Balance payment is unavailable.');
+    }
     final previous = booking.paymentFor(stage);
     final now = DateTime.now();
     final updated = PaymentReview(

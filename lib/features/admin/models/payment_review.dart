@@ -77,6 +77,7 @@ class PaymentReview {
   String get methodLabel => method == PaymentMethod.cash ? 'Cash' : 'QR Code';
 
   PaymentReview copyWith({
+    double? amount,
     PaymentStatus? status,
     PaymentMethod? method,
     DateTime? receiptUploadedAt,
@@ -94,7 +95,7 @@ class PaymentReview {
       email: email,
       method: method ?? this.method,
       stage: stage,
-      amount: amount,
+      amount: amount ?? this.amount,
       status: status ?? this.status,
       receiptUploadedAt: clearReceipt
           ? null

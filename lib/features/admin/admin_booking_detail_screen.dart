@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/domain/studio_rules.dart';
@@ -114,7 +115,8 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
         PaymentStatus.rejected => 'Booking rejected & calendar slot freed',
         PaymentStatus.cancelled => 'Booking cancelled & calendar slot freed',
         PaymentStatus.unpaid => 'Requested a new receipt from customer',
-        PaymentStatus.pendingVerification => '${next.stageLabel} status updated',
+        PaymentStatus.pendingVerification =>
+          '${next.stageLabel} status updated',
       };
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
@@ -125,8 +127,9 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
       }
     } on StudioPersistenceException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not save: ${e.message}')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not save: ${e.message}')));
       }
     } finally {
       if (next.status == PaymentStatus.paid) {
@@ -171,7 +174,13 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
 
   Future<void> _markCashPaid(PaymentReview p) async {
     if (!await _confirmSlotConflict(p) || !mounted) return;
-    final result = await showReviewCashSheet(context, payment: p);
+    final booking = _store.byRef(p.bookingRef);
+    if (booking == null) return;
+    final result = await showReviewCashSheet(
+      context,
+      payment: p,
+      booking: booking,
+    );
     if (result == null || !mounted) return;
     await _apply(
       p.copyWith(
@@ -208,10 +217,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     );
     if (!confirmed || !mounted) return;
     await _apply(
-      p.copyWith(
-        status: PaymentStatus.rejected,
-        rejectionNote: reason,
-      ),
+      p.copyWith(status: PaymentStatus.rejected, rejectionNote: reason),
       ok: false,
     );
   }
@@ -364,7 +370,11 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
       listenable: widget.store == null ? studioRepository : _store,
       builder: (context, _) {
         final booking = _store.byRef(widget.bookingRef);
-        final p = booking?.paymentFor(widget.stage);
+        final p = booking?.paymentFor(
+          booking.balanceLocked || booking.requiresFullPayment
+              ? PaymentStage.deposit
+              : widget.stage,
+        );
         if (booking == null || p == null) {
           return const Scaffold(
             backgroundColor: DesignTokens.background,
@@ -418,7 +428,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      _CustomerCard(payment: p),
+                      _CustomerCard(payment: p, phone: booking.customerPhone),
                       const SizedBox(height: 16),
                       _PaymentCard(
                         booking: booking,
@@ -444,6 +454,33 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     );
   }
 
+  Future<void> _complete(AdminBooking booking) async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      _store.completeBooking(booking.ref, DateTime.now());
+      if (widget.store == null) await studioRepository.flush();
+      if (mounted) {
+        setState(() {
+          _banner = 'Booking completed';
+          _bannerIsSuccess = true;
+        });
+      }
+    } on DomainRuleException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } on StudioPersistenceException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   Widget _buildActions(AdminBooking b, PaymentReview p) {
     final isCash = p.method == PaymentMethod.cash;
     final actionable =
@@ -454,7 +491,29 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (p.status == PaymentStatus.paid) ...[
+          if (b.isCompleted)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Completed',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          if (b.canCompleteAt(DateTime.now())) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton(
+                onPressed: _isSaving ? null : () => _complete(b),
+                child: const Text('Mark as Completed'),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (!b.isCompleted && p.status == PaymentStatus.paid) ...[
             SizedBox(
               width: double.infinity,
               height: 48,
@@ -591,7 +650,69 @@ class _Banner extends StatelessWidget {
 }
 
 class _CustomerCard extends StatelessWidget {
-  const _CustomerCard({required this.payment});
+  const _CustomerCard({required this.payment, required this.phone});
+  final String? phone;
+
+  Future<void> _contact(BuildContext context, {required bool message}) async {
+    String clean(String input) => input.replaceAll(RegExp(r'[\s().-]'), '');
+    final valid = RegExp(r'^\+?[0-9]{7,15}$');
+    var number = clean(phone ?? '');
+    if (!valid.hasMatch(number)) {
+      final form = GlobalKey<FormState>();
+      final entered = await showDialog<String>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(message ? 'Message customer' : 'Call customer'),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Customer phone number',
+              ),
+              validator: (value) => valid.hasMatch(clean(value ?? ''))
+                  ? null
+                  : 'Enter a valid phone number.',
+              onSaved: (value) => number = clean(value!),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!form.currentState!.validate()) return;
+                form.currentState!.save();
+                Navigator.pop(dialog, number);
+              },
+              child: Text(message ? 'Open messages' : 'Open dialler'),
+            ),
+          ],
+        ),
+      );
+      if (entered == null || !context.mounted) return;
+      number = entered;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (await launchUrl(Uri(scheme: message ? 'sms' : 'tel', path: number))) {
+        return;
+      }
+    } on Exception {
+      // Desktop and web hosts may have no registered phone or SMS app.
+    }
+    if (messenger.mounted) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('No compatible app available. Contact $number.'),
+        ),
+      );
+    }
+  }
+
   final PaymentReview payment;
 
   @override
@@ -640,12 +761,12 @@ class _CustomerCard extends StatelessWidget {
           ),
           IconButton.filledTonal(
             tooltip: 'Call',
-            onPressed: () {},
+            onPressed: () => _contact(context, message: false),
             icon: const Icon(Icons.phone_outlined, color: _dark),
           ),
           IconButton.filledTonal(
             tooltip: 'Message',
-            onPressed: () {},
+            onPressed: () => _contact(context, message: true),
             icon: const Icon(Icons.chat_bubble_outline, color: _dark),
           ),
         ],
@@ -687,6 +808,9 @@ class _PaymentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = payment;
     final isQr = p.method == PaymentMethod.qrCode;
+    final expected = !isQr && p.status == PaymentStatus.unpaid
+        ? StudioRules.formatSen(booking.requiredSen(p.stage))
+        : StudioRules.formatSen(StudioRules.toSen(p.amount));
 
     Widget? note;
     if (p.status == PaymentStatus.rejected && p.rejectionNote != null) {
@@ -697,8 +821,7 @@ class _PaymentCard extends StatelessWidget {
       );
     } else if (p.status == PaymentStatus.unpaid && !isQr) {
       note = _NoteBox(
-        text:
-            'Collect ${formatRm(p.amount)} in cash when the customer arrives.',
+        text: 'Collect $expected in cash when the customer arrives.',
         color: const Color(0xFFFFF4CC),
       );
     } else if (p.status == PaymentStatus.unpaid && isQr) {
@@ -745,9 +868,12 @@ class _PaymentCard extends StatelessWidget {
           _row('Shoot date', booking.dateLabel),
           _row('Due date', booking.balanceDue),
           _row('Method', p.methodLabel),
-          _row('Expected', formatRm(p.amount)),
+          _row('Expected', expected),
           if (p.receivedAmount != null)
-            _row('Paid', formatRm(p.receivedAmount!)),
+            _row(
+              'Paid',
+              StudioRules.formatSen(StudioRules.toSen(p.receivedAmount!)),
+            ),
           if (isQr && p.receiptUploadedAt != null) ...[
             const SizedBox(height: 16),
             Row(

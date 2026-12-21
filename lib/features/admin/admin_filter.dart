@@ -4,7 +4,7 @@ import '../../theme/design_tokens.dart';
 import 'models/payment_review.dart';
 import 'admin_payment_sheets.dart' show SheetFrame;
 
-enum BookingSort { newest, oldest, balanceDue, amountHighToLow }
+enum BookingSort { sessionDate, newest, oldest, balanceDue, amountHighToLow }
 
 typedef BookingFilterResult = ({
   PaymentStage? stage,
@@ -40,6 +40,7 @@ class _FilterSheetState extends State<_FilterSheet> {
   late BookingSort _sort = widget.initial.sort;
 
   static const _sorts = <(BookingSort, String)>[
+    (BookingSort.sessionDate, 'Session date (earliest first)'),
     (BookingSort.newest, 'Newest first'),
     (BookingSort.oldest, 'Oldest first'),
     (BookingSort.balanceDue, 'Balance due date'),
@@ -145,7 +146,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                       _stage = null;
                       _status = null;
                       _method = null;
-                      _sort = BookingSort.newest;
+                      _sort = BookingSort.sessionDate;
                     }),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: DesignTokens.cardText,

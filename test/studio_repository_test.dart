@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pbs_pawsitivecode/core/auth/customer_session.dart';
+import 'package:pbs_pawsitivecode/core/domain/studio_rules.dart';
 import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
@@ -84,42 +85,58 @@ void main() {
     store.dispose();
   });
 
-  test('shared repository frees rejected and cancelled booking dates', () {
-    final when = DateTime(2026, 12, 12, 17);
-    final booking = _booking('booking-1', PaymentStatus.pendingVerification);
-    final payments = BookingStore([booking]);
-    final customerBookings = MyBookingStore(
-      payments: payments,
-      initial: [MyBooking(ref: booking.ref, when: when)],
-    );
-    final repository = StudioRepository(
-      bookings: payments,
-      packages: PackageStore([]),
-      customerBookings: customerBookings,
-      initialSchedule: [],
-      blockedDays: [],
-      promotions: [],
-    );
+  test(
+    'shared repository frees rejected and cancelled booking dates',
+    () async {
+      final when = DateTime(2026, 12, 12, 17);
+      final booking = _booking('booking-1', PaymentStatus.pendingVerification);
+      final payments = BookingStore([booking]);
+      final customerBookings = MyBookingStore(
+        payments: payments,
+        initial: [MyBooking(ref: booking.ref, when: when)],
+      );
+      final repository = StudioRepository(
+        bookings: payments,
+        packages: PackageStore([]),
+        customerBookings: customerBookings,
+        initialSchedule: [],
+        blockedDays: [],
+        promotions: [],
+      );
 
-    var notifications = 0;
-    repository.addListener(() => notifications++);
-    expect(repository.isBusy(when), isTrue);
-    expect(repository.scheduleEntries, hasLength(1));
+      var notifications = 0;
+      repository.addListener(() => notifications++);
+      expect(repository.isBusy(when), isTrue);
+      expect(repository.scheduleEntries, hasLength(1));
 
-    repository.setBookingStatus(booking.ref, PaymentStatus.rejected);
-    expect(repository.isBusy(when), isFalse);
-    expect(repository.scheduleEntries, isEmpty);
+      repository.setBookingStatus(booking.ref, PaymentStatus.rejected);
+      expect(repository.isBusy(when), isFalse);
+      expect(repository.scheduleEntries, isEmpty);
 
-    repository.setBookingStatus(booking.ref, PaymentStatus.pendingVerification);
-    repository.setBookingStatus(booking.ref, PaymentStatus.paid);
-    expect(repository.isBusy(when), isTrue);
-    repository.cancelBooking(booking.ref);
-    expect(repository.isBusy(when), isFalse);
-    expect(notifications, greaterThanOrEqualTo(3));
+      repository.setBookingStatus(
+        booking.ref,
+        PaymentStatus.pendingVerification,
+      );
+      expect(
+        () => repository.setBookingStatus(booking.ref, PaymentStatus.paid),
+        throwsA(isA<DomainRuleException>()),
+      );
+      await repository.recordManualPayment(
+        bookingRef: booking.ref,
+        stage: PaymentStage.deposit,
+        amount: booking.deposit.amount,
+        receivedAt: when,
+        actor: 'Admin',
+      );
+      expect(repository.isBusy(when), isTrue);
+      repository.cancelBooking(booking.ref);
+      expect(repository.isBusy(when), isFalse);
+      expect(notifications, greaterThanOrEqualTo(3));
 
-    repository.dispose();
-    customerBookings.dispose();
-  });
+      repository.dispose();
+      customerBookings.dispose();
+    },
+  );
 
   test('promotion and schedule availability changes notify listeners', () {
     final payments = BookingStore([]);

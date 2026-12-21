@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
@@ -40,7 +41,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
   PaymentStage? _stage;
   late PaymentStatus? _status = widget.initialStatus;
   PaymentMethod? _method;
-  BookingSort _sort = BookingSort.newest;
+  BookingSort _sort = BookingSort.sessionDate;
 
   @override
   void didUpdateWidget(covariant AdminBookingsScreen oldWidget) {
@@ -90,6 +91,13 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
 
     list.sort((a, b) {
       switch (_sort) {
+        case BookingSort.sessionDate:
+          final first = a.sessionDate;
+          final second = b.sessionDate;
+          if (first == null) return second == null ? a.ref.compareTo(b.ref) : 1;
+          if (second == null) return -1;
+          final order = first.compareTo(second);
+          return order == 0 ? a.ref.compareTo(b.ref) : order;
         case BookingSort.newest:
           return b.sortKey.compareTo(a.sortKey);
         case BookingSort.oldest:
@@ -141,7 +149,10 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
                     ),
                     IconButton(
                       tooltip: 'Export bookings CSV',
-                      icon: const Icon(Icons.download_outlined, color: Colors.white),
+                      icon: const Icon(
+                        Icons.download_outlined,
+                        color: Colors.white,
+                      ),
                       onPressed: () async {
                         final rows = [
                           'ref,customer,package,total,date,deposit_status,balance_status',
@@ -152,7 +163,9 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Bookings CSV copied to clipboard.'),
+                              content: Text(
+                                'Bookings CSV copied to clipboard.',
+                              ),
                             ),
                           );
                         }
@@ -423,8 +436,12 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final deposit = booking.deposit;
-    final balance = booking.balance;
+    PaymentReview displayed(PaymentReview p) =>
+        p.method == PaymentMethod.cash && p.status == PaymentStatus.unpaid
+        ? p.copyWith(amount: StudioRules.fromSen(booking.requiredSen(p.stage)))
+        : p;
+    final deposit = displayed(booking.deposit);
+    final balance = displayed(booking.balance);
 
     return Card(
       color: Colors.white,
@@ -457,21 +474,31 @@ class _BookingCard extends StatelessWidget {
               '${booking.packageName} · ${formatRm(booking.total)}',
               style: const TextStyle(color: Color(0xFF858585), fontSize: 15),
             ),
+            if (booking.isCompleted)
+              const Text(
+                'Completed',
+                style: TextStyle(
+                  color: Color(0xFF146340),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             const Divider(height: 24, color: Color(0xFFE0E0E0)),
             _PaymentRow(
               payment: deposit,
               subtitle: deposit.method == PaymentMethod.qrCode ? 'QR' : 'Cash',
               onTap: () => onPaymentSelected?.call(deposit),
             ),
-            const SizedBox(height: 4),
-            _PaymentRow(
-              payment: balance,
-              subtitle: 'due ${booking.balanceDue}',
-              locked: booking.balanceLocked,
-              onTap: booking.balanceLocked
-                  ? null
-                  : () => onPaymentSelected?.call(balance),
-            ),
+            if (!booking.requiresFullPayment) ...[
+              const SizedBox(height: 4),
+              _PaymentRow(
+                payment: balance,
+                subtitle: 'due ${booking.balanceDue}',
+                locked: booking.balanceLocked,
+                onTap: booking.balanceLocked
+                    ? null
+                    : () => onPaymentSelected?.call(balance),
+              ),
+            ],
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
@@ -530,7 +557,7 @@ class _PaymentRow extends StatelessWidget {
                       color: DesignTokens.cardText,
                     ),
                   Text(
-                    '${payment.stageLabel} ${formatRm(payment.amount)}',
+                    '${payment.stageLabel} ${StudioRules.formatSen(StudioRules.toSen(payment.amount))}',
                     style: const TextStyle(
                       color: DesignTokens.cardText,
                       fontWeight: FontWeight.bold,

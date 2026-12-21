@@ -30,6 +30,7 @@ class StudioPackage {
     required this.durationHours,
     required this.description,
     required this.included,
+    this.photos = const [],
     required this.visible,
   });
 
@@ -40,6 +41,7 @@ class StudioPackage {
   final double durationHours;
   final String description;
   final List<String> included;
+  final List<Uint8List> photos;
   final bool visible;
 
   StudioPackage copyWith({
@@ -49,6 +51,7 @@ class StudioPackage {
     double? durationHours,
     String? description,
     List<String>? included,
+    List<Uint8List>? photos,
     bool? visible,
   }) {
     return StudioPackage(
@@ -59,6 +62,7 @@ class StudioPackage {
       durationHours: durationHours ?? this.durationHours,
       description: description ?? this.description,
       included: included ?? this.included,
+      photos: photos ?? this.photos,
       visible: visible ?? this.visible,
     );
   }

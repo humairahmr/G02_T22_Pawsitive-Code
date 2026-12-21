@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,10 +15,12 @@ class AdminPackageEditScreen extends StatefulWidget {
     this.package,
     this.store,
     this.onDone,
+    this.pickPhoto,
   });
 
   /// null = "Add package", otherwise "Edit package".
   final StudioPackage? package;
+  final Future<Uint8List?> Function()? pickPhoto;
   final PackageStore? store;
 
   /// Called after Save or Cancel (the router sends the admin back to the list).
@@ -47,6 +52,69 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
       widget.package?.category ?? PackageCategory.wedding;
   late final List<String> _included = List.of(widget.package?.included ?? []);
   late bool _visible = widget.package?.visible ?? true;
+
+  late final List<Uint8List> _photos = [...?widget.package?.photos];
+  bool _picking = false;
+
+  Future<Uint8List?> _pickPhoto() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (file == null) return null;
+    final size = await file.length();
+    if (size == null || size > 5 * 1024 * 1024) {
+      throw const FormatException('Choose an image of 5 MB or less.');
+    }
+    return file.readAsBytes();
+  }
+
+  Future<void> _addPhoto() async {
+    if (_picking || _photos.length >= 3) return;
+    setState(() => _picking = true);
+    try {
+      final bytes = await (widget.pickPhoto ?? _pickPhoto)();
+      if (bytes == null || !mounted) return;
+      if (bytes.isEmpty) throw const FormatException('Cannot read this photo.');
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 480,
+        allowUpscaling: false,
+      );
+      try {
+        final frame = await codec.getNextFrame();
+        try {
+          final preview = await frame.image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          if (preview == null) {
+            throw const FormatException('Cannot preview this photo.');
+          }
+          if (mounted) {
+            setState(() => _photos.add(preview.buffer.asUint8List()));
+          }
+        } finally {
+          frame.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is FormatException
+                  ? error.message
+                  : 'Could not open photo. Choose a valid image.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
 
   bool get _isEdit => widget.package != null;
   PackageStore get _store => widget.store ?? packageStore;
@@ -143,6 +211,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
           durationHours: hours,
           description: _description.text.trim(),
           included: List.of(_included),
+          photos: List.unmodifiable(_photos),
           visible: _visible,
         ),
       );
@@ -156,6 +225,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
           durationHours: hours,
           description: _description.text.trim(),
           included: List.of(_included),
+          photos: List.unmodifiable(_photos),
           visible: _visible,
         ),
       );
@@ -341,21 +411,41 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
                       spacing: 14,
                       runSpacing: 14,
                       children: [
-                        _PhotoTile(
-                          add: true,
-                          onTap: () => ScaffoldMessenger.of(context)
-                              .showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Photo upload will work once storage '
-                                    'is connected.',
+                        for (var i = 0; i < _photos.length; i++)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Stack(
+                              children: [
+                                Image.memory(
+                                  _photos[i],
+                                  width: 82,
+                                  height: 82,
+                                  fit: BoxFit.cover,
+                                  semanticLabel: 'Package photo',
+                                ),
+                                Positioned(
+                                  right: 0,
+                                  top: 0,
+                                  child: IconButton.filled(
+                                    tooltip: 'Remove photo',
+                                    onPressed: () =>
+                                        setState(() => _photos.removeAt(i)),
+                                    icon: const Icon(Icons.close, size: 16),
                                   ),
                                 ),
-                              ),
-                        ),
-                        const _PhotoTile(),
-                        const _PhotoTile(),
-                        const _PhotoTile(),
+                              ],
+                            ),
+                          ),
+                        if (_photos.length < 3)
+                          Tooltip(
+                            message: 'Add photo',
+                            child: _PhotoTile(
+                              add: true,
+                              onTap: _picking ? null : _addPhoto,
+                            ),
+                          ),
+                        for (var i = _photos.length; i < 3; i++)
+                          const _PhotoTile(),
                       ],
                     ),
                     const SizedBox(height: 20),
@@ -401,7 +491,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
                     child: SizedBox(
                       height: 56,
                       child: FilledButton(
-                        onPressed: _save,
+                        onPressed: _picking ? null : _save,
                         style: FilledButton.styleFrom(
                           backgroundColor: DesignTokens.studioYellow,
                           foregroundColor: DesignTokens.cardText,
