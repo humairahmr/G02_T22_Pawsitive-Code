@@ -173,7 +173,7 @@ abstract final class StudioValidators {
     }
 
     return const ReceiptValidationResult.invalid(
-      'Only JPG, PNG, or PDF receipt files are allowed.',
+      'Accepted payment receipt formats: PDF, PNG and JPG/JPEG.',
     );
   }
 }

@@ -1,8 +1,12 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdfx/pdfx.dart';
 
 import '../../core/domain/validators.dart';
+import '../../core/state/firestore_studio_sync.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -10,6 +14,12 @@ import 'models/my_booking.dart';
 
 const customerRed = Color(0xFFC0392B);
 const mutedText = Color(0xFF858585);
+const _acceptedReceiptFormats =
+    'Accepted payment receipt formats: PDF, PNG and JPG/JPEG.';
+
+typedef CustomerReceiptPdfLoader = Future<PdfDocument> Function(
+  Uint8List bytes,
+);
 
 void showSoon(BuildContext context, String what) {
   ScaffoldMessenger.of(context)
@@ -53,9 +63,7 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
     if (!validation.isValid) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            validation.errorMessage ?? 'Invalid receipt file.',
-          ),
+          content: Text(validation.errorMessage ?? 'Invalid receipt file.'),
         ),
       );
       return null;
@@ -68,14 +76,315 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
         SnackBar(
           content: Text(
             error.message == null
-                ? 'Could not select the receipt image.'
-                : 'Could not select the receipt image: ${error.message}',
+                ? 'Could not select the receipt file.'
+                : 'Could not select the receipt file: ${error.message}',
           ),
         ),
       );
     }
     return null;
   }
+}
+
+String? detectCustomerReceiptType(
+  Uint8List bytes, {
+  String? contentType,
+  String? fileName,
+}) {
+  if (bytes.isEmpty || bytes.length > StudioValidators.maxReceiptBytes) {
+    return null;
+  }
+
+  final signature = StudioValidators.validateReceiptBytes(bytes);
+  if (signature.isValid) return signature.detectedType;
+  if (_hasPdfSignature(bytes)) return 'pdf';
+
+  final mimeType = contentType?.split(';').first.trim().toLowerCase();
+  if (mimeType == 'application/pdf') return 'pdf';
+  if (mimeType == 'image/png') return 'png';
+  if (mimeType == 'image/jpeg' || mimeType == 'image/jpg') return 'jpg';
+
+  final extension = _receiptExtension(fileName);
+  return switch (extension) {
+    'pdf' => 'pdf',
+    'png' => 'png',
+    'jpg' || 'jpeg' => 'jpg',
+    _ => null,
+  };
+}
+
+bool _hasPdfSignature(Uint8List bytes) {
+  const marker = [0x25, 0x50, 0x44, 0x46, 0x2D];
+  final searchLength = bytes.length < 1024 ? bytes.length : 1024;
+  for (var start = 0; start <= searchLength - marker.length; start++) {
+    var matches = true;
+    for (var offset = 0; offset < marker.length; offset++) {
+      if (bytes[start + offset] != marker[offset]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return true;
+  }
+  return false;
+}
+
+String? _receiptExtension(String? source) {
+  if (source == null || source.isEmpty) return null;
+  final uri = Uri.tryParse(source);
+  final name = uri != null && uri.hasScheme
+      ? uri.pathSegments.isEmpty
+            ? ''
+            : uri.pathSegments.last
+      : source.split('?').first.split('/').last;
+  final dot = name.lastIndexOf('.');
+  return dot < 0 ? null : name.substring(dot + 1).toLowerCase();
+}
+
+void showCustomerReceiptPreview(
+  BuildContext context,
+  PaymentReview payment, {
+  CustomerReceiptPdfLoader? pdfDocumentLoader,
+}) {
+  showDialog<void>(
+    context: context,
+    builder: (_) => _CustomerReceiptPreviewDialog(
+      payment: payment,
+      pdfDocumentLoader: pdfDocumentLoader ?? PdfDocument.openData,
+    ),
+  );
+}
+
+class _CustomerReceiptPreviewDialog extends StatefulWidget {
+  const _CustomerReceiptPreviewDialog({
+    required this.payment,
+    required this.pdfDocumentLoader,
+  });
+
+  final PaymentReview payment;
+  final CustomerReceiptPdfLoader pdfDocumentLoader;
+
+  @override
+  State<_CustomerReceiptPreviewDialog> createState() =>
+      _CustomerReceiptPreviewDialogState();
+}
+
+class _CustomerReceiptPreviewDialogState
+    extends State<_CustomerReceiptPreviewDialog> {
+  late final Future<_CustomerReceiptData> _receiptFuture = _loadReceipt();
+
+  Future<_CustomerReceiptData> _loadReceipt() async {
+    final payment = widget.payment;
+    final existingBytes = payment.receiptBytes;
+    if (existingBytes != null) {
+      return _CustomerReceiptData(
+        bytes: existingBytes,
+        fileName: payment.receiptFileName,
+      );
+    }
+
+    final storagePath =
+        payment.receiptStoragePath ?? _derivedReceiptStoragePath(payment);
+    if (storagePath == null || storagePath.isEmpty) {
+      throw StateError('Receipt data is unavailable.');
+    }
+
+    final storage = FirebaseStorage.instance;
+    final reference =
+        storagePath.startsWith('https://') ||
+            storagePath.startsWith('http://') ||
+            storagePath.startsWith('gs://')
+        ? storage.refFromURL(storagePath)
+        : storage.ref(storagePath);
+    final metadata = await reference.getMetadata();
+    final bytes = await reference.getData(StudioValidators.maxReceiptBytes);
+    if (bytes == null) {
+      throw StateError('Receipt data is unavailable.');
+    }
+    return _CustomerReceiptData(
+      bytes: bytes,
+      contentType: metadata.contentType,
+      fileName: payment.receiptFileName ?? storagePath,
+    );
+  }
+
+  String? _derivedReceiptStoragePath(PaymentReview payment) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final extension = _receiptExtension(payment.receiptFileName);
+    if (uid == null ||
+        extension == null ||
+        !const {'pdf', 'png', 'jpg', 'jpeg'}.contains(extension)) {
+      return null;
+    }
+    return FirestoreStudioSync.receiptStoragePath(
+      customerUid: uid,
+      bookingRef: payment.bookingRef,
+      stage: payment.stage,
+      extension: extension,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    backgroundColor: DesignTokens.background,
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .75,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.payment.receiptFileName ?? 'Receipt',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<_CustomerReceiptData>(
+              future: _receiptFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError || snapshot.data == null) {
+                  return const _CustomerReceiptPreviewError(
+                    message: 'Could not retrieve this receipt. It may be unavailable or you may be offline.',
+                  );
+                }
+
+                final receipt = snapshot.data!;
+                final fileType = detectCustomerReceiptType(
+                  receipt.bytes,
+                  contentType: receipt.contentType,
+                  fileName: receipt.fileName,
+                );
+                if (fileType == null) {
+                  return const _CustomerReceiptPreviewError(
+                    message: 'This receipt is corrupted or in an unsupported format.',
+                  );
+                }
+                return _CustomerReceiptRenderer(
+                  bytes: receipt.bytes,
+                  fileType: fileType,
+                  pdfDocumentLoader: widget.pdfDocumentLoader,
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CustomerReceiptData {
+  const _CustomerReceiptData({
+    required this.bytes,
+    this.contentType,
+    this.fileName,
+  });
+
+  final Uint8List bytes;
+  final String? contentType;
+  final String? fileName;
+}
+
+class _CustomerReceiptRenderer extends StatefulWidget {
+  const _CustomerReceiptRenderer({
+    required this.bytes,
+    required this.fileType,
+    required this.pdfDocumentLoader,
+  });
+
+  final Uint8List bytes;
+  final String fileType;
+  final CustomerReceiptPdfLoader pdfDocumentLoader;
+
+  @override
+  State<_CustomerReceiptRenderer> createState() =>
+      _CustomerReceiptRendererState();
+}
+
+class _CustomerReceiptRendererState extends State<_CustomerReceiptRenderer> {
+  PdfController? _pdfController;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fileType == 'pdf') {
+      _pdfController = PdfController(
+        document: widget.pdfDocumentLoader(widget.bytes),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _pdfController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_pdfController != null) {
+      return PdfView(
+        controller: _pdfController!,
+        builders: PdfViewBuilders<DefaultBuilderOptions>(
+          options: const DefaultBuilderOptions(),
+          documentLoaderBuilder: (_) =>
+              const Center(child: CircularProgressIndicator()),
+          errorBuilder: (_, _) => const _CustomerReceiptPreviewError(
+            message: 'This PDF receipt is corrupted or could not be opened.',
+          ),
+        ),
+      );
+    }
+
+    return InteractiveViewer(
+      minScale: .5,
+      maxScale: 5,
+      child: Center(
+        child: Image.memory(
+          widget.bytes,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const _CustomerReceiptPreviewError(
+            message:
+                'This image receipt is corrupted or could not be displayed.',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomerReceiptPreviewError extends StatelessWidget {
+  const _CustomerReceiptPreviewError({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white70),
+      ),
+    ),
+  );
 }
 
 class CustomerStatusPill extends StatelessWidget {
@@ -847,7 +1156,7 @@ class ReceiptUploadBox extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'JPG or PNG · max 5 MB',
+                    _acceptedReceiptFormats,
                     style: TextStyle(color: mutedText),
                   ),
                 ],
@@ -895,7 +1204,7 @@ class ReceiptUploadBox extends StatelessWidget {
                       ),
                     ),
                     const Text(
-                      '1.2 MB · JPG',
+                      _acceptedReceiptFormats,
                       style: TextStyle(color: mutedText),
                     ),
                   ],
