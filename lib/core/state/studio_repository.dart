@@ -258,6 +258,12 @@ class StudioRepository extends ChangeNotifier
     _preferences = await SharedPreferences.getInstance();
     final saved = _preferences!.getString(_storageKey);
     if (saved == null) {
+      _isLoading = true;
+      try {
+        _workingHours.replaceAll(_workingHours.days.toList(), _blockedDays);
+      } finally {
+        _isLoading = false;
+      }
       _queuePersistence();
       await flush();
       return;

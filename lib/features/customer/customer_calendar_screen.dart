@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import '../admin/admin_working_hours_screen.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
 import 'shoot.dart';
@@ -53,7 +54,7 @@ class CustomerCalendarScreen extends StatefulWidget {
 
 class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
   _View _view = _View.month;
-  late DateTime _selected = widget.initialDate;
+  late DateTime _selected = DateUtils.dateOnly(widget.initialDate);
   late DateTime _month = DateTime(_selected.year, _selected.month);
 
   MyBookingStore get _store => widget.store ?? myBookingStore;
@@ -69,24 +70,37 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
     return a == null ? CustomerStatus.paymentDue : customerStatus(a);
   }
 
-  bool _blocked(DateTime d) => widget._useRepositoryAvailability
-      ? studioRepository.isBlocked(d)
-      : widget.blockedDays.any((b) => sameDay(b, d));
+  bool _blocked(DateTime d) {
+    final day = DateUtils.dateOnly(d);
+    if (!widget._useRepositoryAvailability) {
+      return widget.blockedDays.any((b) => DateUtils.isSameDay(b, day));
+    }
+    final isClosedWeekday =
+        WorkingHoursStore.instance.days[day.weekday - 1].closed;
+    return studioRepository.isBlocked(day) || isClosedWeekday;
+  }
 
-  bool _busy(DateTime d) => widget._useRepositoryAvailability
-      ? studioRepository.isBusy(d)
-      : _on(d).isNotEmpty;
+  bool _busy(DateTime d) {
+    final day = DateUtils.dateOnly(d);
+    if (!widget._useRepositoryAvailability) {
+      return _on(day).isNotEmpty;
+    }
+    return !_blocked(day) && !studioRepository.hasOpenSlot(day);
+  }
 
-  void _select(DateTime d) => setState(() {
-    _selected = d;
-    _month = DateTime(d.year, d.month);
-  });
+  void _select(DateTime d) {
+    final day = DateUtils.dateOnly(d);
+    setState(() {
+      _selected = day;
+      _month = DateTime(day.year, day.month);
+    });
+  }
 
   void _shiftMonth(int delta) {
     final next = DateTime(_month.year, _month.month + delta);
     setState(() {
       _month = next;
-      _selected = next;
+      _selected = DateUtils.dateOnly(next);
     });
   }
 
@@ -95,7 +109,9 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget._useRepositoryAvailability ? studioRepository : _store,
+      listenable: widget._useRepositoryAvailability
+          ? Listenable.merge([studioRepository, WorkingHoursStore.instance])
+          : _store,
       builder: (context, _) => Scaffold(
         backgroundColor: DesignTokens.background,
         body: SafeArea(
@@ -146,21 +162,25 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Text(
-                        '${_monthNames[_month.month - 1]} ${_month.year}',
-                        style: const TextStyle(
-                          color: DesignTokens.cardText,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 24,
-                        ),
+                    child: Text(
+                      '${_monthNames[_month.month - 1]} ${_month.year}',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: DesignTokens.cardText,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Previous month',
                     onPressed: () => _shiftMonth(-1),
+                    constraints: const BoxConstraints(
+                      minWidth: 49,
+                      minHeight: 49,
+                    ),
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
                     icon: const Icon(
                       Icons.chevron_left,
                       color: DesignTokens.cardText,
@@ -169,6 +189,13 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
                   IconButton(
                     tooltip: 'Next month',
                     onPressed: () => _shiftMonth(1),
+                    constraints: const BoxConstraints(
+                      minWidth: 49,
+                      minHeight: 49,
+                    ),
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
                     icon: const Icon(
                       Icons.chevron_right,
                       color: DesignTokens.cardText,
@@ -176,6 +203,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   for (final d in const [
@@ -191,16 +219,18 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
                       child: Center(
                         child: Text(
                           d,
-                          style: const TextStyle(
-                            color: mutedText,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: const Color(0xFF595959),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
                         ),
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               for (var r = 0; r < cells.length ~/ 7; r++)
                 Row(
                   children: [
@@ -210,13 +240,20 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
                 ),
               const SizedBox(height: 12),
               const Wrap(
-                spacing: 18,
+                alignment: WrapAlignment.center,
+                spacing: 14,
                 runSpacing: 8,
                 children: [
-                  _Legend(color: DesignTokens.studioYellow, label: 'Today'),
+                  _Legend(
+                    color: Colors.white,
+                    borderColor: DesignTokens.studioYellow,
+                    borderWidth: 2,
+                    label: 'Today',
+                  ),
+                  _Legend(color: DesignTokens.studioYellow, label: 'Selected'),
                   _Legend(color: DesignTokens.confirmedGreen, label: 'Booked'),
                   _Legend(color: customerRed, label: 'Action'),
-                  _Legend(color: Color(0xFFD9D9D9), label: 'Blocked'),
+                  _Legend(color: Color(0xFFE0E0E0), label: 'Closed / Blocked'),
                 ],
               ),
             ],
@@ -229,8 +266,9 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
   }
 
   Widget _cell(DateTime? date) {
-    if (date == null) return const SizedBox(height: 62);
-    final items = _on(date);
+    if (date == null) return const SizedBox(height: 50);
+    final dayOnly = DateUtils.dateOnly(date);
+    final items = _on(dayOnly);
     final hasAction = items.any(
       (b) => _statusOf(b) != CustomerStatus.confirmed,
     );
@@ -239,47 +277,52 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
         : hasAction
         ? customerRed
         : DesignTokens.confirmedGreen;
-    final selected = sameDay(date, _selected);
-    final today = sameDay(date, DateTime.now());
-    final blocked = _blocked(date) || _busy(date);
+    final selected = DateUtils.isSameDay(dayOnly, _selected);
+    final today = DateUtils.isSameDay(
+      dayOnly,
+      DateUtils.dateOnly(DateTime.now()),
+    );
+    final unavailable = _blocked(dayOnly) || _busy(dayOnly);
 
     return InkWell(
-      onTap: () => _select(date),
+      onTap: () => _select(dayOnly),
       customBorder: const CircleBorder(),
       child: SizedBox(
-        height: 62,
+        height: 50,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 38,
+              height: 38,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: selected
                     ? DesignTokens.studioYellow
-                    : blocked
-                    ? const Color(0xFFD9D9D9)
+                    : unavailable
+                    ? const Color(0xFFE0E0E0)
                     : Colors.transparent,
                 border: today && !selected
                     ? Border.all(color: DesignTokens.studioYellow, width: 2)
                     : null,
               ),
               child: Text(
-                '${date.day}',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                  color: blocked && !selected
-                      ? mutedText
+                '${dayOnly.day}',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: 14,
+                  fontWeight: selected || today
+                      ? FontWeight.bold
+                      : FontWeight.normal,
+                  color: unavailable && !selected
+                      ? const Color(0xFF595959)
                       : DesignTokens.cardText,
                 ),
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             SizedBox(
-              height: 7,
+              height: 6,
               child: dot == null
                   ? null
                   : DecoratedBox(
@@ -287,7 +330,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
                         color: dot,
                         shape: BoxShape.circle,
                       ),
-                      child: const SizedBox(width: 7, height: 7),
+                      child: const SizedBox(width: 6, height: 6),
                     ),
             ),
           ],
@@ -472,9 +515,17 @@ class _Range extends StatelessWidget {
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.label});
+  const _Legend({
+    required this.color,
+    required this.label,
+    this.borderColor,
+    this.borderWidth = 1,
+  });
+
   final Color color;
   final String label;
+  final Color? borderColor;
+  final double borderWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -482,12 +533,22 @@ class _Legend extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: borderColor == null
+                ? null
+                : Border.all(color: borderColor!, width: borderWidth),
+          ),
         ),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: mutedText)),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: const Color(0xFF595959), fontSize: 12),
+        ),
       ],
     );
   }
@@ -522,9 +583,8 @@ class _SessionCard extends StatelessWidget {
               children: [
                 Text(
                   customerPackageTitle(packageName),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: DesignTokens.cardText,
-                  ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: DesignTokens.cardText),
                 ),
                 Text(
                   '${weekdayShort(booking.when)} · ${timeLabel(booking.when)} · ${booking.location}',

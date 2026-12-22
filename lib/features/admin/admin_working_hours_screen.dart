@@ -507,11 +507,30 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
   }
 
   Future<void> _pickBlockDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final lastDate = DateUtils.addDaysToDate(today, 365);
+    bool isBlocked(DateTime day) => _blocked.any((d) => _sameDay(d, day));
+
+    // showDatePicker requires initialDate to satisfy selectableDayPredicate.
+    DateTime? initialDate;
+    for (
+      var day = today;
+      !day.isAfter(lastDate);
+      day = DateUtils.addDaysToDate(day, 1)
+    ) {
+      if (!isBlocked(day)) {
+        initialDate = day;
+        break;
+      }
+    }
+    if (initialDate == null) return;
+
     final picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: initialDate,
+      firstDate: today,
+      lastDate: lastDate,
+      selectableDayPredicate: (day) => !isBlocked(day),
       builder: (context, child) => Theme(
         data: ThemeData.light().copyWith(
           colorScheme: const ColorScheme.light(
@@ -522,62 +541,51 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
         child: child!,
       ),
     );
-    if (picked != null) {
-      final alreadyBlocked = _blocked.any((d) => _sameDay(d, picked));
-      if (!alreadyBlocked) {
-        final affected = studioRepository.bookingsOnDate(picked);
-        if (affected.isNotEmpty && mounted) {
-          final names = affected
-              .map((b) => '${b.customerName} (${b.packageName})')
-              .join('\n• ');
-          final proceed = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              backgroundColor: Colors.white,
-              title: Text(
-                'Existing bookings on ${_formatDate(picked)}',
-                style: const TextStyle(
-                  color: DesignTokens.cardText,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              content: Text(
-                'Blocking this date affects:\n• $names\n\nBookings will NOT be deleted. You can keep them and contact the clients to reschedule.',
-                style: const TextStyle(color: DesignTokens.cardText),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('Cancel block'),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF9B2C1F),
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('Block & keep bookings'),
-                ),
-              ],
+    if (picked == null || !mounted) return;
+
+    final normalized = DateUtils.dateOnly(picked);
+    final affected = studioRepository.bookingsOnDate(normalized);
+    if (affected.isNotEmpty) {
+      final names = affected
+          .map((b) => '${b.customerName} (${b.packageName})')
+          .join('\n• ');
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: Text(
+            'Existing bookings on ${_formatDate(normalized)}',
+            style: const TextStyle(
+              color: DesignTokens.cardText,
+              fontWeight: FontWeight.bold,
             ),
-          );
-          if (proceed != true || !mounted) return;
-        }
-      }
-      final normalized = DateUtils.dateOnly(picked);
-      setState(() {
-        // toggle: re-pick same day removes it
-        final existing = _blocked.firstWhere(
-          (d) => _sameDay(d, normalized),
-          orElse: () => DateTime(0),
-        );
-        if (_sameDay(existing, normalized)) {
-          _blocked.removeWhere((d) => _sameDay(d, normalized));
-        } else {
-          _blocked.add(normalized);
-        }
-      });
+          ),
+          content: Text(
+            'Blocking this date affects:\n• $names\n\nBookings will NOT be deleted. You can keep them and contact the clients to reschedule.',
+            style: const TextStyle(color: DesignTokens.cardText),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel block'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF9B2C1F),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Block & keep bookings'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
     }
+
+    setState(() {
+      _blocked.add(normalized);
+    });
   }
 
   @override
@@ -669,7 +677,8 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final textScale = MediaQuery.textScalerOf(context).scale(1);
+                      final textScale = MediaQuery.textScalerOf(context)
+                          .scale(1);
                       final stackSlots =
                           constraints.maxWidth < 360 || textScale > 1.2;
                       final deleteBtn = IconButton(

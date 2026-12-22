@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'admin_working_hours_screen.dart';
 import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
 
@@ -146,8 +147,7 @@ const _months = [
 ];
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
+bool _sameDay(DateTime a, DateTime b) => DateUtils.isSameDay(a, b);
 
 String _shortMonth(int m) => _months[m - 1].substring(0, 3);
 
@@ -166,11 +166,19 @@ class AdminScheduleScreen extends StatefulWidget {
     this.repository,
     this.onEntrySelected,
   }) : _customEntries = entries,
+       _useRepositoryAvailability =
+           repository != null ||
+           (blockedDays == null &&
+               (store == null || identical(store, bookingStore)) &&
+               entries == null),
+       _repository = repository ?? studioRepository,
        entries = entries ?? sampleScheduleEntries,
        blockedDays = blockedDays ?? sampleBlockedDays,
        initialDate = initialDate ?? DateTime.now();
 
   final List<ScheduleEntry>? _customEntries;
+  final bool _useRepositoryAvailability;
+  final StudioRepository _repository;
   final List<ScheduleEntry> entries;
   final Set<DateTime> blockedDays;
   final DateTime initialDate;
@@ -178,18 +186,17 @@ class AdminScheduleScreen extends StatefulWidget {
   final StudioRepository? repository;
   final ValueChanged<ScheduleEntry>? onEntrySelected;
 
-  bool get _usesRepository => repository != null;
-
   @override
   State<AdminScheduleScreen> createState() => _AdminScheduleScreenState();
 }
 
 class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
   _ScheduleView _view = _ScheduleView.month;
-  late DateTime _selected = widget.initialDate;
+  late DateTime _selected = DateUtils.dateOnly(widget.initialDate);
   late DateTime _month = DateTime(_selected.year, _selected.month);
 
-  BookingStore get _store => widget.store ?? bookingStore;
+  BookingStore get _store =>
+      widget.store ?? widget.repository?.bookings ?? bookingStore;
 
   List<ScheduleEntry> get _resolvedEntries {
     final resolved = <ScheduleEntry>[];
@@ -234,29 +241,79 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
   List<ScheduleEntry> _entriesFor(DateTime d) =>
       _resolvedEntries.where((e) => _sameDay(e.date, d)).toList();
 
-  bool _isBlocked(DateTime d) => widget._usesRepository
-      ? studioRepository.isBlocked(d)
-      : widget.blockedDays.any((b) => _sameDay(b, d));
+  bool _releasesSlot(ScheduleEntry entry) {
+    if (entry.status == ScheduleStatus.cancelled) return true;
+    final ref = entry.bookingRef;
+    if (ref == null) return false;
+    return _store.byRef(ref)?.releasesSlot == true;
+  }
 
-  void _select(DateTime d) => setState(() {
-    _selected = d;
-    _month = DateTime(d.year, d.month);
-  });
+  List<ScheduleEntry> _activeEntriesFor(DateTime d) =>
+      _entriesFor(d).where((e) => !_releasesSlot(e)).toList();
+
+  bool _isManuallyBlocked(DateTime d) {
+    final day = DateUtils.dateOnly(d);
+    return widget._useRepositoryAvailability
+        ? widget._repository.isBlocked(day)
+        : widget.blockedDays.any((b) => _sameDay(b, day));
+  }
+
+  bool _isClosedWeekday(DateTime d) {
+    if (!widget._useRepositoryAvailability) return false;
+    final day = DateUtils.dateOnly(d);
+    return widget._repository.workingDays[day.weekday - 1].closed;
+  }
+
+  bool _isBlocked(DateTime d) => _isManuallyBlocked(d) || _isClosedWeekday(d);
+
+  bool _isFullyBooked(DateTime d) {
+    if (!widget._useRepositoryAvailability) return false;
+    final day = DateUtils.dateOnly(d);
+    return !_isBlocked(day) && !widget._repository.hasOpenSlot(day);
+  }
+
+  bool _isUnavailable(DateTime d) => _isBlocked(d) || _isFullyBooked(d);
+
+  void _select(DateTime d) {
+    final day = DateUtils.dateOnly(d);
+    setState(() {
+      _selected = day;
+      _month = DateTime(day.year, day.month);
+    });
+  }
 
   void _shiftMonth(int delta) {
     final next = DateTime(_month.year, _month.month + delta);
     setState(() {
       _month = next;
-      _selected = next;
+      _selected = DateUtils.dateOnly(next);
     });
   }
 
   void _shiftDays(int days) => _select(_selected.add(Duration(days: days)));
 
+  Widget _buildDaySection(DateTime date, {bool compact = false}) => _DaySection(
+    date: date,
+    entries: _entriesFor(date),
+    blocked: _isManuallyBlocked(date),
+    closedWeekday: _isClosedWeekday(date),
+    fullyBooked: _isFullyBooked(date),
+    onEntrySelected: widget.onEntrySelected,
+    compact: compact,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final listenable = widget._useRepositoryAvailability
+        ? Listenable.merge([
+            _store,
+            widget._repository,
+            WorkingHoursStore.instance,
+          ])
+        : _store;
+
     return ListenableBuilder(
-      listenable: _store,
+      listenable: listenable,
       builder: (context, _) => Scaffold(
         backgroundColor: DesignTokens.background,
         body: SafeArea(
@@ -294,19 +351,14 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
         _MonthCalendar(
           month: _month,
           selected: _selected,
-          entriesFor: _entriesFor,
-          isBlocked: _isBlocked,
+          activeEntriesFor: _activeEntriesFor,
+          isUnavailable: _isUnavailable,
           onSelect: _select,
           onPrev: () => _shiftMonth(-1),
           onNext: () => _shiftMonth(1),
         ),
         const SizedBox(height: 24),
-        _DaySection(
-          date: _selected,
-          entries: _entriesFor(_selected),
-          blocked: _isBlocked(_selected),
-          onEntrySelected: widget.onEntrySelected,
-        ),
+        _buildDaySection(_selected),
       ],
     );
   }
@@ -335,13 +387,7 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
         ),
         const SizedBox(height: 16),
         for (var i = 0; i < 7; i++) ...[
-          _DaySection(
-            date: monday.add(Duration(days: i)),
-            entries: _entriesFor(monday.add(Duration(days: i))),
-            blocked: _isBlocked(monday.add(Duration(days: i))),
-            onEntrySelected: widget.onEntrySelected,
-            compact: true,
-          ),
+          _buildDaySection(monday.add(Duration(days: i)), compact: true),
           const SizedBox(height: 16),
         ],
       ],
@@ -360,12 +406,7 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
           onNext: () => _shiftDays(1),
         ),
         const SizedBox(height: 16),
-        _DaySection(
-          date: _selected,
-          entries: _entriesFor(_selected),
-          blocked: _isBlocked(_selected),
-          onEntrySelected: widget.onEntrySelected,
-        ),
+        _buildDaySection(_selected),
       ],
     );
   }
@@ -471,8 +512,8 @@ class _MonthCalendar extends StatelessWidget {
   const _MonthCalendar({
     required this.month,
     required this.selected,
-    required this.entriesFor,
-    required this.isBlocked,
+    required this.activeEntriesFor,
+    required this.isUnavailable,
     required this.onSelect,
     required this.onPrev,
     required this.onNext,
@@ -480,14 +521,26 @@ class _MonthCalendar extends StatelessWidget {
 
   final DateTime month;
   final DateTime selected;
-  final List<ScheduleEntry> Function(DateTime) entriesFor;
-  final bool Function(DateTime) isBlocked;
+  final List<ScheduleEntry> Function(DateTime) activeEntriesFor;
+  final bool Function(DateTime) isUnavailable;
   final ValueChanged<DateTime> onSelect;
   final VoidCallback onPrev;
   final VoidCallback onNext;
 
+  Widget _buildCell(DateTime? date, DateTime today) {
+    return _DayCell(
+      date: date,
+      selected: date != null && _sameDay(date, selected),
+      today: date != null && _sameDay(date, today),
+      unavailable: date != null && isUnavailable(date),
+      entries: date == null ? const [] : activeEntriesFor(date),
+      onTap: onSelect,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final today = DateUtils.dateOnly(DateTime.now());
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final leading = DateTime(month.year, month.month, 1).weekday - 1;
     final cells = <DateTime?>[
@@ -503,28 +556,29 @@ class _MonthCalendar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(DesignTokens.cardRadius),
       ),
       child: Column(
         children: [
           Row(
             children: [
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text(
-                    '${_months[month.month - 1]} ${month.year}',
-                    style: const TextStyle(
-                      color: DesignTokens.cardText,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 24,
-                    ),
+                child: Text(
+                  '${_months[month.month - 1]} ${month.year}',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: DesignTokens.cardText,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               IconButton(
                 tooltip: 'Previous month',
                 onPressed: onPrev,
+                constraints: const BoxConstraints(minWidth: 49, minHeight: 49),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                ),
                 icon: const Icon(
                   Icons.chevron_left,
                   color: DesignTokens.cardText,
@@ -533,6 +587,10 @@ class _MonthCalendar extends StatelessWidget {
               IconButton(
                 tooltip: 'Next month',
                 onPressed: onNext,
+                constraints: const BoxConstraints(minWidth: 49, minHeight: 49),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                ),
                 icon: const Icon(
                   Icons.chevron_right,
                   color: DesignTokens.cardText,
@@ -548,46 +606,40 @@ class _MonthCalendar extends StatelessWidget {
                   child: Center(
                     child: Text(
                       d,
-                      style: const TextStyle(
-                        color: Color(0xFF858585),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFF595959),
                         fontWeight: FontWeight.w600,
+                        fontSize: 12,
                       ),
                     ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           for (var row = 0; row < cells.length ~/ 7; row++)
             Row(
               children: [
                 for (var col = 0; col < 7; col++)
-                  Expanded(
-                    child: _DayCell(
-                      date: cells[row * 7 + col],
-                      selected:
-                          cells[row * 7 + col] != null &&
-                          _sameDay(cells[row * 7 + col]!, selected),
-                      blocked:
-                          cells[row * 7 + col] != null &&
-                          isBlocked(cells[row * 7 + col]!),
-                      entries: cells[row * 7 + col] == null
-                          ? const []
-                          : entriesFor(cells[row * 7 + col]!),
-                      onTap: onSelect,
-                    ),
-                  ),
+                  Expanded(child: _buildCell(cells[row * 7 + col], today)),
               ],
             ),
           const SizedBox(height: 12),
           const Wrap(
-            spacing: 18,
+            alignment: WrapAlignment.center,
+            spacing: 14,
             runSpacing: 8,
             children: [
+              _LegendDot(
+                color: Colors.white,
+                borderColor: DesignTokens.studioYellow,
+                borderWidth: 2,
+                label: 'Today',
+              ),
               _LegendDot(color: DesignTokens.studioYellow, label: 'Selected'),
               _LegendDot(color: DesignTokens.confirmedGreen, label: 'Booked'),
               _LegendDot(color: _red, label: 'Action'),
-              _LegendDot(color: Color(0xFFD9D9D9), label: 'Blocked'),
+              _LegendDot(color: Color(0xFFE0E0E0), label: 'Closed / Booked'),
             ],
           ),
         ],
@@ -600,20 +652,22 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.date,
     required this.selected,
-    required this.blocked,
+    required this.today,
+    required this.unavailable,
     required this.entries,
     required this.onTap,
   });
 
   final DateTime? date;
   final bool selected;
-  final bool blocked;
+  final bool today;
+  final bool unavailable;
   final List<ScheduleEntry> entries;
   final ValueChanged<DateTime> onTap;
 
   @override
   Widget build(BuildContext context) {
-    if (date == null) return const SizedBox(height: 62);
+    if (date == null) return const SizedBox(height: 50);
 
     final hasAction = entries.any((e) => e.needsAction);
     final dotColor = hasAction
@@ -624,38 +678,46 @@ class _DayCell extends StatelessWidget {
 
     final bg = selected
         ? DesignTokens.studioYellow
-        : blocked
-        ? const Color(0xFFD9D9D9)
+        : unavailable
+        ? const Color(0xFFE0E0E0)
         : Colors.transparent;
-    final fg = blocked && !selected
-        ? const Color(0xFF858585)
+    final fg = unavailable && !selected
+        ? const Color(0xFF595959)
         : DesignTokens.cardText;
 
     return InkWell(
       onTap: () => onTap(date!),
       customBorder: const CircleBorder(),
       child: SizedBox(
-        height: 62,
+        height: 50,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 38,
+              height: 38,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: bg,
+                shape: BoxShape.circle,
+                border: today && !selected
+                    ? Border.all(color: DesignTokens.studioYellow, width: 2)
+                    : null,
+              ),
               child: Text(
                 '${date!.day}',
-                style: TextStyle(
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: fg,
-                  fontSize: 16,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                  fontSize: 14,
+                  fontWeight: selected || today
+                      ? FontWeight.bold
+                      : FontWeight.normal,
                 ),
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             SizedBox(
-              height: 7,
+              height: 6,
               child: dotColor == null
                   ? null
                   : DecoratedBox(
@@ -663,7 +725,7 @@ class _DayCell extends StatelessWidget {
                         color: dotColor,
                         shape: BoxShape.circle,
                       ),
-                      child: const SizedBox(width: 7, height: 7),
+                      child: const SizedBox(width: 6, height: 6),
                     ),
             ),
           ],
@@ -674,10 +736,17 @@ class _DayCell extends StatelessWidget {
 }
 
 class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
+  const _LegendDot({
+    required this.color,
+    required this.label,
+    this.borderColor,
+    this.borderWidth = 1,
+  });
 
   final Color color;
   final String label;
+  final Color? borderColor;
+  final double borderWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -685,12 +754,22 @@ class _LegendDot extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: borderColor == null
+                ? null
+                : Border.all(color: borderColor!, width: borderWidth),
+          ),
         ),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: Color(0xFF858585))),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: const Color(0xFF595959), fontSize: 12),
+        ),
       ],
     );
   }
@@ -701,6 +780,8 @@ class _DaySection extends StatelessWidget {
     required this.date,
     required this.entries,
     required this.blocked,
+    required this.closedWeekday,
+    required this.fullyBooked,
     required this.onEntrySelected,
     this.compact = false,
   });
@@ -708,14 +789,36 @@ class _DaySection extends StatelessWidget {
   final DateTime date;
   final List<ScheduleEntry> entries;
   final bool blocked;
+  final bool closedWeekday;
+  final bool fullyBooked;
   final ValueChanged<ScheduleEntry>? onEntrySelected;
   final bool compact;
 
   String get _countLabel {
-    if (blocked) return 'Blocked';
+    final nonCancelled = entries
+        .where((e) => e.status != ScheduleStatus.cancelled)
+        .toList();
+    if (blocked || closedWeekday) {
+      final statusLabel = blocked ? 'Blocked' : 'Closed';
+      if (nonCancelled.isEmpty) return statusLabel;
+      return nonCancelled.length == 1
+          ? '$statusLabel · 1 booking'
+          : '$statusLabel · ${nonCancelled.length} bookings';
+    }
+    if (fullyBooked) {
+      if (nonCancelled.isEmpty) return 'Fully booked';
+      return nonCancelled.length == 1
+          ? 'Fully booked · 1 booking'
+          : 'Fully booked · ${nonCancelled.length} bookings';
+    }
     if (entries.isEmpty) return 'No bookings';
-    if (entries.every((e) => e.needsAction)) return '${entries.length} action';
-    return entries.length == 1 ? '1 booking' : '${entries.length} bookings';
+    if (nonCancelled.isEmpty) return '${entries.length} cancelled';
+    if (nonCancelled.every((e) => e.needsAction)) {
+      return '${nonCancelled.length} action';
+    }
+    return nonCancelled.length == 1
+        ? '1 booking'
+        : '${nonCancelled.length} bookings';
   }
 
   @override
@@ -741,7 +844,7 @@ class _DaySection extends StatelessWidget {
             Text(_countLabel, style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
-        if (blocked) ...[
+        if (blocked || closedWeekday) ...[
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -750,15 +853,19 @@ class _DaySection extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: Colors.white24),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.block, color: Colors.white70, size: 18),
-                SizedBox(width: 8),
-                Text(
-                  'Studio block — personal / day off',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w600,
+                const Icon(Icons.block, color: Colors.white70, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    blocked
+                        ? 'Studio block — personal / day off'
+                        : 'Studio closed — regular day off',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],

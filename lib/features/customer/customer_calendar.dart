@@ -1,13 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/admin_working_hours_screen.dart';
-import '../admin/models/admin_booking.dart';
-import '../admin/models/payment_review.dart';
-import 'customer_widgets.dart';
-import 'models/my_booking.dart';
 
 class CustomerCalendar extends StatefulWidget {
   const CustomerCalendar({
@@ -52,16 +47,22 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
   @override
   void initState() {
     super.initState();
-    final initialDate = widget.initialDate ?? DateTime.now();
+    final initialDate = DateUtils.dateOnly(
+      widget.initialDate ?? DateTime.now(),
+    );
     _visibleMonth = DateTime(initialDate.year, initialDate.month);
-    _selectedDate = widget.initialDate;
+    _selectedDate = widget.initialDate == null
+        ? null
+        : DateUtils.dateOnly(widget.initialDate!);
   }
 
   @override
   void didUpdateWidget(covariant CustomerCalendar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialDate != oldWidget.initialDate) {
-      _selectedDate = widget.initialDate;
+      _selectedDate = widget.initialDate == null
+          ? null
+          : DateUtils.dateOnly(widget.initialDate!);
       if (widget.initialDate != null) {
         _visibleMonth = DateTime(
           widget.initialDate!.year,
@@ -93,13 +94,11 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
       _visibleMonth.month,
     );
     final itemCount = ((firstWeekday - 1 + daysInMonth + 6) ~/ 7) * 7;
-    final padding = widget.compact ? 14.0 : 20.0;
-    final paymentDueByDay = _paymentDueDates();
 
     return Card(
       color: Colors.white,
       child: Padding(
-        padding: EdgeInsets.all(padding),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -110,21 +109,34 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
                     '${_months[_visibleMonth.month - 1]} ${_visibleMonth.year}',
                     style: theme.textTheme.titleLarge?.copyWith(
                       color: DesignTokens.cardText,
-                      fontSize: widget.compact ? 20 : 24,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
                 IconButton(
                   onPressed: () => _changeMonth(-1),
                   tooltip: 'Previous month',
-                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 49,
+                    minHeight: 49,
+                  ),
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
                   icon: const Icon(Icons.chevron_left),
                   color: DesignTokens.cardText,
                 ),
                 IconButton(
                   onPressed: () => _changeMonth(1),
                   tooltip: 'Next month',
-                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(
+                    minWidth: 49,
+                    minHeight: 49,
+                  ),
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
                   icon: const Icon(Icons.chevron_right),
                   color: DesignTokens.cardText,
                 ),
@@ -150,7 +162,6 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
                     color: DesignTokens.studioYellow,
                     label: 'Selected',
                   ),
-                  _LegendItem(color: customerRed, label: 'Payment due'),
                 ],
               ),
               const SizedBox(height: 10),
@@ -162,23 +173,23 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
                     child: Center(
                       child: Text(
                         weekday,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: DesignTokens.cardText,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF595959),
                           fontWeight: FontWeight.w600,
-                          fontSize: widget.compact ? 12 : 14,
+                          fontSize: 12,
                         ),
                       ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
-                mainAxisExtent: widget.compact ? 36 : 46,
+                mainAxisExtent: 48,
               ),
               itemCount: itemCount,
               itemBuilder: (context, index) {
@@ -192,12 +203,7 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
                   _visibleMonth.month,
                   day,
                 );
-                return _buildDay(
-                  context,
-                  date,
-                  dueBookings:
-                      paymentDueByDay[DateUtils.dateOnly(date)] ?? const [],
-                );
+                return _buildDay(context, date);
               },
             ),
           ],
@@ -206,66 +212,39 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     );
   }
 
-  Map<DateTime, List<AdminBooking>> _paymentDueDates() {
-    final map = <DateTime, List<AdminBooking>>{};
-    for (final myBooking in studioRepository.customerBookings.bookings) {
-      final admin = studioRepository.customerBookings.paymentsOf(myBooking.ref);
-      if (admin == null) continue;
-      final status = customerStatus(admin);
-      if (status == CustomerStatus.cancelled ||
-          admin.requiresFullPayment ||
-          admin.deposit.status != PaymentStatus.paid ||
-          admin.balance.status != PaymentStatus.unpaid ||
-          admin.balance.amount <= 0) {
-        continue;
-      }
-      final dueDay = DateUtils.dateOnly(
-        admin.balanceDueAt ?? StudioRules.balanceDueDate(myBooking.when),
-      );
-      map.putIfAbsent(dueDay, () => []).add(admin);
-    }
-    return map;
-  }
-
-  Widget _buildDay(
-    BuildContext context,
-    DateTime date, {
-    required List<AdminBooking> dueBookings,
-  }) {
+  Widget _buildDay(BuildContext context, DateTime date) {
     final today = DateUtils.dateOnly(DateTime.now());
     final dayOnly = DateUtils.dateOnly(date);
     final isPast = widget.disablePastDates && dayOnly.isBefore(today);
-    final isSelected = _isSameDay(date, _selectedDate);
-    final isToday = _isSameDay(date, today);
-    final isPaymentDue = dueBookings.isNotEmpty;
+    final isSelected = DateUtils.isSameDay(dayOnly, _selectedDate);
+    final isToday = DateUtils.isSameDay(dayOnly, today);
     final isClosedWeekday =
-        WorkingHoursStore.instance.days[date.weekday - 1].closed;
-    final isBlocked = studioRepository.isBlocked(date) || isClosedWeekday;
+        WorkingHoursStore.instance.days[dayOnly.weekday - 1].closed;
+    final isBlocked = studioRepository.isBlocked(dayOnly) || isClosedWeekday;
     // Only "Fully booked" when no time is left, not when one session is
     // already booked that day.
-    final isBusy = !isPast && !isBlocked && !studioRepository.hasOpenSlot(date);
-    final isUnavailable = isPast || isBlocked || isBusy;
+    final isBusy =
+        !isPast && !isBlocked && !studioRepository.hasOpenSlot(dayOnly);
+    final isClosedOrBooked = !isPast && (isBlocked || isBusy);
+    final isUnavailable = isPast || isClosedOrBooked;
     final reason = isPast
         ? 'Past date'
         : isBlocked
         ? 'Studio closed'
         : 'Fully booked';
-    final dueSummary = dueBookings
-        .map((b) => '${b.ref} (${formatRm(b.balance.amount)})')
-        .join(', ');
 
-    final backgroundColor = isUnavailable
+    final backgroundColor = isClosedOrBooked
         ? const Color(0xFFE0E0E0)
-        : isSelected
+        : isSelected && !isPast
         ? DesignTokens.studioYellow
         : Colors.transparent;
-    final foregroundColor = isUnavailable
-        ? const Color(0xFF9E9E9E)
+    final foregroundColor = isClosedOrBooked
+        ? const Color(0xFF595959)
+        : isPast
+        ? const Color(0xFF757575)
         : DesignTokens.cardText;
-    final border = isSelected
+    final border = isSelected && !isPast
         ? null
-        : isPaymentDue
-        ? Border.all(color: customerRed, width: 2)
         : isToday
         ? Border.all(color: DesignTokens.studioYellow, width: 2)
         : null;
@@ -273,76 +252,37 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     return Center(
       child: Semantics(
         button: true,
-        selected: isSelected,
+        selected: isSelected && !isPast,
         label:
-            '${_months[date.month - 1]} ${date.day}, ${date.year}'
-            '${isUnavailable ? ', $reason' : ', Available'}'
-            '${isPaymentDue ? ', Payment due: $dueSummary' : ''}',
+            '${_months[dayOnly.month - 1]} ${dayOnly.day}, ${dayOnly.year}'
+            '${isUnavailable ? ', $reason' : ', Available'}',
         child: InkWell(
           onTap: isUnavailable
               ? () {
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          isPaymentDue
-                              ? '$reason · Payment due: $dueSummary'
-                              : reason,
-                        ),
-                      ),
-                    );
+                    ..showSnackBar(SnackBar(content: Text(reason)));
                 }
-              : () {
-                  _selectDate(date);
-                  if (isPaymentDue) {
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Last day for full payment: $dueSummary',
-                          ),
-                        ),
-                      );
-                  }
-                },
+              : () => _selectDate(dayOnly),
           customBorder: const CircleBorder(),
           child: Container(
-            width: widget.compact ? 32 : 40,
-            height: widget.compact ? 32 : 40,
+            width: 38,
+            height: 38,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: backgroundColor,
               shape: BoxShape.circle,
               border: border,
             ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Text(
-                  '${date.day}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: foregroundColor,
-                    fontSize: widget.compact ? 12 : 14,
-                    fontWeight: isSelected || isToday || isPaymentDue
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
-                ),
-                if (isPaymentDue)
-                  Positioned(
-                    bottom: widget.compact ? 3 : 5,
-                    child: Container(
-                      width: 4,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isSelected ? DesignTokens.cardText : customerRed,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-              ],
+            child: Text(
+              '${dayOnly.day}',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: foregroundColor,
+                fontSize: 14,
+                fontWeight: (isSelected && !isPast) || isToday
+                    ? FontWeight.bold
+                    : FontWeight.normal,
+              ),
             ),
           ),
         ),
@@ -360,17 +300,11 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
   }
 
   void _selectDate(DateTime date) {
+    final dayOnly = DateUtils.dateOnly(date);
     setState(() {
-      _selectedDate = date;
+      _selectedDate = dayOnly;
     });
-    widget.onDateSelected?.call(date);
-  }
-
-  bool _isSameDay(DateTime first, DateTime? second) {
-    return second != null &&
-        first.year == second.year &&
-        first.month == second.month &&
-        first.day == second.day;
+    widget.onDateSelected?.call(dayOnly);
   }
 }
 
@@ -405,7 +339,7 @@ class _LegendItem extends StatelessWidget {
         Text(
           label,
           style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: DesignTokens.cardText, fontSize: 12),
+              ?.copyWith(color: const Color(0xFF595959), fontSize: 12),
         ),
       ],
     );
