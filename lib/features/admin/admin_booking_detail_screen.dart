@@ -117,7 +117,9 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
           (updated?.isConfirmed ?? false)
               ? 'Booking confirmed'
               : 'Deposit paid · balance due ${updated?.balanceDue ?? '1 week before shoot'}',
-        PaymentStatus.rejected => 'Payment rejected & calendar slot freed · customer has 24 hours to update',
+        PaymentStatus.rejected => next.method == PaymentMethod.cash
+            ? 'Cash payment rejected · calendar slot released'
+            : 'Receipt rejected · customer has 24 hours to update',
         PaymentStatus.cancelled => 'Booking cancelled & calendar slot freed',
         PaymentStatus.unpaid => 'Requested a new receipt from customer',
         PaymentStatus.pendingVerification =>
@@ -217,7 +219,9 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     final reason = result.note.isEmpty ? result.reason : result.note;
     final confirmed = await _confirmDestructive(
       title: 'Reject ${p.customerName}\'s ${p.stageWord}?',
-      message: 'Reason: "$reason". The customer will be asked to fix it.',
+      message: p.method == PaymentMethod.cash
+          ? 'Reason: "$reason". The slot will be released and the customer will need to book again.'
+          : 'Reason: "$reason". The customer will be asked to fix it.',
       confirmLabel: 'Reject payment',
     );
     if (!confirmed || !mounted) return;

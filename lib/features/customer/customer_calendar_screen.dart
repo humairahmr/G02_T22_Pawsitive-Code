@@ -60,9 +60,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
   List<MyBooking> _on(DateTime d) => widget.hideBookings
       ? const []
       : _store.on(d).where((booking) {
-          final status = _statusOf(booking);
-          return status != CustomerStatus.cancelled &&
-              status != CustomerStatus.rejected;
+          return _store.paymentsOf(booking.ref)?.releasesSlot != true;
         }).toList();
 
   CustomerStatus _statusOf(MyBooking b) {

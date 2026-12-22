@@ -74,10 +74,6 @@ class AdminBooking {
     return history.isEmpty ? null : history.first.timestamp;
   }
 
-  /// Last moment to pay an unpaid cash deposit (24 hours after booking).
-  DateTime? get cashDepositDeadline =>
-      createdAt == null ? null : StudioRules.depositDueDate(createdAt!);
-
   /// Last calendar day to pay the remaining 50% balance (7 days before shoot).
   DateTime? get balanceDeadlineDate {
     final shoot = sessionDate;
@@ -214,10 +210,13 @@ class AdminBooking {
   /// 24-hour deadline for an unpaid cash deposit, or null if not applicable.
   /// If a customer switched to cash after a rejection, starts from that switch.
   DateTime? get depositCashDueAt {
-    if (deposit.method != PaymentMethod.cash ||
-        deposit.status != PaymentStatus.unpaid) {
-      return null;
-    }
+    if (deposit.status != PaymentStatus.unpaid) return null;
+    return cashDepositDeadline;
+  }
+
+  /// Keep the original deadline available after an admin rejects cash.
+  DateTime? get cashDepositDeadline {
+    if (deposit.method != PaymentMethod.cash) return null;
     DateTime? cashSwitchAt;
     for (final entry in history) {
       if (entry.action == 'Customer switched deposit to cash' &&
@@ -291,6 +290,13 @@ class AdminBooking {
   /// The payment the admin should look at next.
   PaymentReview get current =>
       (balanceLocked || requiresFullPayment) ? deposit : balance;
+
+  // A QR rejection can still be corrected on the original booking.
+  bool get releasesSlot =>
+      deposit.status == PaymentStatus.cancelled ||
+      balance.status == PaymentStatus.cancelled ||
+      (current.status == PaymentStatus.rejected &&
+          current.method == PaymentMethod.cash);
 
   PaymentReview paymentFor(PaymentStage stage) =>
       stage == PaymentStage.deposit ? deposit : balance;
