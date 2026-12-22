@@ -64,6 +64,16 @@ class CustomerBookingDetailScreen extends StatelessWidget {
     return 'Due ${dayLabel(due)} ${due.year} · 1 week before your shoot';
   }
 
+  /// Tells the customer who cancelled the booking and, if the studio did,
+  /// the reason they gave.
+  static String _cancelledText(PaymentReview payment) {
+    const released =
+        'This booking has been cancelled and the date has been released.';
+    final note = payment.rejectionNote?.trim() ?? '';
+    if (note.isEmpty || note == 'Cancelled by customer') return released;
+    return 'The studio cancelled this booking. Reason: "$note"';
+  }
+
   Future<void> _confirmAndCancel(
     BuildContext context,
     MyBookingStore bookings,
@@ -248,10 +258,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    KeyValueRow(
-                      label: 'Method',
-                      value: payment.methodLabel,
-                    ),
+                    KeyValueRow(label: 'Method', value: payment.methodLabel),
                     const SizedBox(height: 6),
                     PaymentChip(status: payment.status),
                   ] else ...[
@@ -316,9 +323,9 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                     ),
                   ] else if (status == CustomerStatus.cancelled) ...[
                     const SizedBox(height: 12),
-                    const NoteBox(
-                      text: 'This booking has been cancelled and the date has been released.',
-                      color: Color(0xFFEEEEEE),
+                    NoteBox(
+                      text: _cancelledText(payment),
+                      color: const Color(0xFFEEEEEE),
                       textColor: DesignTokens.cardText,
                     ),
                   ],
