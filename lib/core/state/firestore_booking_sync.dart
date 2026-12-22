@@ -1,13 +1,12 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../features/admin/models/admin_booking.dart';
 import '../../features/admin/models/payment_review.dart';
 import '../../features/customer/models/my_booking.dart';
-import 'firestore_studio_sync.dart';
+import 'firestore_receipts.dart';
 import 'studio_repository.dart';
 
 /// Keeps bookings in step with Firestore.
@@ -28,7 +27,8 @@ import 'studio_repository.dart';
 ///                      slotKeys, createdAt
 /// slotLocks/{hour}   active, bookingRef, startUtc, endUtc
 /// ```
-/// Receipt bytes are stored in Cloud Storage, not in Firestore documents.
+/// Receipt images are stored in `bookings/{ref}/receipts/{stage}` (see
+/// [FirestoreReceipts]); the free Spark plan has no Cloud Storage.
 class FirestoreBookingSync {
   FirestoreBookingSync({
     required this.repository,
@@ -56,6 +56,12 @@ class FirestoreBookingSync {
   StreamSubscription<Object?>? _bookingsSub;
   StreamSubscription<Object?>? _locksSub;
   String? _listeningAs; // 'admin', a customer uid, or null
+  int _applyGeneration = 0;
+
+  /// Receipts already downloaded, by booking, stage and upload time.
+  final Map<String, Uint8List> _receiptCache = {};
+
+  FirestoreReceipts get _receipts => FirestoreReceipts(_db);
 
   BookingStore get _store => repository.bookings;
   MyBookingStore get _mine => repository.customerBookings;
@@ -102,7 +108,7 @@ class FirestoreBookingSync {
 
     if (who == null) {
       // Signed out: don't leave the last person's bookings on screen.
-      _apply(const []);
+      unawaited(_apply(const []));
       repository.setRemoteSlotLocks(const []);
       return;
     }
@@ -112,7 +118,7 @@ class FirestoreBookingSync {
         : _bookings.where('customerUid', isEqualTo: uid);
     _bookingsSub = query.snapshots().listen((snap) {
       if (snap.docs.isEmpty && snap.metadata.isFromCache) return;
-      _apply(snap.docs);
+      unawaited(_apply(snap.docs));
     }, onError: _onError);
 
     _locksSub = _locks
@@ -121,7 +127,10 @@ class FirestoreBookingSync {
         .listen(_onLocks, onError: _onError);
   }
 
-  void _apply(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+  Future<void> _apply(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) async {
+    final generation = ++_applyGeneration;
     final admin = <AdminBooking>[];
     final mine = <MyBooking>[];
     for (final doc in docs) {
@@ -132,20 +141,23 @@ class FirestoreBookingSync {
           'ref': doc.id,
         });
         booking = _keepLocalReceipts(booking);
+        booking = await _withStoredReceipts(booking);
         admin.add(booking);
         mine.add(myBookingFromFirestore(doc.id, data, booking));
       } catch (error) {
         debugPrint('Skipping booking ${doc.id}: $error');
       }
     }
+    // A newer update arrived while receipts were downloading: let it win.
+    if (generation != _applyGeneration) return;
     admin.sort((a, b) => b.sortKey.compareTo(a.sortKey));
     _mine.replaceAll(mine);
     _store.replaceAll(admin);
     lastError.value = null;
   }
 
-  /// Receipt images aren't in Firestore yet, so keep any this phone already
-  /// has rather than wiping them when Firestore sends an update.
+  /// Keeps receipt images this phone already has, so they don't flicker away
+  /// when Firestore sends an update.
   AdminBooking _keepLocalReceipts(AdminBooking remote) {
     final local = _store.byRef(remote.ref);
     if (local == null) return remote;
@@ -155,8 +167,34 @@ class FirestoreBookingSync {
       final l = local.paymentFor(stage);
       if (r.receiptBytes == null &&
           l.receiptBytes != null &&
-          r.receiptFileName == l.receiptFileName) {
+          r.receiptFileName == l.receiptFileName &&
+          r.receiptUploadedAt == l.receiptUploadedAt) {
         result = result.withPayment(r.copyWith(receiptBytes: l.receiptBytes));
+      }
+    }
+    return result;
+  }
+
+  /// Downloads receipt images from Firestore that this phone doesn't have
+  /// yet (for example, the admin opening a customer's receipt).
+  Future<AdminBooking> _withStoredReceipts(AdminBooking booking) async {
+    var result = booking;
+    for (final stage in PaymentStage.values) {
+      final p = result.paymentFor(stage);
+      if (p.receiptBytes != null || p.receiptFileName == null) continue;
+      final key =
+          '${booking.ref}/${stage.name}/${p.receiptUploadedAt?.toIso8601String()}';
+      var bytes = _receiptCache[key];
+      if (bytes == null) {
+        try {
+          bytes = (await _receipts.load(booking.ref, stage))?.bytes;
+        } catch (error) {
+          debugPrint('Could not load receipt $key: $error');
+        }
+        if (bytes != null) _receiptCache[key] = bytes;
+      }
+      if (bytes != null) {
+        result = result.withPayment(p.copyWith(receiptBytes: bytes));
       }
     }
     return result;
@@ -204,10 +242,22 @@ class FirestoreBookingSync {
     final end = start.add(duration);
     final keys = slotKeysFor(start, end);
 
-    try {
-      if (Firebase.apps.isNotEmpty) {
-        await _uploadReceipt(booking, uid, PaymentStage.deposit);
+    // Shrink the receipt first, so a file that can't fit is explained to
+    // the customer before anything is saved.
+    Map<String, Object?>? receipt;
+    final deposit = booking.paymentFor(PaymentStage.deposit);
+    if (deposit.receiptBytes != null) {
+      try {
+        receipt = await FirestoreReceipts.prepare(
+          deposit.receiptBytes!,
+          deposit.receiptFileName,
+        );
+      } on ReceiptTooLargeException catch (error) {
+        return error.message;
       }
+    }
+
+    try {
       await _db.runTransaction((tx) async {
         final bookingDoc = _bookings.doc(ref);
         if ((await tx.get(bookingDoc)).exists) {
@@ -232,6 +282,9 @@ class FirestoreBookingSync {
           bookingDoc,
           bookingToFirestore(booking, session, uid: uid, slotKeys: keys),
         );
+        if (receipt != null) {
+          tx.set(_receipts.doc(ref, PaymentStage.deposit), receipt);
+        }
       });
       lastError.value = null;
       return null;
@@ -257,15 +310,21 @@ class FirestoreBookingSync {
     final uid = currentUid();
     if (uid == null) return;
     try {
-      if (Firebase.apps.isNotEmpty) {
-        for (final stage in PaymentStage.values) {
-          final previous = before.paymentFor(stage);
-          final current = after.paymentFor(stage);
-          if (current.receiptBytes != null &&
-              (previous.receiptFileName != current.receiptFileName ||
-                  !listEquals(previous.receiptBytes, current.receiptBytes))) {
-            await _uploadReceipt(after, uid, stage);
-          }
+      final batch = _db.batch();
+      for (final stage in PaymentStage.values) {
+        final previous = before.paymentFor(stage);
+        final current = after.paymentFor(stage);
+        if (current.receiptBytes != null &&
+            (previous.receiptFileName != current.receiptFileName ||
+                previous.receiptUploadedAt != current.receiptUploadedAt ||
+                !listEquals(previous.receiptBytes, current.receiptBytes))) {
+          batch.set(
+            _receipts.doc(after.ref, stage),
+            await FirestoreReceipts.prepare(
+              current.receiptBytes!,
+              current.receiptFileName,
+            ),
+          );
         }
       }
 
@@ -275,14 +334,14 @@ class FirestoreBookingSync {
         for (final key in now.keys)
           if (!_deepEquals(old[key], now[key])) key: now[key],
       };
-      if (changes.isEmpty) return;
+      if (changes.isNotEmpty) {
+        batch.update(_bookings.doc(after.ref), changes);
+      }
 
-      final batch = _db.batch();
-      batch.update(_bookings.doc(after.ref), changes);
-
-      // A cancelled booking frees its time slot (only the admin may do this).
+      // A cancelled booking frees its time slot, whether the admin or the
+      // customer cancelled it.
       final wasCancelled = _isCancelled(before);
-      if (!wasCancelled && _isCancelled(after) && isAdmin()) {
+      if (!wasCancelled && _isCancelled(after)) {
         final doc = await _bookings.doc(after.ref).get();
         for (final key in (doc.data()?['slotKeys'] as List? ?? const [])) {
           if (key is String) {
@@ -295,46 +354,6 @@ class FirestoreBookingSync {
     } catch (error) {
       _onError(error);
     }
-  }
-
-  Future<void> _uploadReceipt(
-    AdminBooking booking,
-    String customerUid,
-    PaymentStage stage,
-  ) async {
-    final payment = booking.paymentFor(stage);
-    final bytes = payment.receiptBytes;
-    if (bytes == null) return;
-
-    final extension = _receiptFileExtension(payment.receiptFileName);
-    if (extension == null) {
-      throw StateError(
-        'The payment receipt file type could not be determined.',
-      );
-    }
-
-    final path = await FirestoreStudioSync.instance.uploadReceipt(
-      customerUid: customerUid,
-      bookingRef: booking.ref,
-      stage: stage,
-      bytes: bytes,
-      extension: extension,
-    );
-    if (path == null) {
-      throw StateError('The payment receipt could not be saved to storage.');
-    }
-  }
-
-  String? _receiptFileExtension(String? fileName) {
-    if (fileName == null || fileName.isEmpty) return null;
-    final name = fileName.split('?').first.split('/').last;
-    final dot = name.lastIndexOf('.');
-    if (dot < 0) return null;
-    final extension = name.substring(dot + 1).toLowerCase();
-    return switch (extension) {
-      'pdf' || 'png' || 'jpg' || 'jpeg' => extension,
-      _ => null,
-    };
   }
 
   static bool _isCancelled(AdminBooking b) =>
