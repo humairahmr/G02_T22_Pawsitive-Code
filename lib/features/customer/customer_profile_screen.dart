@@ -614,7 +614,7 @@ class _BookingHistory extends StatelessWidget {
         return Column(
           children: [
             for (final booking in bookings)
-              _BookingHistoryCard(booking: booking, now: now),
+              _BookingHistoryCard(booking: booking),
           ],
         );
       },
@@ -623,10 +623,9 @@ class _BookingHistory extends StatelessWidget {
 }
 
 class _BookingHistoryCard extends StatelessWidget {
-  const _BookingHistoryCard({required this.booking, required this.now});
+  const _BookingHistoryCard({required this.booking});
 
   final MyBooking booking;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
@@ -636,8 +635,6 @@ class _BookingHistoryCard extends StatelessWidget {
     final status = adminBooking == null
         ? CustomerStatus.paymentDue
         : customerStatus(adminBooking);
-    final isCompleted =
-        booking.when.isBefore(now) && status == CustomerStatus.confirmed;
     final packageName = adminBooking?.packageName ?? 'Photo session';
 
     return Card(
@@ -677,39 +674,16 @@ class _BookingHistoryCard extends StatelessWidget {
                           ?.copyWith(color: const Color(0xFF858585)),
                     ),
                     const SizedBox(height: 8),
-                    if (isCompleted)
-                      const _CompletedStatusPill()
-                    else
-                      CustomerStatusPill(status: status),
+                    CustomerStatusPill(
+                      status: status,
+                      completed: adminBooking?.isCompleted == true,
+                    ),
                   ],
                 ),
               ),
               const Icon(Icons.chevron_right, color: mutedText),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CompletedStatusPill extends StatelessWidget {
-  const _CompletedStatusPill();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: DesignTokens.confirmedGreen,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: const Text(
-        'Completed',
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/domain/studio_rules.dart';
@@ -5,6 +6,7 @@ import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/admin_booking.dart';
 import '../admin/models/payment_review.dart';
+import 'booking_feedback.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
 
@@ -13,6 +15,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
     super.key,
     required this.bookingRef,
     this.store,
+    this.firestore,
     this.onReupload,
     this.onSwitchToCash,
     this.onPayBalance,
@@ -22,6 +25,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
 
   final String bookingRef;
   final MyBookingStore? store;
+  final FirebaseFirestore? firestore;
   final VoidCallback? onReupload;
   final VoidCallback? onSwitchToCash;
   final VoidCallback? onPayBalance;
@@ -208,6 +212,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   CustomerStatusPill(
                     status: status,
+                    completed: admin.isCompleted,
                     detailed: status == CustomerStatus.rejected,
                   ),
                 ],
@@ -367,6 +372,13 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                       backgroundColor: DesignTokens.confirmedGreen,
                       foregroundColor: Colors.white,
                       onPressed: onPayBalance!,
+                    ),
+                  if (admin.isCompleted)
+                    BookingFeedback(
+                      key: ValueKey(bookingRef),
+                      bookings: bookings,
+                      bookingRef: bookingRef,
+                      firestore: firestore ?? FirebaseFirestore.instance,
                     ),
                   if (canCancel)
                     _ActionButton(

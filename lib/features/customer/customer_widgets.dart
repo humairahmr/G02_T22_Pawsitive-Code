@@ -392,35 +392,42 @@ class CustomerStatusPill extends StatelessWidget {
     super.key,
     required this.status,
     this.detailed = false,
+    this.completed = false,
   });
 
   final CustomerStatus status;
 
   /// true = "Payment rejected" instead of "Rejected".
   final bool detailed;
+  final bool completed;
 
   @override
   Widget build(BuildContext context) {
     late String label;
     late Color bg;
     var fg = Colors.white;
-    switch (status) {
-      case CustomerStatus.confirmed:
-        label = 'Confirmed';
-        bg = DesignTokens.confirmedGreen;
-      case CustomerStatus.pendingVerification:
-        label = 'Pending verification';
-        bg = DesignTokens.studioYellow;
-        fg = DesignTokens.cardText;
-      case CustomerStatus.paymentDue:
-        label = 'Payment due';
-        bg = customerRed;
-      case CustomerStatus.rejected:
-        label = detailed ? 'Payment rejected' : 'Rejected';
-        bg = customerRed;
-      case CustomerStatus.cancelled:
-        label = 'Cancelled';
-        bg = const Color(0xFF757575);
+    if (completed) {
+      label = 'Completed';
+      bg = DesignTokens.confirmedGreen;
+    } else {
+      switch (status) {
+        case CustomerStatus.confirmed:
+          label = 'Confirmed';
+          bg = DesignTokens.confirmedGreen;
+        case CustomerStatus.pendingVerification:
+          label = 'Pending verification';
+          bg = DesignTokens.studioYellow;
+          fg = DesignTokens.cardText;
+        case CustomerStatus.paymentDue:
+          label = 'Payment due';
+          bg = customerRed;
+        case CustomerStatus.rejected:
+          label = detailed ? 'Payment rejected' : 'Rejected';
+          bg = customerRed;
+        case CustomerStatus.cancelled:
+          label = 'Cancelled';
+          bg = const Color(0xFF757575);
+      }
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
