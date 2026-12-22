@@ -1152,6 +1152,8 @@ class StudioRepository extends ChangeNotifier
     'ref': booking.ref,
     'when': booking.when.toIso8601String(),
     'location': booking.location,
+    'locationLatitude': booking.locationLatitude,
+    'locationLongitude': booking.locationLongitude,
     'note': booking.note,
   };
 
@@ -1273,6 +1275,14 @@ class StudioRepository extends ChangeNotifier
       ref: _readString(map['ref'], 'customerBooking.ref'),
       when: _readDate(map['when'], 'customerBooking.when'),
       location: _readString(map['location'], 'customerBooking.location'),
+      locationLatitude: _readNullableDouble(
+        map['locationLatitude'],
+        'customerBooking.locationLatitude',
+      ),
+      locationLongitude: _readNullableDouble(
+        map['locationLongitude'],
+        'customerBooking.locationLongitude',
+      ),
       note: _readNullableString(map['note'], 'customerBooking.note'),
     );
   }
