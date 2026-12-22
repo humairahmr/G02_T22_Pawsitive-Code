@@ -244,55 +244,13 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
   }
 
   Future<void> _cancelConfirmedBooking(AdminBooking b, PaymentReview p) async {
-    final reasonCtrl = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: Text(
-          'Cancel ${b.customerName}\'s ${b.packageName} on ${b.dateLabel}?',
-          style: const TextStyle(color: _dark, fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'This frees the date on the studio calendar.',
-              style: TextStyle(color: Colors.black87),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonCtrl,
-              style: const TextStyle(color: _dark),
-              decoration: const InputDecoration(
-                labelText: 'Cancellation reason (required)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Keep booking'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: paymentRed,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              final r = reasonCtrl.text.trim();
-              if (r.isEmpty) return;
-              Navigator.of(ctx).pop(r);
-            },
-            child: const Text('Cancel booking'),
-          ),
-        ],
+      builder: (ctx) => _CancelReasonDialog(
+        title:
+            'Cancel ${b.customerName}\'s ${b.packageName} on ${b.dateLabel}?',
       ),
     );
-    reasonCtrl.dispose();
     if (reason == null || !mounted) return;
     await _apply(
       p.copyWith(status: PaymentStatus.cancelled, rejectionNote: reason),
@@ -1060,6 +1018,76 @@ class _NoteBox extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Asks the admin why a confirmed booking is being cancelled. It owns its
+/// text field, so the field is only thrown away once the dialog has fully
+/// closed.
+class _CancelReasonDialog extends StatefulWidget {
+  const _CancelReasonDialog({required this.title});
+
+  final String title;
+
+  @override
+  State<_CancelReasonDialog> createState() => _CancelReasonDialogState();
+}
+
+class _CancelReasonDialogState extends State<_CancelReasonDialog> {
+  final _reasonCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      title: Text(
+        widget.title,
+        style: const TextStyle(color: _dark, fontWeight: FontWeight.bold),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'This frees the date on the studio calendar.',
+            style: TextStyle(color: Colors.black87),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _reasonCtrl,
+            style: const TextStyle(color: _dark),
+            decoration: const InputDecoration(
+              labelText: 'Cancellation reason (required)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Keep booking'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: paymentRed,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () {
+            final r = _reasonCtrl.text.trim();
+            if (r.isEmpty) return;
+            Navigator.of(context).pop(r);
+          },
+          child: const Text('Cancel booking'),
+        ),
+      ],
     );
   }
 }

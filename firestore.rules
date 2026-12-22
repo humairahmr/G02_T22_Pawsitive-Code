@@ -18,15 +18,24 @@ service cloud.firestore {
 
     // A customer may move a payment stage from unpaid/rejected to
     // pendingVerification (receipt uploaded) or unpaid (switched to cash),
-    // without changing the amount. Unchanged stages always pass.
+    // or cancel a stage that isn't paid yet, without changing the amount.
+    // Unchanged stages always pass.
     function customerPaymentChangeOk(stage) {
       let before = resource.data[stage];
       let after = request.resource.data[stage];
       return after == before || (
-        before.status in ['unpaid', 'rejected']
-        && after.status in ['unpaid', 'pendingVerification']
-        && after.amount == before.amount
+        after.amount == before.amount && (
+          (before.status in ['unpaid', 'rejected']
+            && after.status in ['unpaid', 'pendingVerification'])
+          || (before.status in ['unpaid', 'pendingVerification', 'rejected']
+            && after.status == 'cancelled')
+        )
       );
+    }
+
+    function isCancelledBooking(data) {
+      return data.deposit.status == 'cancelled'
+        || data.balance.status == 'cancelled';
     }
 
     // User profiles: users can read/write own profile but NEVER modify `role`.
@@ -93,11 +102,29 @@ service cloud.firestore {
         );
         allow update, delete: if false;
       }
+
+      // Payment receipt images, one per stage (deposit, balance). The free
+      // Spark plan has no Cloud Storage, so they live here, shrunk to fit.
+      match /receipts/{stage} {
+        allow read: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/bookings/$(bookingRef)).data.customerUid == request.auth.uid
+        );
+        allow create, update: if stage in ['deposit', 'balance']
+          && request.resource.data.data is bytes
+          && request.resource.data.data.size() <= 950000
+          && (isAdmin() || (
+            isSignedIn() &&
+            getAfter(/databases/$(database)/documents/bookings/$(bookingRef)).data.customerUid == request.auth.uid
+          ));
+        allow delete: if isAdmin();
+      }
     }
 
     // Slot locks stop two customers booking the same hour. A customer can
     // claim a free slot only for a booking they create in the same
-    // transaction. Only admins can release (cancel) a lock.
+    // transaction, and release it only when they cancel that booking in the
+    // same write. Admins can release any lock.
     match /slotLocks/{slotKey} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
@@ -108,6 +135,13 @@ service cloud.firestore {
         && resource.data.active == false
         && request.resource.data.active == true
         && getAfter(/databases/$(database)/documents/bookings/$(request.resource.data.bookingRef)).data.customerUid == request.auth.uid
+      ) || (
+        isSignedIn()
+        && resource.data.active == true
+        && request.resource.data.active == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+        && getAfter(/databases/$(database)/documents/bookings/$(resource.data.bookingRef)).data.customerUid == request.auth.uid
+        && isCancelledBooking(getAfter(/databases/$(database)/documents/bookings/$(resource.data.bookingRef)).data)
       );
       allow delete: if isAdmin();
     }

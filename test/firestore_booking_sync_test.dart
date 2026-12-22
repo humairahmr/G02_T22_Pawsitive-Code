@@ -1,7 +1,11 @@
+import 'dart:math';
+
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:pbs_pawsitivecode/core/state/firestore_booking_sync.dart';
+import 'package:pbs_pawsitivecode/core/state/firestore_receipts.dart';
 import 'package:pbs_pawsitivecode/core/state/studio_repositories.dart';
 import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
@@ -247,6 +251,28 @@ void main() {
     expect((await bob.book('BBS-270104-102', slot)).success, isTrue);
   });
 
+  test('a customer cancelling their own booking frees the time', () async {
+    final ref = 'BBS-270104-103';
+    await alice.book(ref, slot);
+    await _settle();
+
+    alice.repo.cancelBooking(
+      ref,
+      actor: 'Alice',
+      note: 'Cancelled by customer',
+    );
+    await _settle();
+    await _settle();
+
+    final doc = await db.collection('bookings').doc(ref).get();
+    expect((doc.data()!['deposit'] as Map)['status'], 'cancelled');
+    for (final k in (doc.data()!['slotKeys'] as List).cast<String>()) {
+      final lock = await db.collection('slotLocks').doc(k).get();
+      expect(lock.data()!['active'], isFalse);
+    }
+    expect((await bob.book('BBS-270104-104', slot)).success, isTrue);
+  });
+
   test('signing out clears the bookings from the phone', () async {
     await alice.book('BBS-270104-101', slot);
     await _settle();
@@ -277,6 +303,78 @@ void main() {
       isTrue,
     );
     expect((await alice.book('BBS-270104-101', slot)).success, isTrue);
+  });
+
+  test('a QR booking saves its receipt and the admin can open it', () async {
+    final ref = 'BBS-270104-103';
+    final receipt = Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+    final result = await alice.repo.createBookingAtomic(
+      draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
+      method: PaymentMethod.qrCode,
+      receiptBytes: receipt,
+      receiptFileName: 'receipt.jpg',
+    );
+    expect(result.success, isTrue);
+    await _settle();
+
+    final stored = await db.doc('bookings/$ref/receipts/deposit').get();
+    expect(stored.exists, isTrue);
+    expect(stored.data()!['fileName'], 'receipt.jpg');
+    expect(admin.bookings.byRef(ref)!.deposit.receiptBytes, receipt);
+  });
+
+  test('a balance receipt uploaded later is saved too', () async {
+    final ref = 'BBS-270104-101';
+    await alice.book(ref, slot);
+    await _settle();
+    alice.mine.submitPayment(
+      ref,
+      PaymentStage.deposit,
+      PaymentMethod.qrCode,
+      receiptBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 9]),
+      receiptFileName: 'deposit.jpg',
+    );
+    await _settle();
+    final stored = await db.doc('bookings/$ref/receipts/deposit').get();
+    expect(stored.data()!['fileName'], 'deposit.jpg');
+  });
+
+  test('a large photo is shrunk to fit in Firestore', () async {
+    // Random noise, like a detailed photo, so the PNG is several MB.
+    final random = Random(1);
+    final photo = img.Image(width: 1500, height: 2000);
+    for (final p in photo) {
+      p
+        ..r = random.nextInt(256)
+        ..g = random.nextInt(256)
+        ..b = random.nextInt(256);
+    }
+    final png = Uint8List.fromList(img.encodePng(photo));
+    expect(png.lengthInBytes, greaterThan(FirestoreReceipts.maxStoredBytes));
+    final shrunk = await shrinkReceipt(png);
+    expect(shrunk.contentType, 'image/jpeg');
+    expect(
+      shrunk.bytes.lengthInBytes,
+      lessThanOrEqualTo(FirestoreReceipts.maxStoredBytes),
+    );
+  });
+
+  test('a large PDF receipt is refused with a clear message', () async {
+    final pdf = Uint8List(FirestoreReceipts.maxStoredBytes + 1)
+      ..setAll(0, '%PDF-1.4'.codeUnits);
+    final result = await alice.repo.createBookingAtomic(
+      draft: BookingDraft(
+        ref: 'BBS-270104-104',
+        package: samplePackages.first,
+        when: slot,
+      ),
+      method: PaymentMethod.qrCode,
+      receiptBytes: pdf,
+      receiptFileName: 'receipt.pdf',
+    );
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('PDF receipt is too large'));
+    expect(alice.bookings.byRef('BBS-270104-104'), isNull);
   });
 
   test('slot keys cover every hour the session touches', () {
