@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../../core/ai/gemini_day_finder.dart';
 import '../../core/domain/ai_day_finder.dart';
 import '../../core/domain/validators.dart';
 import '../../core/state/studio_repository.dart';
@@ -69,6 +70,35 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     scheduleRepository: studioRepository,
     bookingRepository: studioRepository,
   );
+  late final GeminiDayFinder _gemini = GeminiDayFinder(fallback: _dayFinder);
+  final _wishController = TextEditingController();
+  bool _askingGemini = false;
+  DayFinderResult? _geminiResult;
+  String? _geminiResultKey;
+
+  /// Gemini's picks only apply to the choices they were asked for.
+  String get _finderKey =>
+      '$_sessionType|$_maternityDueDate|${_wishController.text.trim()}';
+
+  Future<void> _askGemini() async {
+    if (_askingGemini) return;
+    FocusScope.of(context).unfocus();
+    final key = _finderKey;
+    setState(() => _askingGemini = true);
+    final result = await _gemini.suggest(
+      sessionType: _sessionType,
+      timeOfDay: _timeOfDay,
+      fromDate: DateTime.now(),
+      wish: _wishController.text,
+      maternityDueDate: _maternityDueDate,
+    );
+    if (!mounted) return;
+    setState(() {
+      _askingGemini = false;
+      _geminiResult = result;
+      _geminiResultKey = key;
+    });
+  }
 
   @override
   void initState() {
@@ -99,6 +129,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   @override
   void dispose() {
     _locationController.dispose();
+    _wishController.dispose();
     _mapController.dispose();
     _pinLookupDebounce?.cancel();
     super.dispose();
@@ -429,16 +460,23 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   Widget _buildAiFinder(BuildContext context) => ListenableBuilder(
     listenable: studioRepository,
     builder: (context, _) {
-      final suggestions = _dayFinder.suggestDays(
+      final open = _dayFinder.suggestDays(
         sessionType: _sessionType,
         timeOfDay: _timeOfDay,
         fromDate: DateTime.now(),
         maternityDueDate: _maternityDueDate,
       );
+      final ai = _geminiResultKey == _finderKey ? _geminiResult : null;
+      final suggestions = ai == null ? open.take(3).toList() : ai.days;
       return _AiDayFinderCard(
         sessionType: _sessionType,
         timeOfDay: _timeOfDay,
         suggestions: suggestions,
+        wishController: _wishController,
+        asking: _askingGemini,
+        onAsk: _askGemini,
+        fromGemini: ai?.usedGemini ?? false,
+        notice: ai?.notice,
         maternityDueDate: _maternityDueDate,
         onPickDueDate: _sessionType == 'Maternity'
             ? () async {
@@ -528,6 +566,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
 
   void _selectSuggestedDay(SuggestedDay suggestion) {
     final minutes = switch (suggestion.recommendedTime) {
+      '2:00 PM' => 14 * 60,
       '5:00 PM' => 17 * 60,
       '7:00 PM' => 19 * 60,
       _ => 9 * 60,
@@ -1031,6 +1070,11 @@ class _AiDayFinderCard extends StatelessWidget {
     required this.sessionType,
     required this.timeOfDay,
     required this.suggestions,
+    required this.wishController,
+    required this.onAsk,
+    this.asking = false,
+    this.fromGemini = false,
+    this.notice,
     this.maternityDueDate,
     this.onPickDueDate,
     this.onClearDueDate,
@@ -1040,6 +1084,11 @@ class _AiDayFinderCard extends StatelessWidget {
   final String sessionType;
   final String timeOfDay;
   final List<SuggestedDay> suggestions;
+  final TextEditingController wishController;
+  final VoidCallback onAsk;
+  final bool asking;
+  final bool fromGemini;
+  final String? notice;
   final DateTime? maternityDueDate;
   final VoidCallback? onPickDueDate;
   final VoidCallback? onClearDueDate;
@@ -1127,6 +1176,61 @@ class _AiDayFinderCard extends StatelessWidget {
               style: TextStyle(color: Colors.white70, fontSize: 12),
             ),
           ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: wishController,
+            maxLength: 200,
+            minLines: 1,
+            maxLines: 3,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => onAsk(),
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: 'e.g. a weekend after Christmas',
+              hintStyle: const TextStyle(color: Colors.white54),
+              counterText: '',
+              filled: true,
+              fillColor: const Color(0xFF2D2A24),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+              suffixIcon: asking
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: DesignTokens.studioYellow,
+                        ),
+                      ),
+                    )
+                  : IconButton(
+                      tooltip: 'Ask AI',
+                      onPressed: onAsk,
+                      icon: const Icon(
+                        Icons.auto_awesome,
+                        color: DesignTokens.studioYellow,
+                      ),
+                    ),
+            ),
+          ),
+          if (notice != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              notice!,
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
+          if (fromGemini) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Suggested by Gemini from the studio\'s open days',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
           if (suggestions.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(
@@ -1138,7 +1242,9 @@ class _AiDayFinderCard extends StatelessWidget {
                     backgroundColor: const Color(0xFF2D2A24),
                     side: const BorderSide(color: DesignTokens.studioYellow),
                     label: Text(
-                      '${dayLabel(s.date)} · ${s.reason}',
+                      fromGemini
+                          ? '${dayLabel(s.date)}, ${s.recommendedTime} · ${s.reason}'
+                          : '${dayLabel(s.date)} · ${s.reason}',
                       style: const TextStyle(color: Colors.white, fontSize: 12),
                     ),
                     onPressed: () => onSuggestionSelected?.call(s),

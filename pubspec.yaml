@@ -48,6 +48,8 @@ dependencies:
   http: ^1.6.0
   pdfx: ^2.11.1
   image: ^4.13.0
+  firebase_ai: ^5.3.0
+  firebase_app_check: ^0.5.3
 
 dev_dependencies:
   flutter_test:
