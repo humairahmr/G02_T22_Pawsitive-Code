@@ -45,6 +45,7 @@ void main() {
     await tester.pumpAndSettle();
     final review = (await db.collection('reviews').get()).docs.single;
     expect(review.id, ref);
+    expect(review['packageId'], 'wedding-classic');
     expect(review['rating'], 4);
     expect(review['review'], 'Great session');
     await tester.pumpWidget(const SizedBox());
@@ -66,7 +67,7 @@ AdminBooking _booking({
 }) => AdminBooking(
   ref: ref,
   customerName: 'Customer',
-  packageName: 'Portrait Session',
+  packageName: 'Wedding Classic',
   total: 200,
   dateLabel: '1 Dec 2026',
   sortKey: 1,

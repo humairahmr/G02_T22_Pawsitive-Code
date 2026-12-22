@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,9 +15,11 @@ class CustomerPackageDetailScreen extends StatefulWidget {
     super.key,
     required this.package,
     this.onBook,
+    this.firestore,
   });
 
   final StudioPackage package;
+  final FirebaseFirestore? firestore;
   final VoidCallback? onBook;
 
   @override
@@ -25,33 +29,18 @@ class CustomerPackageDetailScreen extends StatefulWidget {
 
 class _CustomerPackageDetailScreenState
     extends State<CustomerPackageDetailScreen> {
-  Widget _tile({String? text}) => Expanded(
-    child: AspectRatio(
-      aspectRatio: 1,
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xFF4A4640),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Center(
-          child: text == null
-              ? const Icon(
-                  Icons.photo_camera_outlined,
-                  color: Colors.white38,
-                  size: 20,
-                )
-              : Text(
-                  text,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-        ),
-      ),
-    ),
+  int selected = 0;
+
+  Widget _photo(Uint8List bytes) => Image.memory(
+    bytes,
+    fit: BoxFit.cover,
+    width: double.infinity,
+    height: double.infinity,
+    errorBuilder: (_, _, _) => _fallback,
+  );
+
+  static const _fallback = Center(
+    child: Icon(Icons.photo_camera_outlined, color: Colors.white38),
   );
 
   @override
@@ -75,6 +64,8 @@ class _CustomerPackageDetailScreenState
             ],
           );
         }
+        final photos = p.photos;
+        final current = selected < photos.length ? selected : 0;
         final isSaved = studioRepository.isPackageSaved(p.id);
         final activeOffer = studioRepository.activeOfferForPackage(p.id);
         final displayPrice = activeOffer?.applyToPrice(p.price) ?? p.price;
@@ -99,9 +90,7 @@ class _CustomerPackageDetailScreenState
                     ..showSnackBar(
                       SnackBar(
                         content: Text(
-                          isSaved
-                              ? 'Removed from Saved.'
-                              : 'Saved ${p.name}!',
+                          isSaved ? 'Removed from Saved.' : 'Saved ${p.name}!',
                         ),
                       ),
                     );
@@ -113,7 +102,8 @@ class _CustomerPackageDetailScreenState
                 onPressed: () async {
                   await Clipboard.setData(
                     ClipboardData(
-                      text: '${p.name} (${formatRm(displayPrice)}) – Blackbox Studio',
+                      text:
+                          '${p.name} (${formatRm(displayPrice)}) – Blackbox Studio',
                     ),
                   );
                   if (context.mounted) {
@@ -135,26 +125,62 @@ class _CustomerPackageDetailScreenState
             onPressed: widget.onBook,
           ),
           children: [
-            // TODO: replace placeholders with the package photos
             Container(
               height: 280,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: const Color(0xFF4A4640),
                 borderRadius: BorderRadius.circular(28),
               ),
-              child: const Center(
-                child: Icon(Icons.photo_camera_outlined, color: Colors.white38),
+              child: photos.isEmpty ? _fallback : _photo(photos[current]),
+            ),
+            if (photos.length > 1) ...[
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = constraints.maxWidth / 4;
+                  return SizedBox(
+                    height: size,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemExtent: size,
+                      itemCount: photos.length,
+                      itemBuilder: (context, i) => GestureDetector(
+                        onTap: () => setState(() => selected = i),
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 5),
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4A4640),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _photo(photos[i]),
+                              if (i == 3 && photos.length > 4)
+                                ColoredBox(
+                                  color: Colors.black45,
+                                  child: Center(
+                                    child: Text(
+                                      '+${photos.length - 4}',
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _tile(),
-                _tile(),
-                _tile(),
-                _tile(text: '+12'),
-              ],
-            ),
+            ],
             const SizedBox(height: 20),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,14 +216,10 @@ class _CustomerPackageDetailScreenState
               spacing: 18,
               runSpacing: 8,
               children: [
-                // Rating is a placeholder until reviews are connected.
-                const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.star, color: DesignTokens.studioYellow),
-                    SizedBox(width: 4),
-                    Text('4.8 (86)', style: TextStyle(color: Colors.white70)),
-                  ],
+                _PackageRating(
+                  key: ValueKey(p.id),
+                  packageId: p.id,
+                  firestore: widget.firestore,
                 ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -269,4 +291,51 @@ class _CustomerPackageDetailScreenState
       },
     );
   }
+}
+
+class _PackageRating extends StatefulWidget {
+  const _PackageRating({super.key, required this.packageId, this.firestore});
+  final String packageId;
+  final FirebaseFirestore? firestore;
+
+  @override
+  State<_PackageRating> createState() => _PackageRatingState();
+}
+
+class _PackageRatingState extends State<_PackageRating> {
+  late final db =
+      widget.firestore ??
+      (Firebase.apps.isEmpty ? null : FirebaseFirestore.instance);
+  late final reviews = db
+      ?.collection('reviews')
+      .where('packageId', isEqualTo: widget.packageId)
+      .snapshots();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: reviews,
+    builder: (context, snapshot) {
+      var label = '...';
+      if (snapshot.hasError || reviews == null) {
+        label = 'Ratings unavailable';
+      } else if (snapshot.hasData) {
+        final ratings = snapshot.data!.docs
+            .map((doc) => doc.data()['rating'])
+            .whereType<num>()
+            .where((r) => r >= 1 && r <= 5 && r == r.round())
+            .toList();
+        label = ratings.isEmpty
+            ? 'No ratings yet'
+            : '${(ratings.reduce((a, b) => a + b) / ratings.length).toStringAsFixed(1)} (${ratings.length})';
+      }
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.star, color: DesignTokens.studioYellow),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(color: Colors.white70)),
+        ],
+      );
+    },
+  );
 }

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import 'models/my_booking.dart';
 
@@ -44,7 +45,13 @@ class _BookingFeedbackState extends State<BookingFeedback> {
       await widget.firestore.runTransaction<void>((transaction) async {
         if ((await transaction.get(review)).exists) return;
         if (!mounted || !eligible) throw StateError('Booking unavailable');
+        // Bookings retain the package name, so only link an unambiguous match.
+        final name = widget.bookings.paymentsOf(widget.bookingRef)!.packageName;
+        final matches = studioRepository.packages.packages.where(
+          (p) => p.name == name,
+        );
         transaction.set(review, {
+          if (matches.length == 1) 'packageId': matches.single.id,
           'bookingRef': widget.bookingRef,
           'rating': result.rating,
           'review': result.comment,
@@ -124,7 +131,7 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
           onChanged: (value) => comment = value.trim(),
         ),
         const Text(
-          'Your rating, feedback and booking reference will be publicly readable.',
+          'Your rating, feedback, package and booking reference will be publicly readable.',
         ),
       ],
     ),
