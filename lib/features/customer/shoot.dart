@@ -6,6 +6,8 @@ import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart' show formatRm;
 import '../admin/models/studio_package.dart';
+import '../../core/widgets/back_navigation.dart';
+import 'customer_widgets.dart';
 import 'studio_photo.dart';
 
 extension PackageLabel on StudioPackage {
@@ -131,8 +133,14 @@ const earlyBirdOffers = [
 ];
 
 Future<void> showShoot(BuildContext context, [Shoot? shoot]) async {
-  final promo = shoot == null;
-  final packages = shoot?.packages ?? <StudioPackage>[];
+  if (shoot == null) {
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<void>(MaterialPageRoute(builder: (_) => const _EarlyBirdDetails()));
+    return;
+  }
+  final packages = shoot.packages;
   final id = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -148,7 +156,7 @@ Future<void> showShoot(BuildContext context, [Shoot? shoot]) async {
               children: [
                 Expanded(
                   child: Text(
-                    shoot?.title ?? earlyBirdTitle,
+                    shoot.title,
                     style: Theme.of(context).textTheme.headlineSmall
                         ?.copyWith(color: Colors.white),
                   ),
@@ -161,137 +169,273 @@ Future<void> showShoot(BuildContext context, [Shoot? shoot]) async {
               ],
             ),
             const SizedBox(height: 12),
-            if (promo) ...[
-              const Text(
-                '10 promotional slots announced for 2027. Editing and digital copies included. Confirm availability with the studio before booking.',
-                style: TextStyle(color: Colors.white),
-              ),
-              for (final offer in earlyBirdOffers)
-                Card(
-                  color: Colors.white,
-                  child: ListTile(
-                    leading: Image.asset(
-                      'assets/image/early_${offer.$3}.jpg',
-                      width: 44,
-                      fit: BoxFit.contain,
-                    ),
-                    title: Text(
-                      offer.$1,
-                      style: const TextStyle(color: DesignTokens.cardText),
-                    ),
-                    trailing: Text(
-                      'RM${offer.$2}',
-                      style: const TextStyle(
-                        color: DesignTokens.cardText,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    onTap: () => showDialog<void>(
-                      context: sheet,
-                      builder: (dialog) => Dialog(
-                        child: InkWell(
-                          onTap: () => Navigator.pop(dialog),
-                          child: Image.asset(
-                            'assets/image/early_${offer.$3}.jpg',
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ] else ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: SizedBox(
-                  height: 180,
-                  child: InkWell(
-                    onTap: () => showDialog<void>(
-                      context: sheet,
-                      builder: (dialog) => Dialog(
-                        backgroundColor: Colors.black,
-                        child: InteractiveViewer(
-                          child: shoot.photo.image(shoot.icon, full: true),
-                        ),
-                      ),
-                    ),
-                    child: shoot.photo.image(shoot.icon),
-                  ),
-                ),
-              ),
-              for (final p in packages)
-                Card(
-                  color: Colors.white,
-                  child: ListTile(
-                    title: Text(
-                      p.customerTitle,
-                      style: const TextStyle(color: DesignTokens.cardText),
-                    ),
-                    subtitle: Text(
-                      'Regular price · ${formatRm(p.price)}',
-                      style: const TextStyle(color: DesignTokens.cardText),
-                    ),
-                    trailing: const Icon(
-                      Icons.chevron_right,
-                      color: DesignTokens.cardText,
-                    ),
-                    onTap: () => Navigator.pop(sheet, p.id),
-                  ),
-                ),
-              if (shoot == Shoot.wedding || shoot == Shoot.preWedding)
-                TextButton(
-                  onPressed: () => showShoot(sheet),
-                  child: const Text(
-                    earlyBirdTitle,
-                    style: TextStyle(color: DesignTokens.studioYellow),
-                  ),
-                ),
-              if (packages.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Text(
-                    'Ask Blackbox Studio for a ${shoot.title.toLowerCase()} quote and available dates.',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-            ],
-            const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: DesignTokens.studioYellow,
-                foregroundColor: DesignTokens.cardText,
-              ),
-              onPressed: () async {
-                try {
-                  if (await launchUrl(
-                    Uri.parse('https://blackboxstudio.wasap.my/'),
-                    mode: LaunchMode.externalApplication,
-                  )) {
-                    return;
-                  }
-                } catch (_) {}
-                if (sheet.mounted) {
-                  showDialog<void>(
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: SizedBox(
+                height: 180,
+                child: InkWell(
+                  onTap: () => showDialog<void>(
                     context: sheet,
-                    builder: (ctx) => const AlertDialog(
-                      title: Text('Contact Blackbox Studio'),
-                      content: SelectableText(
-                        'https://blackboxstudio.wasap.my/',
+                    builder: (dialog) => Dialog(
+                      backgroundColor: Colors.black,
+                      child: InteractiveViewer(
+                        child: shoot.photo.image(shoot.icon, full: true),
                       ),
                     ),
-                  );
-                }
-              },
-              child: Text(
-                promo
-                    ? 'Check availability on WhatsApp'
-                    : 'Request a quote on WhatsApp',
+                  ),
+                  child: shoot.photo.image(shoot.icon),
+                ),
               ),
             ),
+            for (final p in packages)
+              Card(
+                margin: const EdgeInsets.only(top: 16),
+                color: Colors.white,
+                child: ListTile(
+                  title: Text(
+                    p.customerTitle,
+                    style: const TextStyle(color: DesignTokens.cardText),
+                  ),
+                  subtitle: Text(
+                    'Regular price · ${formatRm(p.price)}',
+                    style: const TextStyle(color: DesignTokens.cardText),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: DesignTokens.cardText,
+                  ),
+                  onTap: () => Navigator.pop(sheet, p.id),
+                ),
+              ),
+            if (shoot == Shoot.wedding || shoot == Shoot.preWedding)
+              TextButton(
+                onPressed: () => showShoot(sheet),
+                child: const Text(
+                  earlyBirdTitle,
+                  style: TextStyle(color: DesignTokens.studioYellow),
+                ),
+              ),
+            if (packages.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 16),
+                child: Text(
+                  'No packages available for online booking yet.',
+                  style: TextStyle(color: Colors.white70),
+                ),
+              ),
           ],
         ),
       ),
     ),
   );
   if (id != null && context.mounted) context.push('/customer/packages/$id');
+}
+
+Future<void> _contactStudio(BuildContext sheet) async {
+  try {
+    if (await launchUrl(
+      Uri.parse('https://blackboxstudio.wasap.my/'),
+      mode: LaunchMode.externalApplication,
+    )) {
+      return;
+    }
+  } catch (_) {}
+  if (sheet.mounted) {
+    showDialog<void>(
+      context: sheet,
+      builder: (ctx) => const AlertDialog(
+        title: Text('Contact Blackbox Studio'),
+        content: SelectableText('https://blackboxstudio.wasap.my/'),
+      ),
+    );
+  }
+}
+
+class _EarlyBirdDetails extends StatefulWidget {
+  const _EarlyBirdDetails();
+  @override
+  State<_EarlyBirdDetails> createState() => _EarlyBirdDetailsState();
+}
+
+class _EarlyBirdDetailsState extends State<_EarlyBirdDetails> {
+  final controller = PageController();
+  int current = 0;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void move(int step) => controller.animateToPage(
+    (current + step) % earlyBirdOffers.length,
+    duration: const Duration(milliseconds: 250),
+    curve: Curves.easeOut,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final offer = earlyBirdOffers[current];
+    final price = 'RM${offer.$2}';
+    final size = MediaQuery.sizeOf(context);
+    final height = ((size.width - 48) * 1.25)
+        .clamp(0.0, size.height * .54)
+        .toDouble();
+    return CustomerPage(
+      header: ScreenHeader(
+        title: 'Details',
+        fallbackLocation: '/customer/explore',
+        onBack: () => Navigator.pop(context),
+      ),
+      bottom: CustomerBottomBar(
+        label: 'Promo price',
+        value: price,
+        buttonLabel: 'Check availability',
+        onPressed: () => _contactStudio(context),
+      ),
+      children: [
+        SizedBox(
+          height: height,
+          child: PageView.builder(
+            controller: controller,
+            itemCount: earlyBirdOffers.length,
+            onPageChanged: (i) => setState(() => current = i),
+            itemBuilder: (context, i) {
+              final item = earlyBirdOffers[i];
+              final asset = 'assets/image/early_${item.$3}.jpg';
+              return Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: GestureDetector(
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (dialog) => Dialog(
+                        backgroundColor: Colors.black,
+                        child: Stack(
+                          children: [
+                            InteractiveViewer(
+                              child: Image.asset(asset, fit: BoxFit.contain),
+                            ),
+                            Positioned(
+                              right: 4,
+                              top: 4,
+                              child: IconButton.filled(
+                                tooltip: 'Close',
+                                onPressed: () => Navigator.pop(dialog),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    child: Image.asset(
+                      asset,
+                      fit: BoxFit.contain,
+                      semanticLabel: item.$1,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Previous offer',
+              onPressed: () => move(-1),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            for (int i = 0; i < earlyBirdOffers.length; i++)
+              Container(
+                width: i == current ? 18 : 8,
+                height: 8,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: i == current
+                      ? DesignTokens.studioYellow
+                      : Colors.white54,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            IconButton(
+              tooltip: 'Next offer',
+              onPressed: () => move(1),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                offer.$1,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              price,
+              style: const TextStyle(
+                color: DesignTokens.studioYellow,
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          '2027 Wedding Early Bird · 10 slots announced. Check remaining dates with the studio on WhatsApp.',
+          style: TextStyle(color: Colors.white70, fontSize: 16, height: 1.4),
+        ),
+        const SizedBox(height: 18),
+        WhiteCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'What’s included',
+                style: TextStyle(
+                  color: DesignTokens.cardText,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              for (final label in ['Photo editing', 'Digital copies'])
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Row(
+                    children: [
+                      const CircleAvatar(
+                        radius: 13,
+                        backgroundColor: DesignTokens.studioYellow,
+                        child: Icon(
+                          Icons.check,
+                          size: 16,
+                          color: DesignTokens.cardText,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: DesignTokens.cardText,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
