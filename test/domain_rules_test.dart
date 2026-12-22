@@ -78,6 +78,14 @@ void main() {
     test('status transitions allow valid paths and reject invalid ones', () {
       expect(
         StudioRules.canTransition(
+          PaymentStatus.unpaid,
+          PaymentStatus.rejected,
+          method: PaymentMethod.qrCode,
+        ),
+        isFalse,
+      );
+      expect(
+        StudioRules.canTransition(
           PaymentStatus.pendingVerification,
           PaymentStatus.paid,
         ),
