@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -31,6 +31,7 @@ class AuthState extends ChangeNotifier {
   AuthRole _role = AuthRole.none;
   String? _uid;
   bool _emailVerified = false;
+  String _displayName = '';
 
   bool get isSignedIn => _role != AuthRole.none;
   bool get isAdmin => _role == AuthRole.admin;
@@ -39,11 +40,16 @@ class AuthState extends ChangeNotifier {
   bool get emailVerified => _emailVerified;
   AuthRole get role => _role;
 
+  /// The signed-in person's name (profile name, else the start of their
+  /// email), e.g. for the admin dashboard greeting.
+  String get displayName => _displayName;
+
   Future<void> _onUserChanged(User? user) async {
     if (user == null) {
       _role = AuthRole.none;
       _uid = null;
       _emailVerified = false;
+      _displayName = '';
       CustomerSession.instance.isAuthenticated = false;
       notifyListeners();
       return;
@@ -62,7 +68,19 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _rememberName(User user, String? profileName) {
+    final candidates = [
+      profileName,
+      user.displayName,
+      user.email?.split('@').first,
+    ];
+    _displayName = candidates
+        .map((n) => n?.trim() ?? '')
+        .firstWhere((n) => n.isNotEmpty, orElse: () => '');
+  }
+
   Future<AuthRole> _resolveRole(User user) async {
+    _rememberName(user, null);
     try {
       final token = await user.getIdTokenResult();
       final claimRole = token.claims?['role'] as String?;
@@ -72,6 +90,7 @@ class AuthState extends ChangeNotifier {
           .collection('users')
           .doc(user.uid)
           .get();
+      _rememberName(user, snap.data()?['name'] as String?);
       final docRole = snap.data()?['role'] as String?;
       if (docRole == 'admin') return AuthRole.admin;
     } catch (_) {

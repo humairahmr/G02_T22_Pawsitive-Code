@@ -36,7 +36,19 @@ class FirestoreBookingSync {
     required this.currentUid,
     required this.isAdmin,
     this.authChanges,
-  }) : _db = firestore;
+    DateTime Function()? clock,
+  }) : _db = firestore,
+       _clock = clock ?? DateTime.now;
+
+  /// The admin phone only keeps bookings whose session is at most this long
+  /// ago (plus any older booking with a receipt waiting for review), so it
+  /// doesn't download years of bookings every time it opens.
+  static const recentWindow = Duration(days: 60);
+
+  /// Slot locks for sessions that ended before this long ago are ignored.
+  static const lockGrace = Duration(days: 1);
+
+  final DateTime Function() _clock;
 
   final StudioRepository repository;
   final FirebaseFirestore _db;
@@ -54,7 +66,11 @@ class FirestoreBookingSync {
   final ValueNotifier<Object?> lastError = ValueNotifier<Object?>(null);
 
   StreamSubscription<Object?>? _bookingsSub;
+  StreamSubscription<Object?>? _attentionSub;
   StreamSubscription<Object?>? _locksSub;
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _recentDocs = const [];
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _attentionDocs = const [];
+  Timer? _countsTimer;
   String? _listeningAs; // 'admin', a customer uid, or null
   int _applyGeneration = 0;
 
@@ -81,8 +97,11 @@ class FirestoreBookingSync {
   Future<void> dispose() async {
     authChanges?.removeListener(_onAuthChanged);
     await _bookingsSub?.cancel();
+    await _attentionSub?.cancel();
     await _locksSub?.cancel();
+    _countsTimer?.cancel();
     _bookingsSub = null;
+    _attentionSub = null;
     _locksSub = null;
     repository.remoteCreateBooking = null;
     _store.onUpdated = null;
@@ -102,9 +121,15 @@ class FirestoreBookingSync {
     _listeningAs = who;
 
     unawaited(_bookingsSub?.cancel());
+    unawaited(_attentionSub?.cancel());
     unawaited(_locksSub?.cancel());
+    _countsTimer?.cancel();
     _bookingsSub = null;
+    _attentionSub = null;
     _locksSub = null;
+    _recentDocs = const [];
+    _attentionDocs = const [];
+    repository.setRemoteBookingCounts(null);
 
     if (who == null) {
       // Signed out: don't leave the last person's bookings on screen.
@@ -113,18 +138,96 @@ class FirestoreBookingSync {
       return;
     }
 
-    final query = who == 'admin'
-        ? _bookings
-        : _bookings.where('customerUid', isEqualTo: uid);
-    _bookingsSub = query.snapshots().listen((snap) {
-      if (snap.docs.isEmpty && snap.metadata.isFromCache) return;
-      unawaited(_apply(snap.docs));
-    }, onError: _onError);
+    final now = _clock();
+    if (who == 'admin') {
+      final cutoff = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(recentWindow);
+      _bookingsSub = _bookings
+          .where(
+            'session.when',
+            isGreaterThanOrEqualTo: cutoff.toIso8601String(),
+          )
+          .snapshots()
+          .listen((snap) {
+            if (snap.docs.isEmpty && snap.metadata.isFromCache) return;
+            _recentDocs = snap.docs;
+            unawaited(_apply(_merged()));
+            _scheduleCounts();
+          }, onError: _onError);
+      // Older bookings still need the admin while a receipt waits for review.
+      _attentionSub = _bookings
+          .where(
+            Filter.or(
+              Filter('deposit.status', isEqualTo: 'pendingVerification'),
+              Filter('balance.status', isEqualTo: 'pendingVerification'),
+            ),
+          )
+          .snapshots()
+          .listen((snap) {
+            _attentionDocs = snap.docs;
+            unawaited(_apply(_merged()));
+          }, onError: _onError);
+    } else {
+      _bookingsSub = _bookings
+          .where('customerUid', isEqualTo: uid)
+          .snapshots()
+          .listen((snap) {
+            if (snap.docs.isEmpty && snap.metadata.isFromCache) return;
+            unawaited(_apply(snap.docs));
+          }, onError: _onError);
+    }
 
+    // Only locks for sessions that haven't ended yet; active ones are
+    // filtered here, which needs no extra Firestore index.
     _locksSub = _locks
-        .where('active', isEqualTo: true)
+        .where(
+          'endUtc',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(now.subtract(lockGrace)),
+        )
         .snapshots()
         .listen(_onLocks, onError: _onError);
+  }
+
+  /// Recent bookings plus older ones that still need attention.
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _merged() => {
+    for (final doc in _recentDocs) doc.id: doc,
+    for (final doc in _attentionDocs) doc.id: doc,
+  }.values.toList();
+
+  /// Dashboard totals cover all bookings, not just the recent ones the
+  /// phone keeps. Firestore counts them without downloading them.
+  void _scheduleCounts() {
+    _countsTimer?.cancel();
+    _countsTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(refreshCounts());
+    });
+  }
+
+  @visibleForTesting
+  Future<void> refreshCounts() async {
+    if (_listeningAs != 'admin') return;
+    try {
+      Future<int> count(Query<Map<String, dynamic>> q) async =>
+          (await q.count().get()).count ?? 0;
+      final results = await Future.wait([
+        count(_bookings),
+        count(_bookings.where('deposit.status', isEqualTo: 'cancelled')),
+        count(_bookings.where('balance.status', isEqualTo: 'cancelled')),
+        count(_bookings.where('isCompleted', isEqualTo: true)),
+      ]);
+      if (_listeningAs != 'admin') return;
+      repository.setRemoteBookingCounts(
+        BookingCounts(
+          total: results[0] - results[1] - results[2],
+          completed: results[3],
+        ),
+      );
+    } catch (error) {
+      debugPrint('Could not count bookings: $error');
+    }
   }
 
   Future<void> _apply(
@@ -204,6 +307,7 @@ class FirestoreBookingSync {
     final locks = <RemoteSlotLock>[];
     for (final doc in snap.docs) {
       final d = doc.data();
+      if (d['active'] != true) continue;
       final start = d['startUtc'];
       final end = d['endUtc'];
       final ref = d['bookingRef'];
@@ -328,8 +432,14 @@ class FirestoreBookingSync {
         }
       }
 
-      final old = _withoutReceiptData(StudioRepository.bookingToJson(before));
-      final now = _withoutReceiptData(StudioRepository.bookingToJson(after));
+      final old = {
+        ..._withoutReceiptData(StudioRepository.bookingToJson(before)),
+        'isCompleted': before.isCompleted,
+      };
+      final now = {
+        ..._withoutReceiptData(StudioRepository.bookingToJson(after)),
+        'isCompleted': after.isCompleted,
+      };
       final changes = <String, Object?>{
         for (final key in now.keys)
           if (!_deepEquals(old[key], now[key])) key: now[key],
@@ -420,6 +530,7 @@ Map<String, Object?> bookingToFirestore(
   required List<String> slotKeys,
 }) => {
   ..._withoutReceiptData(StudioRepository.bookingToJson(booking)),
+  'isCompleted': booking.isCompleted,
   'customerUid': uid,
   'session': {
     'when': session.when.toIso8601String(),

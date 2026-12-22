@@ -258,6 +258,8 @@ void main() {
         theme: AppTheme.dark,
         home: AdminDashboardScreen(
           username: 'Dana',
+          bookings: const [],
+          now: DateTime(2026, 12, 22, 9),
           onPaymentReviewTap: () => paymentReviewTapped = true,
           onScheduleTap: () => scheduleTapped = true,
         ),
@@ -265,21 +267,20 @@ void main() {
     );
 
     expect(find.text('Good morning, Dana!'), findsOneWidget);
-    expect(find.text('RM x,xxx'), findsOneWidget);
+    expect(find.text('RM 0'), findsOneWidget);
     expect(find.text('Total bookings'), findsOneWidget);
     expect(find.text('Pending request'), findsOneWidget);
     expect(find.text('Confirmed'), findsWidgets);
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Pending verification'), findsOneWidget);
-    expect(find.text('3 payments need review'), findsOneWidget);
+    expect(find.text('No payments need review'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Pending verification'));
     await tester.tap(find.text('Pending verification'));
     expect(paymentReviewTapped, isTrue);
 
-    await tester.scrollUntilVisible(find.text('Graduation'), 300);
-    expect(find.text('Graduation'), findsOneWidget);
-    expect(find.text('Wedding'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('No sessions today'), 300);
+    expect(find.text('No sessions today'), findsOneWidget);
 
     await tester.ensureVisible(find.text('See full schedule'));
     await tester.tap(find.text('See full schedule'));

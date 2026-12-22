@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -375,6 +376,84 @@ void main() {
     expect(result.success, isFalse);
     expect(result.errorMessage, contains('PDF receipt is too large'));
     expect(alice.bookings.byRef('BBS-270104-104'), isNull);
+  });
+
+  Future<Map<String, dynamic>> copyOf(String ref) async =>
+      (await db.collection('bookings').doc(ref).get()).data()!;
+
+  Future<void> addOld(
+    Map<String, dynamic> data,
+    String ref, {
+    String deposit = 'unpaid',
+    bool completed = false,
+  }) => db.collection('bookings').doc(ref).set({
+    ...data,
+    'session': {
+      ...(data['session'] as Map),
+      'when': DateTime(2026, 1, 5, 10).toIso8601String(),
+    },
+    'deposit': {...(data['deposit'] as Map), 'status': deposit},
+    'isCompleted': completed,
+  });
+
+  test(
+    'the admin keeps recent bookings and old ones waiting for review',
+    () async {
+      await alice.book('BBS-270104-201', slot);
+      await _settle();
+      final data = await copyOf('BBS-270104-201');
+      await addOld(data, 'OLD-UNPAID');
+      await addOld(data, 'OLD-REVIEW', deposit: 'pendingVerification');
+      await _settle();
+
+      expect(admin.bookings.byRef('BBS-270104-201'), isNotNull);
+      expect(admin.bookings.byRef('OLD-REVIEW'), isNotNull);
+      expect(admin.bookings.byRef('OLD-UNPAID'), isNull);
+      // Customers still see all of their own bookings.
+      expect(alice.bookings.byRef('OLD-UNPAID'), isNotNull);
+    },
+  );
+
+  test('dashboard totals still count bookings the admin phone skips', () async {
+    await alice.book('BBS-270104-202', slot);
+    await _settle();
+    final data = await copyOf('BBS-270104-202');
+    await addOld(data, 'OLD-1');
+    await addOld(data, 'OLD-DONE', deposit: 'paid', completed: true);
+    await addOld(data, 'OLD-CANCELLED', deposit: 'cancelled');
+    await admin.sync.refreshCounts();
+
+    final counts = admin.repo.remoteBookingCounts!;
+    expect(counts.total, 3);
+    expect(counts.completed, 1);
+    expect(admin.bookings.byRef('OLD-DONE'), isNull);
+  });
+
+  test('slot locks for sessions that are over are ignored', () async {
+    final past = DateTime.utc(2026, 1, 5, 2);
+    final future = DateTime.utc(2027, 3, 1, 2);
+    final locks = db.collection('slotLocks');
+    await locks.doc('past').set({
+      'active': true,
+      'bookingRef': 'P',
+      'startUtc': Timestamp.fromDate(past),
+      'endUtc': Timestamp.fromDate(past.add(const Duration(hours: 1))),
+    });
+    await locks.doc('future').set({
+      'active': true,
+      'bookingRef': 'F',
+      'startUtc': Timestamp.fromDate(future),
+      'endUtc': Timestamp.fromDate(future.add(const Duration(hours: 1))),
+    });
+    await locks.doc('released').set({
+      'active': false,
+      'bookingRef': 'R',
+      'startUtc': Timestamp.fromDate(future),
+      'endUtc': Timestamp.fromDate(future.add(const Duration(hours: 1))),
+    });
+    await _settle();
+
+    expect(bob.repo.remoteSlotLocks.map((l) => l.bookingRef), ['F']);
   });
 
   test('slot keys cover every hour the session touches', () {
