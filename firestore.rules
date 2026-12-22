@@ -168,9 +168,22 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // One review per booking, stored under the booking number. Only the
+    // booking's customer can write it, with a whole-star rating. The admin
+    // adds a reply and chooses whether it shows on the public profile.
     match /reviews/{id} {
       allow read: if true;
-      allow create: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.keys()
+             .hasOnly(['bookingRef', 'packageId', 'rating', 'review', 'createdAt'])
+        && request.resource.data.bookingRef == id
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.get('review', '') is string
+        && request.resource.data.get('review', '').size() <= 1000
+        && get(/databases/$(database)/documents/bookings/$(id)).data.customerUid
+             == request.auth.uid;
       allow update, delete: if isAdmin();
     }
   }
