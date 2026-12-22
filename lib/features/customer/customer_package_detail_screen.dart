@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import '../admin/models/admin_review.dart' show formatReviewDate;
 import '../admin/models/payment_review.dart' show formatRm;
 import '../admin/models/studio_package.dart';
 import 'customer_widgets.dart';
@@ -292,6 +293,11 @@ class _CustomerPackageDetailScreenState
                 ],
               ),
             ),
+            _PackageReviews(
+              key: ValueKey('reviews-${p.id}'),
+              packageId: p.id,
+              firestore: widget.firestore,
+            ),
           ],
         );
       },
@@ -341,6 +347,145 @@ class _PackageRatingState extends State<_PackageRating> {
           const SizedBox(width: 4),
           Text(label, style: const TextStyle(color: Colors.white70)),
         ],
+      );
+    },
+  );
+}
+
+/// Shows the reviews the studio chose to show publicly for this package,
+/// newest first, with the studio's reply. Reviews without any written
+/// feedback only count towards the star rating above.
+class _PackageReviews extends StatefulWidget {
+  const _PackageReviews({super.key, required this.packageId, this.firestore});
+  final String packageId;
+  final FirebaseFirestore? firestore;
+
+  /// Most reviews listed on the page.
+  static const maxShown = 10;
+
+  @override
+  State<_PackageReviews> createState() => _PackageReviewsState();
+}
+
+class _PackageReviewsState extends State<_PackageReviews> {
+  late final db =
+      widget.firestore ??
+      (Firebase.apps.isEmpty ? null : FirebaseFirestore.instance);
+  late final reviews = db
+      ?.collection('reviews')
+      .where('packageId', isEqualTo: widget.packageId)
+      .snapshots();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: reviews,
+    builder: (context, snapshot) {
+      final docs = snapshot.data?.docs;
+      if (docs == null) return const SizedBox.shrink();
+      final shown =
+          <({int rating, String text, String? reply, DateTime? at})>[];
+      for (final doc in docs) {
+        final data = doc.data();
+        final rating = data['rating'];
+        if (rating is! num ||
+            rating < 1 ||
+            rating > 5 ||
+            rating != rating.round()) {
+          continue;
+        }
+        if (data['isPublic'] == false) continue;
+        final text = (data['review'] as String?)?.trim() ?? '';
+        final reply = (data['adminReply'] as String?)?.trim();
+        if (text.isEmpty && (reply == null || reply.isEmpty)) continue;
+        final created = data['createdAt'];
+        shown.add((
+          rating: rating.toInt(),
+          text: text,
+          reply: reply == null || reply.isEmpty ? null : reply,
+          at: created is Timestamp ? created.toDate() : null,
+        ));
+      }
+      if (shown.isEmpty) return const SizedBox.shrink();
+      shown.sort((a, b) {
+        if (a.at == null) return b.at == null ? 0 : 1;
+        if (b.at == null) return -1;
+        return b.at!.compareTo(a.at!);
+      });
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: WhiteCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Reviews',
+                style: TextStyle(
+                  color: DesignTokens.cardText,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 24,
+                ),
+              ),
+              for (final r in shown.take(_PackageReviews.maxShown)) ...[
+                const SizedBox(height: 12),
+                Semantics(
+                  label: 'Rated ${r.rating} out of 5 stars',
+                  excludeSemantics: true,
+                  child: Row(
+                    children: [
+                      for (var i = 1; i <= 5; i++)
+                        Icon(
+                          Icons.star,
+                          size: 18,
+                          color: i <= r.rating
+                              ? DesignTokens.studioYellow
+                              : const Color(0xFFBDBDBD),
+                        ),
+                      if (r.at != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          formatReviewDate(r.at!),
+                          style: const TextStyle(
+                            color: Color(0xFF858585),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (r.text.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '"${r.text}"',
+                    style: const TextStyle(
+                      color: DesignTokens.cardText,
+                      fontSize: 16,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+                if (r.reply != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF2BF),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Reply from Blackbox Studio: ${r.reply}',
+                      style: const TextStyle(
+                        color: DesignTokens.cardText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
       );
     },
   );
