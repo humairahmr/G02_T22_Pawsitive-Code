@@ -222,6 +222,10 @@ void main() {
       expect(StudioValidators.validateReceiptBytes(validPng).isValid, isTrue);
       expect(StudioValidators.validateReceiptBytes(validPdf).isValid, isTrue);
       expect(StudioValidators.validateReceiptBytes(fakeExe).isValid, isFalse);
+      expect(
+        StudioValidators.validateReceiptBytes(fakeExe).errorMessage,
+        'Accepted payment receipt formats: PDF, PNG and JPG/JPEG.',
+      );
       expect(StudioValidators.validateReceiptBytes(oversized).isValid, isFalse);
     });
   });

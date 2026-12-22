@@ -19,6 +19,13 @@ class FirestoreStudioSync {
 
   bool get isAvailable => Firebase.apps.isNotEmpty;
 
+  static String receiptStoragePath({
+    required String customerUid,
+    required String bookingRef,
+    required PaymentStage stage,
+    required String extension,
+  }) => 'receipts/$customerUid/$bookingRef/${stage.name}.$extension';
+
   /// Uploads validated receipt bytes to Cloud Storage and returns its path.
   Future<String?> uploadReceipt({
     required String customerUid,
@@ -28,7 +35,12 @@ class FirestoreStudioSync {
     required String extension,
   }) async {
     if (!isAvailable) return null;
-    final path = 'receipts/$customerUid/$bookingRef/${stage.name}.$extension';
+    final path = receiptStoragePath(
+      customerUid: customerUid,
+      bookingRef: bookingRef,
+      stage: stage,
+      extension: extension,
+    );
     final ref = FirebaseStorage.instance.ref(path);
     final contentType = switch (extension.toLowerCase()) {
       'png' => 'image/png',

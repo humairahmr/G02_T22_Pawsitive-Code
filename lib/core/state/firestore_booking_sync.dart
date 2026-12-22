@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../features/admin/models/admin_booking.dart';
 import '../../features/admin/models/payment_review.dart';
 import '../../features/customer/models/my_booking.dart';
+import 'firestore_studio_sync.dart';
 import 'studio_repository.dart';
 
 /// Keeps bookings in step with Firestore.
@@ -26,7 +28,7 @@ import 'studio_repository.dart';
 ///                      slotKeys, createdAt
 /// slotLocks/{hour}   active, bookingRef, startUtc, endUtc
 /// ```
-/// Receipt images are not stored here yet; see FB-10.
+/// Receipt bytes are stored in Cloud Storage, not in Firestore documents.
 class FirestoreBookingSync {
   FirestoreBookingSync({
     required this.repository,
@@ -203,6 +205,9 @@ class FirestoreBookingSync {
     final keys = slotKeysFor(start, end);
 
     try {
+      if (Firebase.apps.isNotEmpty) {
+        await _uploadReceipt(booking, uid, PaymentStage.deposit);
+      }
       await _db.runTransaction((tx) async {
         final bookingDoc = _bookings.doc(ref);
         if ((await tx.get(bookingDoc)).exists) {
@@ -249,10 +254,23 @@ class FirestoreBookingSync {
 
   /// Writes only the parts of the booking that changed.
   Future<void> _update(AdminBooking before, AdminBooking after) async {
-    if (currentUid() == null) return;
+    final uid = currentUid();
+    if (uid == null) return;
     try {
-      final old = _withoutReceiptImages(StudioRepository.bookingToJson(before));
-      final now = _withoutReceiptImages(StudioRepository.bookingToJson(after));
+      if (Firebase.apps.isNotEmpty) {
+        for (final stage in PaymentStage.values) {
+          final previous = before.paymentFor(stage);
+          final current = after.paymentFor(stage);
+          if (current.receiptBytes != null &&
+              (previous.receiptFileName != current.receiptFileName ||
+                  !listEquals(previous.receiptBytes, current.receiptBytes))) {
+            await _uploadReceipt(after, uid, stage);
+          }
+        }
+      }
+
+      final old = _withoutReceiptData(StudioRepository.bookingToJson(before));
+      final now = _withoutReceiptData(StudioRepository.bookingToJson(after));
       final changes = <String, Object?>{
         for (final key in now.keys)
           if (!_deepEquals(old[key], now[key])) key: now[key],
@@ -277,6 +295,46 @@ class FirestoreBookingSync {
     } catch (error) {
       _onError(error);
     }
+  }
+
+  Future<void> _uploadReceipt(
+    AdminBooking booking,
+    String customerUid,
+    PaymentStage stage,
+  ) async {
+    final payment = booking.paymentFor(stage);
+    final bytes = payment.receiptBytes;
+    if (bytes == null) return;
+
+    final extension = _receiptFileExtension(payment.receiptFileName);
+    if (extension == null) {
+      throw StateError(
+        'The payment receipt file type could not be determined.',
+      );
+    }
+
+    final path = await FirestoreStudioSync.instance.uploadReceipt(
+      customerUid: customerUid,
+      bookingRef: booking.ref,
+      stage: stage,
+      bytes: bytes,
+      extension: extension,
+    );
+    if (path == null) {
+      throw StateError('The payment receipt could not be saved to storage.');
+    }
+  }
+
+  String? _receiptFileExtension(String? fileName) {
+    if (fileName == null || fileName.isEmpty) return null;
+    final name = fileName.split('?').first.split('/').last;
+    final dot = name.lastIndexOf('.');
+    if (dot < 0) return null;
+    final extension = name.substring(dot + 1).toLowerCase();
+    return switch (extension) {
+      'pdf' || 'png' || 'jpg' || 'jpeg' => extension,
+      _ => null,
+    };
   }
 
   static bool _isCancelled(AdminBooking b) =>
@@ -307,14 +365,14 @@ class _Taken implements Exception {
   final String what;
 }
 
-/// The booking JSON without receipt images, which are too big for a
-/// Firestore document (they get their own storage in FB-10).
-Map<String, Object?> _withoutReceiptImages(Map<String, Object?> json) => {
+/// The booking JSON without receipt bytes or Storage references.
+Map<String, Object?> _withoutReceiptData(Map<String, Object?> json) => {
   ...json,
   for (final stage in const ['deposit', 'balance'])
     if (json[stage] is Map)
       stage: {...(json[stage] as Map).cast<String, Object?>()}
-        ..remove('receiptBytes'),
+        ..remove('receiptBytes')
+        ..remove('receiptStoragePath'),
 };
 
 /// One lock per hour the session touches, e.g. `2026-12-25T01` (UTC).
@@ -342,7 +400,7 @@ Map<String, Object?> bookingToFirestore(
   required String uid,
   required List<String> slotKeys,
 }) => {
-  ..._withoutReceiptImages(StudioRepository.bookingToJson(booking)),
+  ..._withoutReceiptData(StudioRepository.bookingToJson(booking)),
   'customerUid': uid,
   'session': {
     'when': session.when.toIso8601String(),

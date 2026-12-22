@@ -199,6 +199,37 @@ void main() {
     );
   });
 
+  test('receipt Storage URLs persist locally but are omitted from Firestore', () async {
+    final ref = 'BBS-270104-101';
+    await alice.book(ref, slot);
+    final booking = alice.bookings.byRef(ref)!;
+    final storageUrl =
+        'https://firebasestorage.googleapis.com/v0/b/example/o/receipt?alt=media';
+    final withReceipt = booking.withPayment(
+      booking.deposit.copyWith(
+        receiptFileName: 'receipt.pdf',
+        receiptBytes: Uint8List.fromList('%PDF-1.4'.codeUnits),
+        receiptStoragePath: storageUrl,
+      ),
+    );
+
+    final localCopy = StudioRepository.bookingFromJson(
+      StudioRepository.bookingToJson(withReceipt),
+    );
+    expect(localCopy.deposit.receiptStoragePath, storageUrl);
+
+    final firestoreCopy = bookingToFirestore(
+      withReceipt,
+      alice.mine.byRef(ref)!,
+      uid: 'alice',
+      slotKeys: const [],
+    );
+    final remoteDeposit = (firestoreCopy['deposit'] as Map)
+        .cast<String, Object?>();
+    expect(remoteDeposit.containsKey('receiptStoragePath'), isFalse);
+    expect(remoteDeposit.containsKey('receiptBytes'), isFalse);
+  });
+
   test('cancelling a booking frees the time for others', () async {
     final ref = 'BBS-270104-101';
     await alice.book(ref, slot);
