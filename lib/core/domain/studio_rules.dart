@@ -114,6 +114,15 @@ abstract final class StudioRules {
       createdAt.add(const Duration(hours: 24));
 
   /// Balance is due 7 days (1 week) before the shoot date.
+  /// Rejected payments must be re-uploaded or switched within 24 hours.
+  static DateTime reuploadDueDate(DateTime rejectedAt) =>
+      rejectedAt.add(const Duration(hours: 24));
+
+  /// True once an exact timestamp deadline (e.g., 24-hour window) has passed.
+  static bool isTimestampExpired(DateTime deadline, {DateTime? now}) =>
+      (now ?? DateTime.now()).isAfter(deadline);
+
+  /// Balance is due 7 days (1 week) before the shoot date.
   static DateTime balanceDueDate(DateTime shootDate) {
     final day = DateTime(shootDate.year, shootDate.month, shootDate.day);
     return day.subtract(const Duration(days: 7));
@@ -224,11 +233,7 @@ abstract final class StudioRules {
     PaymentStatus to, {
     bool allowReuploadRequest = false,
   }) {
-    if (!canTransition(
-      from,
-      to,
-      allowReuploadRequest: allowReuploadRequest,
-    )) {
+    if (!canTransition(from, to, allowReuploadRequest: allowReuploadRequest)) {
       throw DomainRuleException(
         'Cannot change status from ${from.name} to ${to.name}.',
       );
@@ -256,4 +261,8 @@ abstract final class StudioRules {
     final diff = shootDay.difference(today).inDays;
     return diff >= 0 && diff <= 7;
   }
+
+  /// True when an exact timestamp deadline (e.g. a 24-hour window) has passed.
+  static bool isDeadlinePassed(DateTime deadline, {DateTime? now}) =>
+      (now ?? DateTime.now()).isAfter(deadline);
 }

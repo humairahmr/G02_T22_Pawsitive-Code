@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -21,7 +21,9 @@ class AuthFailure implements Exception {
 class AuthState extends ChangeNotifier {
   AuthState({bool bindFirebase = true}) {
     if (bindFirebase && Firebase.apps.isNotEmpty) {
-      _authSub = FirebaseAuth.instance.authStateChanges().listen(_onUserChanged);
+      _authSub = FirebaseAuth.instance.authStateChanges().listen(
+        _onUserChanged,
+      );
     }
   }
 
@@ -207,7 +209,15 @@ class AuthState extends ChangeNotifier {
 
   void signInAs(AuthRole role, {String? uid}) {
     _role = role;
-    _uid = uid;
+    if (role == AuthRole.none) {
+      _uid = null;
+    } else if (uid != null) {
+      _uid = uid;
+    } else if (Firebase.apps.isNotEmpty) {
+      _uid = FirebaseAuth.instance.currentUser?.uid ?? _uid;
+    } else {
+      _uid = null;
+    }
     CustomerSession.instance.isAuthenticated = role == AuthRole.customer;
     notifyListeners();
   }
@@ -226,8 +236,9 @@ class AuthState extends ChangeNotifier {
 
   static String _friendlyAuthError(FirebaseAuthException e) {
     return switch (e.code) {
-      'user-not-found' || 'wrong-password' || 'invalid-credential' =>
-        'Invalid email or password.',
+      'user-not-found' ||
+      'wrong-password' ||
+      'invalid-credential' => 'Invalid email or password.',
       'email-already-in-use' => 'An account already exists with this email.',
       'weak-password' => 'Please choose a stronger password (8+ characters).',
       'too-many-requests' => 'Too many attempts. Please wait and try again.',

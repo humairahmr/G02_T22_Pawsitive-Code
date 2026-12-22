@@ -188,10 +188,17 @@ class FirestoreBookingSync {
   /// on success, or a message for the customer when the time is taken.
   Future<String?> _create(String ref, Duration duration) async {
     final uid = currentUid();
+    if (uid == null) {
+      return 'Please sign in again before booking.';
+    }
     final booking = _store.byRef(ref);
     final session = _mine.byRef(ref);
-    if (uid == null || booking == null || session == null) {
-      return 'Please sign in again before booking.';
+    if (booking == null || session == null) {
+      debugPrint(
+        'Cannot sync booking $ref: '
+        'booking=${booking != null}, session=${session != null}',
+      );
+      return 'Could not load your booking details. Please try again.';
     }
     final start = session.when;
     final end = start.add(duration);

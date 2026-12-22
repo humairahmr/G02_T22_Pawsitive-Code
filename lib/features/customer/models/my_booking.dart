@@ -153,7 +153,7 @@ class MyBooking {
   const MyBooking({
     required this.ref,
     required this.when,
-    this.location = 'Miri',
+    this.location = '',
     this.locationLatitude,
     this.locationLongitude,
     this.note,
@@ -167,23 +167,15 @@ class MyBooking {
   final String? note;
 }
 
-final List<MyBooking> _seedBookings = [
-  MyBooking(ref: 'BBS-261212-014', when: DateTime(2026, 12, 12, 17)),
-  MyBooking(ref: 'BBS-261213-013', when: DateTime(2026, 12, 13, 8)),
-  MyBooking(ref: 'BBS-261214-015', when: DateTime(2026, 12, 14, 10)),
-  MyBooking(ref: 'BBS-261219-012', when: DateTime(2026, 12, 19, 9)),
-  MyBooking(ref: 'BBS-261220-011', when: DateTime(2026, 12, 20, 11)),
-];
-
 /// The customer's bookings share payment state with the admin booking store.
 class MyBookingStore extends ChangeNotifier {
   MyBookingStore({
     BookingStore? payments,
     List<MyBooking>? initial,
-    this.customerName = 'Fong',
-    this.email = 'xxxxx@gmail.com',
+    this.customerName = '',
+    this.email = '',
   }) : payments = payments ?? bookingStore,
-       _mine = List.of(initial ?? _seedBookings) {
+       _mine = List.of(initial ?? const []) {
     this.payments.addListener(notifyListeners);
   }
 
@@ -274,7 +266,7 @@ class MyBookingStore extends ChangeNotifier {
     final name = customerNameOverride ?? customerName;
     final mail = customerEmailOverride ?? email;
     final now = DateTime.now();
-    final due = StudioRules.depositDueDate(draft.when);
+    final due = StudioRules.balanceDueDate(draft.when);
     final deposit = PaymentReview(
       bookingRef: draft.ref,
       customerName: name,
@@ -311,11 +303,12 @@ class MyBookingStore extends ChangeNotifier {
         ref: draft.ref,
         when: draft.when,
         note: draft.note,
-        location: draft.location ?? 'Miri',
+        location: draft.location?.trim() ?? '',
         locationLatitude: draft.locationLatitude,
         locationLongitude: draft.locationLongitude,
       ),
     );
+
     payments.add(
       AdminBooking(
         ref: draft.ref,
@@ -381,7 +374,11 @@ class MyBookingStore extends ChangeNotifier {
         historyEntry: BookingHistoryEntry(
           timestamp: now,
           actor: previous.customerName,
-          action: 'Customer submitted ${stage.name} payment',
+          action:
+              previous.status == PaymentStatus.rejected &&
+                  method == PaymentMethod.cash
+              ? 'Customer switched ${stage.name} to cash'
+              : 'Customer submitted ${stage.name} payment',
           fromStatus: previous.status,
           toStatus: updated.status,
         ),

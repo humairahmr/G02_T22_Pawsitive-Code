@@ -518,6 +518,92 @@ class StudioRepository extends ChangeNotifier
     return result;
   }
 
+  /// Admin booking page: hides cancelled bookings to avoid clutter.
+  /// Cancelled records remain in [bookings] so customers still see them.
+  List<AdminBooking> get adminVisibleBookings => List.unmodifiable(
+    bookings.bookings.where(
+      (booking) => customerStatus(booking) != CustomerStatus.cancelled,
+    ),
+  );
+
+  /// Admin "Customers" page: includes only bookings with status Confirmed.
+  List<AdminBooking> get confirmedCustomerBookings => List.unmodifiable(
+    bookings.bookings.where(
+      (booking) => customerStatus(booking) == CustomerStatus.confirmed,
+    ),
+  );
+
+  /// Last calendar day to pay the remaining 50% balance (7 days before session).
+  static DateTime balanceDueDateFor(DateTime sessionDate) =>
+      _dayOnly(sessionDate).subtract(const Duration(days: 7));
+
+  /// Cash deposit deadline: 24 hours after the booking was first created.
+  static DateTime depositCashDeadlineFor(DateTime bookedAt) =>
+      bookedAt.add(const Duration(hours: 24));
+
+  /// 24-hour window to re-upload/update payment details after the latest rejection.
+  DateTime? reuploadDeadlineFor(AdminBooking booking) {
+    DateTime? latestRejection;
+    for (final entry in booking.history) {
+      if (entry.toStatus == PaymentStatus.rejected &&
+          (latestRejection == null ||
+              entry.timestamp.isAfter(latestRejection))) {
+        latestRejection = entry.timestamp;
+      }
+    }
+    return latestRejection?.add(const Duration(hours: 24));
+  }
+
+  /// True once the day after the 1-week balance deadline has passed and balance
+  /// is still unpaid (does not cancel submissions waiting for verification).
+  bool isBalancePaymentOverdue(AdminBooking booking, {DateTime? now}) {
+    if (booking.balance.amount <= 0 ||
+        booking.balance.status != PaymentStatus.unpaid) {
+      return false;
+    }
+    final session =
+        booking.sessionAt ?? customerBookings.byRef(booking.ref)?.when;
+    if (session == null) return false;
+    final today = _dayOnly(now ?? DateTime.now());
+    return today.isAfter(balanceDueDateFor(session));
+  }
+
+  /// True once 24 hours have passed since the latest rejection with no re-upload.
+  bool isReuploadOverdue(AdminBooking booking, {DateTime? now}) {
+    final hasRejected =
+        booking.deposit.status == PaymentStatus.rejected ||
+        booking.balance.status == PaymentStatus.rejected;
+    if (!hasRejected) return false;
+    final deadline = reuploadDeadlineFor(booking);
+    if (deadline == null) return false;
+    return (now ?? DateTime.now()).isAfter(deadline);
+  }
+
+  /// Cancels bookings that missed their 24-hour cash deposit deadline or their
+  /// 1-week balance payment deadline. Returns the cancelled booking refs.
+  List<String> expireOverdueBookings({DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final expired = <String>[];
+    for (final booking in bookings.bookings.toList()) {
+      if (booking.isCompleted) continue;
+      final status = customerStatus(booking);
+      if (status == CustomerStatus.cancelled ||
+          status == CustomerStatus.confirmed) {
+        continue;
+      }
+      String? reason;
+      if (booking.isDepositCashOverdueAt(current)) {
+        reason = 'Cancelled automatically: cash deposit unpaid after 24 hours.';
+      } else if (booking.isBalanceOverdueAt(current)) {
+        reason = 'Cancelled automatically: full payment unpaid past the 1-week due date.';
+      }
+      if (reason == null) continue;
+      cancelBooking(booking.ref, actor: 'System', note: reason);
+      expired.add(booking.ref);
+    }
+    return expired;
+  }
+
   @override
   bool isSlotAvailable(
     DateTime date,
@@ -655,13 +741,16 @@ class StudioRepository extends ChangeNotifier
         final problem = await remote(draft.ref, duration);
         if (problem != null) {
           customerBookings.remove(draft.ref);
+          final isSlotConflict = problem == 'That time was just taken.';
           return BookingCreationResult.conflict(
             message: problem,
-            alternatives: findNearestAvailableDates(
-              draft.when,
-              timeSlot: slotTime,
-              duration: duration,
-            ),
+            alternatives: isSlotConflict
+                ? findNearestAvailableDates(
+                    draft.when,
+                    timeSlot: slotTime,
+                    duration: duration,
+                  )
+                : const [],
           );
         }
       }

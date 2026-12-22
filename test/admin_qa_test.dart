@@ -25,6 +25,23 @@ void main() {
   );
   final error = throwsA(isA<DomainRuleException>());
 
+  void seedStudioBookings() {
+    final bookings = studioRepository.bookings;
+    final customerPayments = studioRepository.customerBookings.payments;
+    final originalBookings = bookings.bookings;
+    final originalCustomerPayments = customerPayments.bookings;
+    addTearDown(() {
+      bookings.replaceAll(originalBookings);
+      if (!identical(customerPayments, bookings)) {
+        customerPayments.replaceAll(originalCustomerPayments);
+      }
+    });
+    bookings.replaceAll(sampleAdminBookings);
+    if (!identical(customerPayments, bookings)) {
+      customerPayments.replaceAll(sampleAdminBookings);
+    }
+  }
+
   test(
     'Cash approval enforces half in sen and credits the amount actually paid',
     () async {
@@ -173,6 +190,7 @@ void main() {
   testWidgets('Locked admin balance URL opens the deposit instead', (
     tester,
   ) async {
+    seedStudioBookings();
     final auth = AuthState(bindFirebase: false)..signInAs(AuthRole.admin);
     final router = createAppRouter(
       auth,
@@ -202,6 +220,46 @@ void main() {
   testWidgets('Customer balance links require a verified deposit', (
     tester,
   ) async {
+    seedStudioBookings();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final umang = sampleAdminBookings.firstWhere(
+      (b) => b.ref == 'BBS-261219-012',
+    );
+    final raw = DateTime.now().add(const Duration(days: 30));
+    final shoot = DateTime(raw.year, raw.month, raw.day);
+    final due = StudioRules.balanceDueDate(shoot);
+    final updatedUmang = AdminBooking(
+      ref: umang.ref,
+      customerName: umang.customerName,
+      packageName: umang.packageName,
+      total: umang.total,
+      dateLabel: '${shoot.day} ${months[shoot.month - 1]} ${shoot.year}',
+      sortKey: umang.sortKey,
+      dueKey: due.year * 10000 + due.month * 100 + due.day,
+      balanceDue: '${due.day} ${months[due.month - 1]}',
+      deposit: umang.deposit,
+      balance: umang.balance,
+    );
+    studioRepository.bookings.replaceBooking(updatedUmang);
+    if (!identical(
+      studioRepository.customerBookings.payments,
+      studioRepository.bookings,
+    )) {
+      studioRepository.customerBookings.payments.replaceBooking(updatedUmang);
+    }
     final auth = AuthState(bindFirebase: false)..signInAs(AuthRole.customer);
     final router = createAppRouter(
       auth,
@@ -227,7 +285,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(home: AdminBookingsScreen(store: BookingStore())),
+      MaterialApp(
+        home: AdminBookingsScreen(store: BookingStore(sampleAdminBookings)),
+      ),
     );
     expect(
       tester.getTopLeft(find.text('Ros')).dy,

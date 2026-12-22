@@ -188,7 +188,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 ),
                 const SizedBox(height: 28),
                 CustomerCalendar(
-                  initialDate: DateTime(2026, 10, 8),
                   compact: true,
                   onDateSelected: (date) => context.go(
                     '/customer/calendar?date=${date.toIso8601String()}',
@@ -430,9 +429,8 @@ class _LiveOfferBanner extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   'Valid until ${formatDateTime(offer.closes)} · Paid in full when you book',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: DesignTokens.cardText,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: DesignTokens.cardText),
                 ),
               ],
             ),

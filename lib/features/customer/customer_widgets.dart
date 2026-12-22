@@ -765,7 +765,6 @@ class DateBadge extends StatelessWidget {
 }
 
 /// 1 Details/Booking · 2 Summary · 3 Payment
-/// 1 Details/Booking · 2 Summary · 3 Payment
 class CheckoutStepper extends StatelessWidget {
   const CheckoutStepper({
     super.key,
@@ -860,10 +859,14 @@ class PaymentMethodCards extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onChanged,
+    this.qrSubtitle = 'Scan & Upload receipt',
+    this.cashSubtitle = 'Pay within 24 hrs',
   });
 
   final PaymentMethod selected;
   final ValueChanged<PaymentMethod> onChanged;
+  final String qrSubtitle;
+  final String cashSubtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -873,7 +876,7 @@ class PaymentMethodCards extends StatelessWidget {
           child: _MethodCard(
             icon: Icons.qr_code_2,
             title: 'QR Code',
-            subtitle: 'Scan & Upload receipt',
+            subtitle: qrSubtitle,
             selected: selected == PaymentMethod.qrCode,
             onTap: () => onChanged(PaymentMethod.qrCode),
           ),
@@ -883,7 +886,7 @@ class PaymentMethodCards extends StatelessWidget {
           child: _MethodCard(
             icon: Icons.payments_outlined,
             title: 'Cash',
-            subtitle: 'Pay on arrival',
+            subtitle: cashSubtitle,
             selected: selected == PaymentMethod.cash,
             onTap: () => onChanged(PaymentMethod.cash),
           ),
@@ -1014,8 +1017,16 @@ class QrPaymentCard extends StatelessWidget {
 }
 
 class CashInstructions extends StatelessWidget {
-  const CashInstructions({super.key, required this.amount});
+  const CashInstructions({
+    super.key,
+    required this.amount,
+    this.isBalance = false,
+    this.dueDate,
+  });
+
   final double amount;
+  final bool isBalance;
+  final DateTime? dueDate;
 
   Widget _step(int n, String text) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
@@ -1045,6 +1056,26 @@ class CashInstructions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final heading = isBalance
+        ? 'Pay full payment at the studio'
+        : 'Pay in person within 24 hours';
+    final dueLabel = dueDate == null
+        ? null
+        : '${dayLabel(dueDate!)} ${dueDate!.year}';
+    final step1 = isBalance
+        ? 'Your booking stays Payment due until full payment is confirmed.'
+        : 'Your booking is reserved with the status Payment due.';
+    final step2 = isBalance
+        ? (dueLabel != null
+              ? 'Bring ${formatRm(amount)} to the studio by $dueLabel.'
+              : 'Bring ${formatRm(amount)} to the studio at least 1 week before your shoot.')
+        : 'Bring ${formatRm(amount)} to the studio within 24 hours.';
+    final note = isBalance
+        ? (dueLabel != null
+              ? 'Please pay by $dueLabel (1 week before your session). The booking is cancelled automatically if unpaid past the due date.'
+              : 'Full payment is due 1 week before your session. The booking is cancelled automatically if unpaid past the due date.')
+        : 'Please pay within 24 hours. The booking is cancelled automatically if the deposit stays unpaid.';
+
     return WhiteCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1060,19 +1091,19 @@ class CashInstructions extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Pay in person on arrival',
-                      style: TextStyle(
+                      heading,
+                      style: const TextStyle(
                         color: DesignTokens.cardText,
                         fontWeight: FontWeight.w900,
                         fontSize: 21,
                       ),
                     ),
-                    Text(
+                    const Text(
                       'No payment proof required',
                       style: TextStyle(color: mutedText),
                     ),
@@ -1082,15 +1113,11 @@ class CashInstructions extends StatelessWidget {
             ],
           ),
           const Divider(height: 28, color: Color(0xFFE0E0E0)),
-          _step(1, 'Your booking is reserved with the status Payment due.'),
-          _step(2, 'Bring ${formatRm(amount)} on your session day.'),
+          _step(1, step1),
+          _step(2, step2),
           _step(3, 'Our team marks it as paid once the cash is received.'),
           const SizedBox(height: 10),
-          const NoteBox(
-            text:
-                'Please pay in 24 hours. The booking is cancelled '
-                'automatically if the deposit stays unpaid.',
-          ),
+          NoteBox(text: note),
         ],
       ),
     );

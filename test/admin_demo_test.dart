@@ -1,12 +1,17 @@
+@Tags(['admin_demo'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pbs_pawsitivecode/main.dart' as demo;
 import 'package:pbs_pawsitivecode/features/admin/admin_dashboard_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('demo resizes, rejects wrong password and opens dashboard', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 720);
     addTearDown(tester.view.reset);
@@ -100,7 +105,10 @@ void main() {
     expect(find.text('password123'), findsOneWidget);
     expect(find.byType(AdminDashboardScreen), findsNothing);
     expect(buttonColor('Use demo admin'), buttonColor('Login'));
-    expect(DefaultTextStyle.of(tester.element(target)).style.color, Colors.white);
+    expect(
+      DefaultTextStyle.of(tester.element(target)).style.color,
+      Colors.white,
+    );
     const useLogin = bool.fromEnvironment('TEST_LOGIN');
     final next = useLogin ? find.text('Login') : target;
     await tester.ensureVisible(next);
@@ -108,5 +116,5 @@ void main() {
     await tester.tap(next);
     await tester.pumpAndSettle();
     expect(find.byType(AdminDashboardScreen), findsOneWidget);
-  });
+  }, skip: !const bool.fromEnvironment('ADMIN_DEMO'));
 }

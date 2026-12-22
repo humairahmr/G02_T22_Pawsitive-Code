@@ -110,9 +110,13 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
         _banner = '${next.stageLabel} payment ${ok ? 'approved' : 'rejected'}';
         _bannerIsSuccess = ok;
       });
+      final updated = _store.byRef(next.bookingRef);
       final message = switch (next.status) {
-        PaymentStatus.paid => 'Booking confirmed',
-        PaymentStatus.rejected => 'Booking rejected & calendar slot freed',
+        PaymentStatus.paid =>
+          (updated?.isConfirmed ?? false)
+              ? 'Booking confirmed'
+              : 'Deposit paid · balance due ${updated?.balanceDue ?? '1 week before shoot'}',
+        PaymentStatus.rejected => 'Payment rejected & calendar slot freed · customer has 24 hours to update',
         PaymentStatus.cancelled => 'Booking cancelled & calendar slot freed',
         PaymentStatus.unpaid => 'Requested a new receipt from customer',
         PaymentStatus.pendingVerification =>
@@ -820,10 +824,13 @@ class _PaymentCard extends StatelessWidget {
         textColor: paymentRed,
       );
     } else if (p.status == PaymentStatus.unpaid && !isQr) {
-      note = _NoteBox(
-        text: 'Collect $expected in cash when the customer arrives.',
-        color: const Color(0xFFFFF4CC),
-      );
+      final depositDue = booking.depositCashDueAt;
+      final noteText = p.stage == PaymentStage.deposit
+          ? (depositDue == null
+                ? 'Collect $expected in cash within 24 hours.'
+                : 'Collect $expected in cash by ${formatDateTime(depositDue)} (within 24 hours).')
+          : 'Collect $expected in cash by ${booking.balanceDue} (1 week before the shoot).';
+      note = _NoteBox(text: noteText, color: const Color(0xFFFFF4CC));
     } else if (p.status == PaymentStatus.unpaid && isQr) {
       note = const _NoteBox(
         text: 'Waiting for the customer to upload a receipt.',
@@ -866,7 +873,13 @@ class _PaymentCard extends StatelessWidget {
           ),
           _row('Package', booking.packageName),
           _row('Shoot date', booking.dateLabel),
-          _row('Due date', booking.balanceDue),
+          if (p.stage == PaymentStage.deposit &&
+              p.method == PaymentMethod.cash &&
+              booking.depositCashDueAt != null)
+            _row('Deposit due', formatDateTime(booking.depositCashDueAt!))
+          else if (p.stage == PaymentStage.balance ||
+              !booking.requiresFullPayment)
+            _row('Balance due', booking.balanceDue),
           _row('Method', p.methodLabel),
           _row('Expected', expected),
           if (p.receivedAmount != null)

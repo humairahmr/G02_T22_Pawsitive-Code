@@ -21,11 +21,13 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (kDebugMode &&
-      const bool.fromEnvironment('ADMIN_DEMO', defaultValue: true)) {
+      const bool.fromEnvironment('ADMIN_DEMO', defaultValue: false)) {
     demoEnabled = true;
+    await studioRepository.load();
     runApp(const BlackboxStudioApp());
     return;
   }
+
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
