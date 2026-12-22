@@ -53,7 +53,8 @@ Future<void> pumpAppRouter(
 
 void expectCurrentCalendarMonth(WidgetTester tester) {
   final context = tester.element(find.byTooltip('Next month'));
-  final month = MaterialLocalizations.of(context).formatMonthYear(DateTime.now());
+  final month = MaterialLocalizations.of(context)
+      .formatMonthYear(DateTime.now());
   expect(find.text(month), findsOneWidget);
 }
 
@@ -683,11 +684,18 @@ void main() {
 
     expect(find.text('Good morning, Username!'), findsOneWidget);
     expect(find.text('Capture your moments'), findsOneWidget);
-    expect(find.text('Make it timeless'), findsOneWidget);
+    expect(find.text('2027 Wedding Early Bird'), findsOneWidget);
+    await tester.tap(find.text('2027 Wedding Early Bird'));
+    await tester.pumpAndSettle();
+    for (final price in ['RM999', 'RM250', 'RM350']) {
+      expect(find.text(price), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
     expect(find.text('Book for photoshoots'), findsOneWidget);
     expect(find.text('Wedding'), findsOneWidget);
     expect(find.text('Maternity'), findsOneWidget);
-    expect(find.text('Graduation'), findsOneWidget);
+    expect(find.text('Convocation'), findsOneWidget);
     expectCurrentCalendarMonth(tester);
     await tester.scrollUntilVisible(
       find.text('Contact studio'),
@@ -715,11 +723,15 @@ void main() {
 
     expect(find.byType(CustomerExploreScreen), findsOneWidget);
     expect(find.text('Find your style with us!'), findsOneWidget);
-    expect(find.text('Golden hour'), findsOneWidget);
-    await tester.tap(find.text('Graduation').first);
+    expect(find.text('Engagement'), findsOneWidget);
+    await tester.tap(find.text('Convocation').first);
     await tester.pumpAndSettle();
-    expect(find.text('A new chapter'), findsOneWidget);
-    expect(find.text('Golden hour'), findsNothing);
+    expect(find.text('Convocation'), findsNWidgets(2));
+    expect(find.text('Engagement'), findsNothing);
+    await tester.tap(find.text('Convocation').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Request a quote on WhatsApp'), findsOneWidget);
+    expect(find.text('Wedding Classic'), findsNothing);
   });
 
   testWidgets('customer booking asks for location before confirming', (

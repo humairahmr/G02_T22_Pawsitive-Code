@@ -359,7 +359,7 @@ void main() {
     addTearDown(() => studioRepository.updatePromotion(promotion));
 
     await tester.pumpWidget(const MaterialApp(home: CustomerHomeScreen()));
-    expect(find.text(promotion.title), findsOneWidget);
+    expect(find.text('2027 Wedding Early Bird'), findsOneWidget);
 
     studioRepository.updatePromotion(
       promotion.copyWith(title: 'Reactive offer', offer: '10% off'),
