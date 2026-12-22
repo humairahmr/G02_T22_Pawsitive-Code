@@ -238,7 +238,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                         _ProfileSettingRow(
                           icon: Icons.favorite_border,
                           label: 'Saved',
-                          onTap: () => _showMessage('Saved photoshoots'),
+                          onTap: () => context.push('/customer/saved'),
                         ),
                       ],
                     ),
@@ -279,11 +279,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         ),
       ),
     );
-  }
-
-  void _showMessage(String label) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$label is coming soon.')));
   }
 
   void _editProfile() {
