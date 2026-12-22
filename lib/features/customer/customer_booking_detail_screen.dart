@@ -248,6 +248,12 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    KeyValueRow(
+                      label: 'Method',
+                      value: payment.methodLabel,
+                    ),
+                    const SizedBox(height: 6),
+                    PaymentChip(status: payment.status),
                   ] else ...[
                     KeyValueRow(
                       label: admin.deposit.stageLabel,
@@ -267,7 +273,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                     if (!admin.requiresFullPayment) ...[
                       const Divider(height: 24, color: Color(0xFFE0E0E0)),
                       KeyValueRow(
-                        label: 'Full payment',
+                        label: admin.balance.stageLabel,
                         value: formatRm(admin.balance.amount),
                       ),
                       if (admin.balance.status != PaymentStatus.unpaid)

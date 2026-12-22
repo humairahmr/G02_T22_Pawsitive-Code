@@ -187,7 +187,7 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
 
@@ -226,7 +226,7 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
 
@@ -268,7 +268,7 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
 
@@ -308,7 +308,7 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
 
@@ -347,7 +347,7 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
 
@@ -385,7 +385,7 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
 
@@ -430,7 +430,7 @@ void main() {
     expect(find.textContaining('remaining balance'), findsOneWidget);
     expect(find.textContaining('in person'), findsNothing);
 
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
     expect(find.text('approved.png'), findsOneWidget);
@@ -447,7 +447,7 @@ void main() {
       ),
     );
     expect(find.text('Balance'), findsOneWidget);
-    await tester.ensureVisible(find.text('View deposit receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View deposit receipt'));
     await tester.pumpAndSettle();
     expect(find.text('approved.png'), findsOneWidget);
@@ -490,7 +490,7 @@ void main() {
     expect(find.text('QR Code'), findsOneWidget);
     expect(find.textContaining('fully paid'), findsOneWidget);
     expect(find.textContaining('RM 0'), findsNothing);
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
     expect(find.text('promo-receipt.png'), findsOneWidget);
@@ -510,7 +510,7 @@ void main() {
     expect(find.text('Cash'), findsNothing);
     expect(find.text('Paid'), findsOneWidget);
     expect(find.textContaining('RM 0'), findsNothing);
-    await tester.ensureVisible(find.text('View uploaded receipt'));
+    await _scrollToBottom(tester);
     await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
     expect(find.text('promo-receipt.png'), findsOneWidget);
@@ -519,6 +519,14 @@ void main() {
 }
 
 void _noop() {}
+
+Future<void> _scrollToBottom(WidgetTester tester) async {
+  final listScrollable = tester.state<ScrollableState>(
+    find.byType(Scrollable).first,
+  );
+  listScrollable.position.jumpTo(listScrollable.position.maxScrollExtent);
+  await tester.pumpAndSettle();
+}
 
 final _receiptBytes = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2kAAAAASUVORK5CYII=',
