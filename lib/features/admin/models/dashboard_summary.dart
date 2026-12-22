@@ -138,7 +138,7 @@ class DashboardSummary {
   }
 
   /// When a payment was received: the admin's recorded date, otherwise the
-  /// latest "<Stage> approved" entry in the booking history.
+  /// latest "`<Stage> approved`" entry in the booking history.
   static DateTime? _paidAt(AdminBooking b, PaymentReview p) {
     if (p.receivedAt != null) return p.receivedAt;
     final label = p.stage == PaymentStage.deposit ? 'Deposit' : 'Balance';
