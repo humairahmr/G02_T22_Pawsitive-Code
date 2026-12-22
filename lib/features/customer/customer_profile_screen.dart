@@ -11,6 +11,7 @@ import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/admin_social_media_screen.dart';
+import 'shoot.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
   const CustomerProfileScreen({
@@ -608,7 +609,9 @@ class _BookingHistoryCard extends StatelessWidget {
     final status = adminBooking == null
         ? CustomerStatus.paymentDue
         : customerStatus(adminBooking);
-    final packageName = adminBooking?.packageName ?? 'Photo session';
+    final packageName = customerPackageTitle(
+      adminBooking?.packageName ?? 'Photo session',
+    );
 
     return Card(
       color: Colors.white,
@@ -671,7 +674,9 @@ class _UpcomingShootCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final payments = studioRepository.customerBookings.paymentsOf(booking.ref);
-    final title = payments?.packageName ?? 'Photo session';
+    final title = customerPackageTitle(
+      payments?.packageName ?? 'Photo session',
+    );
     final status = payments == null
         ? CustomerStatus.paymentDue
         : customerStatus(payments);

@@ -819,7 +819,8 @@ void main() {
     expect(find.byType(CustomerProfileScreen), findsOneWidget);
     expect(find.text('Dayang'), findsOneWidget);
     expect(find.text('Upcoming shoots'), findsOneWidget);
-    expect(find.text('Wedding Classic'), findsWidgets);
+    expect(find.text('Wedding'), findsWidgets);
+    expect(find.text('Wedding Classic'), findsNothing);
     expect(find.text('Confirmed'), findsWidgets);
     await tester.scrollUntilVisible(find.text('Booking history'), 300);
     expect(find.text('Booking history'), findsOneWidget);
