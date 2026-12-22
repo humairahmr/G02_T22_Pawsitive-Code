@@ -197,7 +197,7 @@ abstract final class StudioRules {
   }) => offerStatusAt(launches, closes, now: now) == OfferWindowStatus.live;
 
   /// Enforces valid payment/booking status transitions:
-  /// - `unpaid` -> `pendingVerification`, `paid`, `cancelled`
+  /// - `unpaid` -> `pendingVerification`, `paid`, `cancelled`, or `rejected` (cash only)
   /// - `pendingVerification` -> `paid` (Confirmed), `rejected`, `cancelled`,
   ///   or `unpaid` (only when admin asks for a new receipt)
   /// - `rejected` -> `pendingVerification` (re-upload), `cancelled`, `unpaid` (switch to cash)
@@ -206,12 +206,14 @@ abstract final class StudioRules {
   static bool canTransition(
     PaymentStatus from,
     PaymentStatus to, {
+    PaymentMethod? method,
     bool allowReuploadRequest = false,
   }) {
     if (from == to) return true;
     return switch (from) {
       PaymentStatus.unpaid =>
         to == PaymentStatus.pendingVerification ||
+            (method == PaymentMethod.cash && to == PaymentStatus.rejected) ||
             to == PaymentStatus.paid ||
             to == PaymentStatus.cancelled,
       PaymentStatus.pendingVerification =>
@@ -231,9 +233,15 @@ abstract final class StudioRules {
   static void assertTransition(
     PaymentStatus from,
     PaymentStatus to, {
+    PaymentMethod? method,
     bool allowReuploadRequest = false,
   }) {
-    if (!canTransition(from, to, allowReuploadRequest: allowReuploadRequest)) {
+    if (!canTransition(
+      from,
+      to,
+      method: method,
+      allowReuploadRequest: allowReuploadRequest,
+    )) {
       throw DomainRuleException(
         'Cannot change status from ${from.name} to ${to.name}.',
       );
