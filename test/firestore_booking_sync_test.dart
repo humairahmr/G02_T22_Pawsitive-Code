@@ -32,7 +32,7 @@ class _Auth extends ChangeNotifier {
 
 /// One phone running the app: its own stores, repository and sync.
 class _Phone {
-  _Phone(FakeFirebaseFirestore db, this.auth) {
+  _Phone(FakeFirebaseFirestore db, this.auth, {DateTime Function()? clock}) {
     bookings = BookingStore([]);
     mine = MyBookingStore(payments: bookings, initial: []);
     repo = StudioRepository(
@@ -49,6 +49,7 @@ class _Phone {
       currentUid: () => auth.uid,
       isAdmin: () => auth.admin,
       authChanges: auth,
+      clock: clock,
     );
   }
 
@@ -454,6 +455,58 @@ void main() {
     await _settle();
 
     expect(bob.repo.remoteSlotLocks.map((l) => l.bookingRef), ['F']);
+  });
+
+  test('the admin phone cancels unpaid cash bookings past 24 hours', () async {
+    final ref = 'BBS-270104-301';
+    await alice.book(ref, slot);
+    await _settle();
+    expect(
+      (await db.collection('bookings').doc(ref).get())
+          .data()!['deposit']['status'],
+      'unpaid',
+    );
+
+    // Two days later: alice's own phone never cancels anything...
+    final later = DateTime.now().add(const Duration(days: 2));
+    final alicePhone = _Phone(db, _Auth('alice'), clock: () => later);
+    await alicePhone.start();
+    expect(alicePhone.sync.maybeExpireOverdue(force: true), isEmpty);
+
+    // ...but the admin phone does, as soon as it has the latest data.
+    final adminLater = _Phone(
+      db,
+      _Auth('admin2', admin: true),
+      clock: () => later,
+    );
+    await adminLater.start();
+    await _settle();
+
+    final doc = await db.collection('bookings').doc(ref).get();
+    expect(doc.data()!['deposit']['status'], 'cancelled');
+    for (final k in (doc.data()!['slotKeys'] as List).cast<String>()) {
+      final lock = await db.collection('slotLocks').doc(k).get();
+      expect(lock.data()!['active'], isFalse);
+    }
+    expect(
+      adminLater.bookings.byRef(ref)!.history.last.note,
+      contains('Cancelled automatically'),
+    );
+    // Checking again soon after does nothing.
+    expect(adminLater.sync.maybeExpireOverdue(), isEmpty);
+
+    await alicePhone.stop();
+    await adminLater.stop();
+  });
+
+  test('a booking that is not overdue is left alone', () async {
+    final ref = 'BBS-270104-302';
+    await alice.book(ref, slot);
+    await _settle();
+
+    expect(admin.sync.maybeExpireOverdue(force: true), isEmpty);
+    final doc = await db.collection('bookings').doc(ref).get();
+    expect(doc.data()!['deposit']['status'], 'unpaid');
   });
 
   test('slot keys cover every hour the session touches', () {
