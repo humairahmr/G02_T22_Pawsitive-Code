@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:pbs_pawsitivecode/main.dart';
+import 'package:pbs_pawsitivecode/features/admin/admin_social_media_screen.dart';
 import 'package:pbs_pawsitivecode/core/auth/auth_state.dart';
 import 'package:pbs_pawsitivecode/core/auth/customer_session.dart';
 import 'package:pbs_pawsitivecode/core/router/app_router.dart';
@@ -810,8 +811,18 @@ void main() {
     expect(find.text('Booking reminder'), findsNothing);
     expect(find.byType(Switch), findsNothing);
     await tester.scrollUntilVisible(find.text('Facebook'), 300);
+    expect(find.text('Stay connected'), findsOneWidget);
     expect(find.text('Facebook'), findsOneWidget);
     expect(find.text('Instagram'), findsOneWidget);
+
+    final store = SocialLinkStore.instance;
+    final original = store.links;
+    addTearDown(() => store.replaceAll(original));
+    store.replaceAll([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Stay connected'), findsNothing);
+    expect(find.text('Facebook'), findsNothing);
+    expect(find.text('Instagram'), findsNothing);
   });
 
   testWidgets('customer shell uses a navigation rail on wide viewports', (
