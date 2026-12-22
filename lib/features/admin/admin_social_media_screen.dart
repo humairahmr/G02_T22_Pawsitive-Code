@@ -73,13 +73,13 @@ class SocialLinkStore extends ChangeNotifier {
     SocialLink(
       id: 'sl1',
       app: 'Instagram',
-      handle: '@yourbusiness',
+      handle: '@blackboxstudioo',
       isPublic: true,
     ),
     SocialLink(
       id: 'sl2',
       app: 'Facebook',
-      handle: 'facebook.com/yourpage',
+      handle: 'https://www.facebook.com/share/1RA8uTsyYR/',
       isPublic: true,
     ),
     SocialLink(

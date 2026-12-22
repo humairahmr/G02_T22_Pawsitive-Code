@@ -176,34 +176,6 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                       ),
                     ],
                   ),
-
-                  const SizedBox(height: 28),
-                  Text(
-                    'Stay connected',
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                  ),
-                  const SizedBox(height: 12),
-                  ListenableBuilder(
-                    listenable: SocialLinkStore.instance,
-                    builder: (context, _) {
-                      final publicLinks = SocialLinkStore.instance.publicLinks;
-                      if (publicLinks.isEmpty) {
-                        return const SizedBox.shrink();
-                      }
-                      return Card(
-                        color: Colors.white,
-                        child: Column(
-                          children: publicLinks.map((link) {
-                            return _SocialLinkRow(
-                              label: link.app,
-                              icon: _iconForApp(link.app),
-                              onTap: () => _openSocialLink(Uri.parse(link.url)),
-                            );
-                          }).toList(),
-                        ),
-                      );
-                    },
-                  ),
                   const SizedBox(height: 22),
                   _ProfileContactCard(phone: phone, email: email),
                   const SizedBox(height: 28),
@@ -243,34 +215,40 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 28),
-                  Text(
-                    'Stay connected',
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
-                  ),
-                  const SizedBox(height: 12),
-                  Card(
-                    color: Colors.white,
-                    child: Column(
-                      children: [
-                        _SocialLinkRow(
-                          label: 'Facebook',
-                          icon: Icons.facebook,
-                          onTap: () => _openSocialLink(
-                            Uri.parse('https://www.facebook.com/'),
-                          ),
-                        ),
-                        _SocialLinkRow(
-                          label: 'Instagram',
-                          icon: Icons.camera_alt_outlined,
-                          onTap: () => _openSocialLink(
-                            Uri.parse(
-                              'https://www.instagram.com/blackboxstudioo?gwpx=MTFrcXVtejE4NmJkag==',
+                  ListenableBuilder(
+                    listenable: SocialLinkStore.instance,
+                    builder: (context, _) {
+                      final publicLinks = SocialLinkStore.instance.publicLinks;
+                      if (publicLinks.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 28),
+                          Text(
+                            'Stay connected',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: 28,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                          const SizedBox(height: 12),
+                          Card(
+                            color: Colors.white,
+                            child: Column(
+                              children: publicLinks.map((link) {
+                                return _SocialLinkRow(
+                                  label: link.app,
+                                  icon: _iconForApp(link.app),
+                                  onTap: () =>
+                                      _openSocialLink(Uri.parse(link.url)),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ],
