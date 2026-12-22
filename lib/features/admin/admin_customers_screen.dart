@@ -102,15 +102,14 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                Text(
-                  'Customer',
-                  style: Theme.of(context).textTheme.displayLarge,
-                ),
-                const SizedBox(height: 28),
-                _SearchBar(
-                  controller: _searchController,
+                ScreenHeader(
+                  title: 'Customer',
                   fallbackLocation: '/admin/dashboard',
                   onBack: widget.onBack,
+                ),
+                const SizedBox(height: 20),
+                _SearchBar(
+                  controller: _searchController,
                   onChanged: (value) {
                     setState(() {
                       _searchQuery = value;
@@ -195,15 +194,11 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
 class _SearchBar extends StatelessWidget {
   const _SearchBar({
     required this.controller,
-    required this.fallbackLocation,
-    required this.onBack,
     required this.onChanged,
     required this.onClear,
   });
 
   final TextEditingController controller;
-  final String fallbackLocation;
-  final VoidCallback? onBack;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
 
@@ -216,11 +211,9 @@ class _SearchBar extends StatelessWidget {
         height: 64,
         child: Row(
           children: [
-            AppBackButton(
-              fallbackLocation: fallbackLocation,
-              onPressed: onBack,
-              icon: Icons.arrow_back,
-              color: const Color(0xFF4A4650),
+            const SizedBox(
+              width: 48,
+              child: Icon(Icons.search, color: Color(0xFF4A4650)),
             ),
             Expanded(
               child: TextField(
