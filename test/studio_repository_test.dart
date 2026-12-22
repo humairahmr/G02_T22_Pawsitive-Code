@@ -186,7 +186,15 @@ void main() {
       final payments = BookingStore([booking]);
       final customerBookings = MyBookingStore(
         payments: payments,
-        initial: [MyBooking(ref: booking.ref, when: date)],
+        initial: [
+          MyBooking(
+            ref: booking.ref,
+            when: date,
+            location: 'Bintulu Waterfront',
+            locationLatitude: 3.171324,
+            locationLongitude: 113.041857,
+          ),
+        ],
       );
       final session = CustomerSession();
       session.isAuthenticated = true;
@@ -246,7 +254,11 @@ void main() {
         restoredPayments.byRef('saved-booking')?.deposit.status,
         PaymentStatus.pendingVerification,
       );
-      expect(restoredBookings.byRef('saved-booking')?.when, date);
+      final restored = restoredBookings.byRef('saved-booking')!;
+      expect(restored.when, date);
+      expect(restored.location, 'Bintulu Waterfront');
+      expect(restored.locationLatitude, 3.171324);
+      expect(restored.locationLongitude, 113.041857);
       expect(restoredRepository.isBlocked(date), isTrue);
       expect(
         restoredRepository.isBusy(date.add(const Duration(days: 1))),
