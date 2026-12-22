@@ -16,7 +16,6 @@ import 'features/admin/admin_offers_screen.dart';
 import 'features/admin/admin_social_media_screen.dart';
 import 'features/admin/admin_working_hours_screen.dart';
 
-import 'features/auth/admin_auth_screen.dart' show demoEnabled;
 import 'firebase_options.dart';
 
 /// Debug token registered in Firebase console > App Check > Manage debug
@@ -48,14 +47,6 @@ Future<void> _startAppCheck() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (kDebugMode &&
-      const bool.fromEnvironment('ADMIN_DEMO', defaultValue: false)) {
-    demoEnabled = true;
-    await studioRepository.load();
-    runApp(const BlackboxStudioApp());
-    return;
-  }
-
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
