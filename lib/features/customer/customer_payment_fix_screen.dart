@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -15,12 +16,14 @@ class CustomerPaymentFixScreen extends StatefulWidget {
     required this.mode,
     required this.onDone,
     this.store,
+    this.pickReceipt = selectReceiptImage,
   });
 
   final String bookingRef;
   final PaymentFixMode mode;
   final VoidCallback onDone;
   final MyBookingStore? store;
+  final Future<SelectedReceiptImage?> Function(BuildContext) pickReceipt;
 
   @override
   State<CustomerPaymentFixScreen> createState() =>
@@ -34,7 +37,7 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
       widget.store ?? studioRepository.customerBookings;
 
   Future<void> _pick() async {
-    final receipt = await selectReceiptImage(context);
+    final receipt = await widget.pickReceipt(context);
     if (receipt == null || !mounted) return;
     setState(() => _receipt = receipt);
   }
@@ -56,30 +59,57 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
       );
     }
     final pay = customerPayment(admin);
+    // An old correction link must not reopen a rejected cash booking.
+    if (pay.method != PaymentMethod.qrCode ||
+        pay.status != PaymentStatus.rejected) {
+      return CustomerPage(
+        title: 'Payment update unavailable',
+        fallbackLocation: '/customer/bookings/${widget.bookingRef}',
+        children: const [
+          Text('Return to booking details to see the latest status.'),
+        ],
+      );
+    }
     final isCash = widget.mode == PaymentFixMode.cash;
 
     void submit() {
-      _store.submitPayment(
-        widget.bookingRef,
-        pay.stage,
-        isCash ? PaymentMethod.cash : PaymentMethod.qrCode,
-        receiptBytes: isCash ? null : _receipt?.bytes,
-        receiptFileName: isCash ? null : _receipt?.name,
-      );
+      final latest = _store.paymentsOf(widget.bookingRef);
+      if (latest == null || customerPayment(latest) != pay) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Booking changed. Check the latest status.'),
+          ),
+        );
+        return;
+      }
+      try {
+        _store.submitPayment(
+          widget.bookingRef,
+          pay.stage,
+          isCash ? PaymentMethod.cash : PaymentMethod.qrCode,
+          receiptBytes: isCash ? null : _receipt?.bytes,
+          receiptFileName: isCash ? null : _receipt?.name,
+        );
+      } on DomainRuleException catch (error) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+        return;
+      }
       widget.onDone();
     }
 
+    final amount = StudioRules.formatSen(StudioRules.toSen(pay.amount));
     final CustomerBottomBar bottom;
     if (isCash || _receipt != null) {
       bottom = CustomerBottomBar(buttonLabel: 'Complete', onPressed: submit);
     } else {
       bottom = CustomerBottomBar(
-        label: 'Amount to pay',
-        value: formatRm(pay.amount),
+        label: 'Receipt amount',
+        value: MediaQuery.sizeOf(context).width >= 480 ? amount : null,
         buttonLabel: 'Re-upload receipt',
         buttonColor: DesignTokens.confirmedGreen,
         buttonTextColor: Colors.white,
-        onPressed: null,
+        onPressed: _pick,
       );
     }
 
@@ -88,23 +118,25 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
       fallbackLocation: '/customer/bookings/${widget.bookingRef}',
       bottom: bottom,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 12,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Booking ref',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  Text(
-                    admin.ref,
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Booking ref',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                Text(
+                  admin.ref,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ],
             ),
             const CustomerStatusPill(
               status: CustomerStatus.rejected,
@@ -114,7 +146,11 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
         ),
         const SizedBox(height: 16),
         if (isCash)
-          CashInstructions(amount: pay.amount)
+          CashInstructions(
+            amount: pay.amount,
+            isBalance: pay.stage == PaymentStage.balance,
+            dueDate: admin.balanceDueAt,
+          )
         else ...[
           Text(
             'Re-upload your receipt',
@@ -122,7 +158,11 @@ class _CustomerPaymentFixScreenState extends State<CustomerPaymentFixScreen> {
                 ?.copyWith(fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 12),
-          QrPaymentCard(reference: admin.ref),
+          NoteBox(
+            text:
+                'Upload proof of your $amount payment. '
+                'If you already paid, do not pay again.',
+          ),
           const SizedBox(height: 16),
           Text(
             'Upload payment receipt',

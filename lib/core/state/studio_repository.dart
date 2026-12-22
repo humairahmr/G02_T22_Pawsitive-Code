@@ -481,8 +481,7 @@ class StudioRepository extends ChangeNotifier
         (entry) =>
             entry.bookingRef == null && sameDay(entry.date, booking.when),
       );
-      if (status == CustomerStatus.cancelled ||
-          status == CustomerStatus.rejected) {
+      if (adminBooking.releasesSlot) {
         continue;
       }
 
@@ -499,8 +498,8 @@ class StudioRepository extends ChangeNotifier
           CustomerStatus.pendingVerification =>
             ScheduleStatus.pendingVerification,
           CustomerStatus.paymentDue => ScheduleStatus.unpaid,
-          CustomerStatus.rejected ||
-          CustomerStatus.cancelled => ScheduleStatus.unpaid,
+          CustomerStatus.rejected => ScheduleStatus.rejected,
+          CustomerStatus.cancelled => ScheduleStatus.cancelled,
         },
         bookingRef: booking.ref,
       );
@@ -549,9 +548,7 @@ class StudioRepository extends ChangeNotifier
       if (!sameDay(myBooking.when, target)) continue;
       final admin = bookings.byRef(myBooking.ref);
       if (admin == null) continue;
-      final status = customerStatus(admin);
-      if (status == CustomerStatus.cancelled ||
-          status == CustomerStatus.rejected) {
+      if (admin.releasesSlot) {
         continue;
       }
       result.add(admin);
@@ -667,9 +664,7 @@ class StudioRepository extends ChangeNotifier
       }
       final adminBooking = customerBookings.paymentsOf(booking.ref);
       if (adminBooking == null) continue;
-      final status = customerStatus(adminBooking);
-      if (status == CustomerStatus.cancelled ||
-          status == CustomerStatus.rejected) {
+      if (adminBooking.releasesSlot) {
         continue;
       }
       final bookingEnd = booking.when.add(_bookingDuration(adminBooking));

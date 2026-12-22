@@ -7,6 +7,7 @@ import '../../theme/design_tokens.dart';
 import '../admin/models/admin_booking.dart';
 import '../admin/models/payment_review.dart';
 import 'booking_feedback.dart';
+import 'customer_rejected_booking_details.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
 import 'shoot.dart';
@@ -106,6 +107,18 @@ class CustomerBookingDetailScreen extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
+    final latest = bookings.paymentsOf(mine.ref);
+    if (latest == null ||
+        latest.releasesSlot ||
+        latest.isCompleted ||
+        latest.isConfirmed ||
+        latest.current.stage != admin.current.stage ||
+        latest.current.status != admin.current.status) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Booking changed. Check the latest status.')),
+      );
+      return;
+    }
     if (onCancel != null) {
       onCancel!();
       return;
@@ -118,9 +131,9 @@ class CustomerBookingDetailScreen extends StatelessWidget {
       );
       return;
     }
-    final target = admin.current;
+    final target = latest.current;
     bookings.payments.replaceBooking(
-      admin.withPayment(
+      latest.withPayment(
         target.copyWith(
           status: PaymentStatus.cancelled,
           rejectionNote: 'Cancelled by customer',
@@ -154,11 +167,20 @@ class CustomerBookingDetailScreen extends StatelessWidget {
 
         final status = customerStatus(admin);
         final payment = customerPayment(admin);
+        if (status == CustomerStatus.rejected) {
+          return RejectedBookingDetails(
+            booking: admin,
+            mine: mine,
+            onReupload: onReupload,
+            onSwitchToCash: onSwitchToCash,
+            onCancel: () => _confirmAndCancel(context, bookings, mine, admin),
+            receiptPdfDocumentLoader: receiptPdfDocumentLoader,
+          );
+        }
         final depositDueText = _depositDueText(admin);
         final balanceDueText = _balanceDueText(admin);
         final depositCashDueAt = admin.depositCashDueAt;
         final balanceDueAt = admin.balanceDueAt;
-        final reuploadDueAt = admin.reuploadDueAt;
         final canCancel =
             status != CustomerStatus.cancelled &&
             status != CustomerStatus.confirmed &&
@@ -168,17 +190,6 @@ class CustomerBookingDetailScreen extends StatelessWidget {
           title: 'Booking details',
           fallbackLocation: '/customer/home',
           children: [
-            if (payment.rejectionNote != null &&
-                payment.rejectionNote!.isNotEmpty &&
-                status == CustomerStatus.rejected) ...[
-              NoteBox(
-                text: 'Note from the studio: "${payment.rejectionNote!}"',
-                color: const Color(0xFFFDECEA),
-                textColor: customerRed,
-                icon: Icons.error_outline,
-              ),
-              const SizedBox(height: 16),
-            ],
             if (admin.deposit.method == PaymentMethod.cash &&
                 admin.deposit.status == PaymentStatus.unpaid &&
                 status == CustomerStatus.paymentDue) ...[
@@ -220,12 +231,13 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                   if (mine.note != null && mine.note!.isNotEmpty)
                     KeyValueRow(label: 'Special request', value: mine.note!),
                   KeyValueRow(label: 'Total', value: formatRm(admin.total)),
-                  const SizedBox(height: 8),
-                  CustomerStatusPill(
-                    status: status,
-                    completed: admin.isCompleted,
-                    detailed: status == CustomerStatus.rejected,
-                  ),
+                  if (status != CustomerStatus.paymentDue) ...[
+                    const SizedBox(height: 8),
+                    CustomerStatusPill(
+                      status: status,
+                      completed: admin.isCompleted,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -276,14 +288,10 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                       label: 'Method',
                       value: admin.deposit.methodLabel,
                     ),
-                    if (depositDueText != null)
-                      Text(
-                        depositDueText,
-                        style: const TextStyle(color: mutedText, fontSize: 13),
-                      ),
                     const SizedBox(height: 6),
-                    PaymentChip(status: admin.deposit.status),
-                    if (!admin.requiresFullPayment) ...[
+                    _PaymentStatusLine(admin.deposit.status, depositDueText),
+                    if (!admin.requiresFullPayment &&
+                        admin.deposit.status != PaymentStatus.cancelled) ...[
                       const Divider(height: 24, color: Color(0xFFE0E0E0)),
                       KeyValueRow(
                         label: admin.balance.stageLabel,
@@ -294,29 +302,14 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                           label: 'Method',
                           value: admin.balance.methodLabel,
                         ),
-                      if (balanceDueText != null)
-                        Text(
-                          balanceDueText,
-                          style: const TextStyle(
-                            color: mutedText,
-                            fontSize: 13,
-                          ),
-                        ),
                       const SizedBox(height: 6),
-                      PaymentChip(status: admin.balance.status),
+                      _PaymentStatusLine(admin.balance.status, balanceDueText),
                     ],
                   ],
                   if (status == CustomerStatus.pendingVerification) ...[
                     const SizedBox(height: 12),
                     const NoteBox(
                       text: 'Payment verification may take a while. Thank you for your patience.',
-                    ),
-                  ] else if (status == CustomerStatus.rejected) ...[
-                    const SizedBox(height: 12),
-                    NoteBox(
-                      text: reuploadDueAt == null
-                          ? 'Please re-upload your receipt or switch to cash within 24 hours.'
-                          : 'Please re-upload your receipt or switch to cash by ${_dateTimeLabel(reuploadDueAt)}.',
                     ),
                   ] else if (admin.deposit.status == PaymentStatus.paid &&
                       admin.balance.status == PaymentStatus.unpaid &&
@@ -360,20 +353,6 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                       label: const Text('View deposit receipt'),
                     ),
                   ],
-                  if (payment.status == PaymentStatus.rejected &&
-                      onReupload != null)
-                    _ActionButton(
-                      label: 'Upload a new receipt',
-                      backgroundColor: DesignTokens.studioYellow,
-                      foregroundColor: DesignTokens.cardText,
-                      onPressed: onReupload!,
-                    ),
-                  if (payment.status == PaymentStatus.rejected &&
-                      onSwitchToCash != null)
-                    _ActionButton(
-                      label: 'Switch to cash',
-                      onPressed: onSwitchToCash!,
-                    ),
                   if (admin.canPayBalance && onPayBalance != null)
                     _ActionButton(
                       label: 'Pay balance',
@@ -406,6 +385,28 @@ class CustomerBookingDetailScreen extends StatelessWidget {
   }
 }
 
+class _PaymentStatusLine extends StatelessWidget {
+  const _PaymentStatusLine(this.status, this.deadline);
+
+  final PaymentStatus status;
+  final String? deadline;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 12,
+    runSpacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      PaymentChip(status: status),
+      if (deadline != null)
+        Text(
+          deadline!,
+          style: const TextStyle(color: Color(0xFF595959), fontSize: 14),
+        ),
+    ],
+  );
+}
+
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.label,
@@ -429,6 +430,7 @@ class _ActionButton extends StatelessWidget {
           : FilledButton(
               onPressed: onPressed,
               style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
                 backgroundColor: backgroundColor,
                 foregroundColor: foregroundColor ?? Colors.white,
               ),

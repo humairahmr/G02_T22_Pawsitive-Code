@@ -448,12 +448,9 @@ class _RejectSheet extends StatefulWidget {
 }
 
 class _RejectSheetState extends State<_RejectSheet> {
-  static const _reasons = [
-    'Amount mismatch',
-    'Unclear receipt',
-    'Wrong account',
-    'Other',
-  ];
+  List<String> get _reasons => widget.payment.method == PaymentMethod.cash
+      ? const ['Cash not received', 'Other']
+      : const ['Amount mismatch', 'Unclear receipt', 'Wrong account', 'Other'];
 
   late String _reason = _reasons.first;
   late final TextEditingController _note = TextEditingController(
@@ -463,6 +460,8 @@ class _RejectSheetState extends State<_RejectSheet> {
   String _template(String reason) {
     final amount = formatRm(widget.payment.amount);
     switch (reason) {
+      case 'Cash not received':
+        return 'The studio did not receive your cash payment.';
       case 'Amount mismatch':
         return 'The receipt amount doesn’t match $amount. '
             'Please upload a clear receipt.';

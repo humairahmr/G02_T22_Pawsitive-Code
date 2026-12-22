@@ -236,6 +236,48 @@ void main() {
     expect(remoteDeposit.containsKey('receiptBytes'), isFalse);
   });
 
+  test('cash rejection reaches customer and releases slot without cancelling', () async {
+    const ref = 'BBS-270104-101';
+    await alice.book(ref, slot);
+    await _settle();
+    await admin.repo.transitionPaymentStatus(
+      bookingRef: ref, stage: PaymentStage.deposit,
+      nextStatus: PaymentStatus.rejected, actor: 'Admin', note: 'Cash not received',
+    );
+    await _settle();
+    final booking = alice.mine.paymentsOf(ref)!;
+    expect(customerStatus(booking), CustomerStatus.rejected);
+    expect(booking.current.rejectionNote, 'Cash not received');
+    expect((await bob.book('BBS-270104-102', slot)).success, isTrue);
+  });
+
+  test('QR rejection keeps the slot and replacement receipt reaches admin', () async {
+    const ref = 'BBS-270104-101';
+    await alice.repo.createBookingAtomic(
+      draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
+      method: PaymentMethod.qrCode,
+      receiptBytes: Uint8List.fromList([0xff, 0xd8, 0xff, 1]),
+      receiptFileName: 'first.jpg',
+    );
+    await _settle();
+    await admin.repo.transitionPaymentStatus(
+      bookingRef: ref, stage: PaymentStage.deposit,
+      nextStatus: PaymentStatus.rejected, actor: 'Admin', note: 'Wrong amount',
+    );
+    await _settle();
+    expect(alice.mine.paymentsOf(ref)!.current.rejectionNote, 'Wrong amount');
+    expect(admin.repo.bookingsOnDate(slot).single.ref, ref);
+    expect(bob.repo.isSlotAvailable(slot, '10:00 AM'), isFalse);
+    alice.mine.submitPayment(ref, PaymentStage.deposit, PaymentMethod.qrCode,
+      receiptBytes: Uint8List.fromList([0xff, 0xd8, 0xff, 2]),
+      receiptFileName: 'correct.jpg',
+    );
+    await _settle();
+    final payment = admin.bookings.byRef(ref)!.current;
+    expect(payment.status, PaymentStatus.pendingVerification);
+    expect(payment.receiptFileName, 'correct.jpg');
+  });
+
   test('cancelling a booking frees the time for others', () async {
     final ref = 'BBS-270104-101';
     await alice.book(ref, slot);

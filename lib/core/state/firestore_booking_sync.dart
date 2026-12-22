@@ -496,10 +496,8 @@ class FirestoreBookingSync {
         batch.update(_bookings.doc(after.ref), changes);
       }
 
-      // A cancelled booking frees its time slot, whether the admin or the
-      // customer cancelled it.
-      final wasCancelled = _isCancelled(before);
-      if (!wasCancelled && _isCancelled(after)) {
+      // Keep QR reservations locked while the customer corrects a receipt.
+      if (!before.releasesSlot && after.releasesSlot) {
         final doc = await _bookings.doc(after.ref).get();
         for (final key in (doc.data()?['slotKeys'] as List? ?? const [])) {
           if (key is String) {
@@ -513,10 +511,6 @@ class FirestoreBookingSync {
       _onError(error);
     }
   }
-
-  static bool _isCancelled(AdminBooking b) =>
-      b.deposit.status == PaymentStatus.cancelled ||
-      b.balance.status == PaymentStatus.cancelled;
 
   static bool _deepEquals(Object? a, Object? b) {
     if (a is Map && b is Map) {
