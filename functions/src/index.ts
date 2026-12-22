@@ -118,6 +118,100 @@ export const suggestAvailableDays = onCall(
       return { suggestions: [] };
     }
 
+    const [bookingsSnap, packagesSnap, configSnap] = await Promise.all([
+      db.collection("bookings").get(),
+      db.collection("packages").where("visible", "==", true).get(),
+      db.collection("studioConfig").get(),
+    ]);
+
+    const blockedDates = new Set<string>();
+    const workingHoursRules: string[] = [];
+    for (const doc of configSnap.docs) {
+      const data = doc.data();
+      if (Array.isArray(data.blockedDates)) {
+        for (const d of data.blockedDates) {
+          if (typeof d === "string") blockedDates.add(d.slice(0, 10));
+        }
+      }
+      if (Array.isArray(data.days)) {
+        workingHoursRules.push(`Configured working days: ${data.days.length}`);
+      }
+    }
+
+    const bookedSlots = new Set<string>();
+    const bookedDates = new Set<string>();
+    const activeBookingsSummary: string[] = [];
+    for (const doc of bookingsSnap.docs) {
+      const data = doc.data();
+      const depStatus = data.deposit?.status;
+      const balStatus = data.balance?.status;
+      if (
+        depStatus === "cancelled" ||
+        depStatus === "rejected" ||
+        balStatus === "cancelled"
+      ) {
+        continue;
+      }
+      const sessionWhen = data.session?.when;
+      const isoDate =
+        typeof sessionWhen === "string"
+          ? sessionWhen.slice(0, 10)
+          : data.dateLabel
+          ? String(data.dateLabel)
+          : "";
+      const location = data.session?.location ? String(data.session.location) : "";
+      if (isoDate) {
+        bookedDates.add(isoDate);
+        if (typeof sessionWhen === "string" && sessionWhen.length >= 16) {
+          bookedSlots.add(`${isoDate}|${sessionWhen.slice(11, 16)}`);
+        }
+      }
+      activeBookingsSummary.push(
+        `${data.packageName ?? "Session"} on ${isoDate || data.dateLabel || "scheduled date"}${location ? ` (${location})` : ""}`
+      );
+    }
+
+    const filteredCandidates = candidates.filter((c: unknown) => {
+      if (typeof c === "string") {
+        const day = c.slice(0, 10);
+        return !blockedDates.has(day) && !bookedDates.has(day);
+      }
+      if (c && typeof c === "object") {
+        const obj = c as Record<string, unknown>;
+        const day = String(obj.date ?? "").slice(0, 10);
+        const time = String(obj.time ?? "");
+        if (!day || blockedDates.has(day)) return false;
+        if (time && bookedSlots.has(`${day}|${time}`)) return false;
+        if (!time && bookedDates.has(day)) return false;
+        return true;
+      }
+      return false;
+    });
+
+    if (filteredCandidates.length === 0) {
+      return { suggestions: [] };
+    }
+
+    const packagesSummary = packagesSnap.docs.map((doc) => {
+      const p = doc.data();
+      return `${p.name ?? doc.id} (${p.category ?? "General"}, RM${p.price ?? 0})`;
+    });
+    const studioRules = [
+      "Exclude blocked dates and already-booked slots.",
+      "Prioritize dates sharing a town with an existing shoot.",
+      "Maternity sessions are best between weeks 28 and 34 of pregnancy.",
+      ...workingHoursRules,
+    ];
+
+    const promptText = [
+      `Rank these available photography dates for a ${timeOfDay} ${sessionType} session and give a short 5-word reason for each.`,
+      `Current bookings: ${JSON.stringify(activeBookingsSummary)}.`,
+      `Available packages: ${JSON.stringify(packagesSummary)}.`,
+      `Studio rules: ${JSON.stringify(studioRules)}.`,
+      `Only choose from these available candidates: ${JSON.stringify(filteredCandidates)}.`,
+      "Reply in JSON array [{date, reason}].",
+    ].join("\n");
+
     const key = geminiApiKey.value();
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${key}`,
@@ -129,7 +223,7 @@ export const suggestAvailableDays = onCall(
             {
               parts: [
                 {
-                  text: `Rank these available photography dates for a ${timeOfDay} ${sessionType} session and give a short 5-word reason for each. Candidates: ${JSON.stringify(candidates)}. Reply in JSON array [{date, reason}].`,
+                  text: promptText,
                 },
               ],
             },

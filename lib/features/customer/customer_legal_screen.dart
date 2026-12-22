@@ -98,7 +98,7 @@ class _PolicyBlock extends StatelessWidget {
             style: const TextStyle(
               color: DesignTokens.cardText,
               fontWeight: FontWeight.bold,
-              fontSize: 17,
+              fontSize: 16,
             ),
           ),
           const SizedBox(height: 4),

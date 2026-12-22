@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/studio_rules.dart';
 import '../../core/domain/validators.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
@@ -49,11 +50,16 @@ class StudioOffer {
       return offerPrice!;
     }
     if (discountType == DiscountType.percent) {
+      if (discountValue > 100) {
+        throw const DomainRuleException(
+          'Percentage discount cannot exceed 100%.',
+        );
+      }
       final discounted = normalPrice * (1 - discountValue / 100);
-      return discounted > 0 ? discounted.roundToDouble() : 1;
+      return discounted <= 0 ? 0 : discounted.roundToDouble();
     }
     final discounted = normalPrice - discountValue;
-    return discounted > 0 ? discounted : 1;
+    return discounted <= 0 ? 0 : discounted;
   }
 
   Map<String, Object?> toJson() => {
@@ -433,7 +439,7 @@ class _OfferCard extends StatelessWidget {
                             style: const TextStyle(
                               color: DesignTokens.cardText,
                               fontWeight: FontWeight.bold,
-                              fontSize: 17,
+                              fontSize: 16,
                             ),
                           ),
                         ),
@@ -474,7 +480,7 @@ class _OfferCard extends StatelessWidget {
                       '${offer.discountLabel} · ${offer.appliesTo}',
                       style: const TextStyle(
                         color: Color(0xFF858585),
-                        fontSize: 13,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -503,7 +509,7 @@ class _OfferInfoRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 2),
       child: RichText(
         text: TextSpan(
-          style: const TextStyle(fontSize: 13, color: DesignTokens.cardText),
+          style: const TextStyle(fontSize: 12, color: DesignTokens.cardText),
           children: [
             TextSpan(
               text: '$label  ',
@@ -596,10 +602,13 @@ class _AdminOfferDetailScreenState extends State<AdminOfferDetailScreen> {
     final name = _nameCtrl.text.trim().isEmpty
         ? 'New offer'
         : _nameCtrl.text.trim();
-    final priceError = StudioValidators.validatePrice(_discountCtrl.text);
-    if (priceError != null) {
+    final discountError = StudioValidators.validateDiscount(
+      _discountCtrl.text,
+      isPercent: _discountType == DiscountType.percent,
+    );
+    if (discountError != null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(priceError)));
+          .showSnackBar(SnackBar(content: Text(discountError)));
       return;
     }
     final windowError = StudioValidators.validateOfferWindow(
@@ -690,40 +699,62 @@ class _AdminOfferDetailScreenState extends State<AdminOfferDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _ToggleChip(
-                        label: '% off',
-                        selected: _discountType == DiscountType.percent,
-                        onTap: () => setState(
-                          () => _discountType = DiscountType.percent,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _ToggleChip(
-                        label: 'RM off',
-                        selected: _discountType == DiscountType.fixedRM,
-                        onTap: () => setState(
-                          () => _discountType = DiscountType.fixedRM,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _discountCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            filled: true,
-                            fillColor: const Color(0xFFF5F5F5),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide.none,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textScale = MediaQuery.textScalerOf(context).scale(1);
+                      final stackField =
+                          constraints.maxWidth < 260 || textScale > 1.1;
+                      final chips = Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _ToggleChip(
+                            label: '% off',
+                            selected: _discountType == DiscountType.percent,
+                            onTap: () => setState(
+                              () => _discountType = DiscountType.percent,
                             ),
                           ),
-                          style: const TextStyle(color: DesignTokens.cardText),
+                          _ToggleChip(
+                            label: 'RM off',
+                            selected: _discountType == DiscountType.fixedRM,
+                            onTap: () => setState(
+                              () => _discountType = DiscountType.fixedRM,
+                            ),
+                          ),
+                        ],
+                      );
+                      final field = TextField(
+                        controller: _discountCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: const Color(0xFFF5F5F5),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide.none,
+                          ),
                         ),
-                      ),
-                    ],
+                        style: const TextStyle(color: DesignTokens.cardText),
+                      );
+                      if (stackField) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            chips,
+                            const SizedBox(height: 10),
+                            field,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          chips,
+                          const SizedBox(width: 10),
+                          Expanded(child: field),
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -822,7 +853,7 @@ class _AdminOfferDetailScreenState extends State<AdminOfferDetailScreen> {
                   const SizedBox(height: 14),
                   const Text(
                     'Quick close: run for',
-                    style: TextStyle(color: Color(0xFF858585), fontSize: 13),
+                    style: TextStyle(color: Color(0xFF858585), fontSize: 12),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -847,14 +878,13 @@ class _AdminOfferDetailScreenState extends State<AdminOfferDetailScreen> {
                   ?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
-            Row(
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
               children: [
                 _PhotoBox(isAdd: true, onTap: () {}),
-                const SizedBox(width: 10),
                 _PhotoBox(onTap: () {}),
-                const SizedBox(width: 10),
                 _PhotoBox(onTap: () {}),
-                const SizedBox(width: 10),
                 _PhotoBox(onTap: () {}),
               ],
             ),

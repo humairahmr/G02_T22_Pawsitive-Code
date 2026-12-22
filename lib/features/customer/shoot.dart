@@ -385,8 +385,8 @@ class _EarlyBirdDetailsState extends State<_EarlyBirdDetails> {
               price,
               style: const TextStyle(
                 color: DesignTokens.studioYellow,
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
               ),
             ),
           ],
@@ -405,8 +405,8 @@ class _EarlyBirdDetailsState extends State<_EarlyBirdDetails> {
                 'What’s included',
                 style: TextStyle(
                   color: DesignTokens.cardText,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               for (final label in ['Photo editing', 'Digital copies'])
@@ -428,7 +428,7 @@ class _EarlyBirdDetailsState extends State<_EarlyBirdDetails> {
                         label,
                         style: const TextStyle(
                           color: DesignTokens.cardText,
-                          fontSize: 17,
+                          fontSize: 16,
                         ),
                       ),
                     ],

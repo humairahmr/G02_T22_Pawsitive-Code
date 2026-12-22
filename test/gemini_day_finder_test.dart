@@ -14,6 +14,7 @@ class _OpenDays implements AiDayFinderService {
     required String timeOfDay,
     required DateTime fromDate,
     DateTime? maternityDueDate,
+    String? location,
     int limit = 3,
   }) => [
     for (var i = 1; i <= limit; i++)

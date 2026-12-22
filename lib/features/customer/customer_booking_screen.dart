@@ -16,6 +16,7 @@ import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/admin_working_hours_screen.dart';
+import '../admin/models/studio_package.dart';
 import 'customer_calendar.dart';
 import 'models/my_booking.dart';
 
@@ -80,19 +81,37 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
 
   /// Gemini's picks only apply to the choices they were asked for.
   String get _finderKey =>
-      '$_sessionType|$_maternityDueDate|${_wishController.text.trim()}';
+      '$_sessionType|$_maternityDueDate|${_locationName.trim()}|${_wishController.text.trim()}';
 
   Future<void> _askGemini() async {
     if (_askingGemini) return;
     FocusScope.of(context).unfocus();
     final key = _finderKey;
     setState(() => _askingGemini = true);
+    final bookingsContext = [
+      for (final b in studioRepository.customerBookings.bookings)
+        if (studioRepository.bookings.byRef(b.ref)?.releasesSlot != true)
+          '${dayLabel(b.when)} ${timeLabel(b.when)} (${b.location})',
+    ];
+    final packagesContext = [
+      for (final p in studioRepository.visiblePackages)
+        '${p.customerTitle} (${p.category.label}, ${formatHours(p.durationHours)} hrs)',
+    ];
+    const rulesContext = [
+      'Exclude blocked dates and already-booked slots.',
+      'Prioritize dates sharing a town with an existing shoot as Same-town day.',
+      'Maternity shoots are best between weeks 28 and 34 of pregnancy.',
+    ];
     final result = await _gemini.suggest(
       sessionType: _sessionType,
       timeOfDay: _timeOfDay,
       fromDate: DateTime.now(),
       wish: _wishController.text,
       maternityDueDate: _maternityDueDate,
+      location: _locationName.trim(),
+      bookingsContext: bookingsContext,
+      packagesContext: packagesContext,
+      rulesContext: rulesContext,
     );
     if (!mounted) return;
     setState(() {
@@ -156,10 +175,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                 ),
                 Text(
                   'Start planning your book with us!',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: Colors.white,
-                    fontSize: 18,
-                  ),
+                  style: theme.textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 24),
                 _BookingStep(
@@ -343,7 +359,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                                     result.name,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 13,
+                                      fontSize: 12,
                                     ),
                                   ),
                                   subtitle: Text(
@@ -352,7 +368,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: Colors.white60,
-                                      fontSize: 10,
+                                      fontSize: 12,
                                     ),
                                   ),
                                   onTap: () => _selectSearchResult(result),
@@ -388,7 +404,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                             : 'Pinned: ${_pin.latitude.toStringAsFixed(5)}, ${_pin.longitude.toStringAsFixed(5)}',
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 11,
+                          fontSize: 12,
                         ),
                       ),
                     ],
@@ -479,6 +495,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         timeOfDay: _timeOfDay,
         fromDate: DateTime.now(),
         maternityDueDate: _maternityDueDate,
+        location: _locationName.trim(),
       );
       final ai = _geminiResultKey == _finderKey ? _geminiResult : null;
       final suggestions = ai == null ? open.take(3).toList() : ai.days;
@@ -944,7 +961,7 @@ class _SarawakMap extends StatelessWidget {
             color: Colors.white.withValues(alpha: .85),
             child: const Text(
               '© OpenStreetMap contributors',
-              style: TextStyle(color: Colors.black87, fontSize: 9),
+              style: TextStyle(color: Colors.black87, fontSize: 12),
             ),
           ),
         ),
@@ -985,7 +1002,8 @@ class _MapControl extends StatelessWidget {
     child: IconButton(
       tooltip: tooltip,
       onPressed: onTap,
-      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 49, minHeight: 49),
+      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
       icon: Icon(icon, color: Colors.black87),
     ),
   );
@@ -1014,14 +1032,14 @@ class _BookingStep extends StatelessWidget {
       foregroundColor: DesignTokens.cardText,
       child: Text(
         '$number',
-        style: Theme.of(context).textTheme.titleLarge
-            ?.copyWith(color: DesignTokens.cardText, fontSize: 22),
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          color: DesignTokens.cardText,
+        ),
       ),
     );
     final heading = Text(
       title,
-      style: Theme.of(context).textTheme.titleLarge
-          ?.copyWith(fontSize: compact ? 18 : 24),
+      style: Theme.of(context).textTheme.titleLarge,
     );
 
     if (fullWidthChild) {
@@ -1071,23 +1089,26 @@ class _BookingChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: selected ? DesignTokens.cardText : Colors.white,
-          letterSpacing: 1,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 49, minHeight: 49),
+      child: ChoiceChip(
+        label: Text(
+          label,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: selected ? DesignTokens.cardText : Colors.white,
+            letterSpacing: 1,
+          ),
         ),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => onSelected(),
+        selectedColor: DesignTokens.studioYellow,
+        backgroundColor: const Color(0xFF48453F),
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
-      selected: selected,
-      showCheckmark: false,
-      onSelected: (_) => onSelected(),
-      selectedColor: DesignTokens.studioYellow,
-      backgroundColor: const Color(0xFF48453F),
-      side: BorderSide.none,
-      shape: const StadiumBorder(),
-      visualDensity: VisualDensity.compact,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     );
   }
 }
@@ -1347,7 +1368,7 @@ class _TimeSlotPicker extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: SizedBox(
                   width: double.infinity,
-                  height: 42,
+                  height: 49,
                   child: OutlinedButton(
                     onPressed: isAvailable(minutes)
                         ? () => onSelected(minutes)
@@ -1435,11 +1456,10 @@ class _BookingConfirmationBar extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     dateLabel,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: canConfirm
                           ? DesignTokens.cardText
-                          : const Color(0xFF858585),
-                      fontSize: 13,
+                          : const Color(0xFF595959),
                     ),
                   ),
                 ],

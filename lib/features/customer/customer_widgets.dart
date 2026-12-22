@@ -479,7 +479,7 @@ class PaymentChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 13),
+        style: TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 14),
       ),
     );
   }
@@ -577,10 +577,10 @@ class CustomerBottomBar extends StatelessWidget {
                     Text(label ?? '', style: const TextStyle(color: mutedText)),
                     Text(
                       value!,
-                      style: const TextStyle(
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 32,
                       ),
                     ),
                   ],
@@ -598,29 +598,32 @@ class CustomerBottomBar extends StatelessWidget {
                     disabledForegroundColor: const Color(0xFF8A8A8A),
                   ),
                   child: isLoading
-                      ? const Row(
+                      ? Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            SizedBox.square(
+                            const SizedBox.square(
                               dimension: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                            SizedBox(width: 10),
+                            const SizedBox(width: 10),
                             Text(
                               'Processing...',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 17,
-                              ),
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    color:
+                                        buttonTextColor ?? DesignTokens.cardText,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                             ),
                           ],
                         )
                       : Text(
                           buttonLabel,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 17,
-                          ),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                color: buttonTextColor ?? DesignTokens.cardText,
+                                fontWeight: FontWeight.bold,
+                              ),
                         ),
                 ),
               ),
@@ -715,7 +718,7 @@ class KeyValueRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(color: mutedText, fontSize: big ? 18 : 16),
+              style: TextStyle(color: mutedText, fontSize: big ? 16 : 16),
             ),
           ),
           const SizedBox(width: 8),
@@ -726,7 +729,7 @@ class KeyValueRow extends StatelessWidget {
               style: TextStyle(
                 color: DesignTokens.cardText,
                 fontWeight: FontWeight.bold,
-                fontSize: big ? 26 : 16,
+                fontSize: big ? 24 : 16,
               ),
             ),
           ),
@@ -760,7 +763,7 @@ class DateBadge extends StatelessWidget {
             '${date.day}',
             style: const TextStyle(
               color: DesignTokens.cardText,
-              fontSize: 28,
+              fontSize: 24,
               fontWeight: FontWeight.bold,
               height: 1,
             ),
@@ -944,10 +947,8 @@ class _MethodCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               title,
-              style: const TextStyle(
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: DesignTokens.cardText,
-                fontWeight: FontWeight.w900,
-                fontSize: 22,
               ),
             ),
             Text(subtitle, style: const TextStyle(color: mutedText)),
@@ -1054,7 +1055,7 @@ class CashInstructions extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(color: DesignTokens.cardText, fontSize: 17),
+            style: const TextStyle(color: DesignTokens.cardText, fontSize: 16),
           ),
         ),
       ],
@@ -1104,10 +1105,8 @@ class CashInstructions extends StatelessWidget {
                   children: [
                     Text(
                       heading,
-                      style: const TextStyle(
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         color: DesignTokens.cardText,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 21,
                       ),
                     ),
                     const Text(
@@ -1183,11 +1182,7 @@ class ReceiptUploadBox extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     'Tap to upload receipt',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                   Text(
                     _acceptedReceiptFormats,
@@ -1231,10 +1226,8 @@ class ReceiptUploadBox extends StatelessWidget {
                   children: [
                     Text(
                       fileName!,
-                      style: const TextStyle(
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         color: DesignTokens.cardText,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 19,
                       ),
                     ),
                     const Text(

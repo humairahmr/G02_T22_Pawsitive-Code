@@ -323,10 +323,10 @@ class _SearchField extends StatelessWidget {
     return TextField(
       controller: controller,
       onChanged: onChanged,
-      style: const TextStyle(color: DesignTokens.cardText, fontSize: 18),
+      style: const TextStyle(color: DesignTokens.cardText, fontSize: 16),
       decoration: InputDecoration(
         hintText: 'Search',
-        hintStyle: const TextStyle(color: Color(0xFF757575), fontSize: 18),
+        hintStyle: const TextStyle(color: Color(0xFF757575), fontSize: 16),
         filled: true,
         fillColor: Colors.white,
         prefixIcon: const Icon(Icons.search, color: DesignTokens.cardText),
@@ -386,7 +386,7 @@ class _FilterChip extends StatelessWidget {
               label,
               style: TextStyle(
                 color: selected ? DesignTokens.cardText : Colors.white,
-                fontSize: 13,
+                fontSize: 12,
                 letterSpacing: 1,
               ),
             ),
@@ -426,7 +426,7 @@ class _DropdownBox<T> extends StatelessWidget {
             Icons.keyboard_arrow_down,
             color: DesignTokens.cardText,
           ),
-          style: const TextStyle(color: DesignTokens.cardText, fontSize: 15),
+          style: const TextStyle(color: DesignTokens.cardText, fontSize: 14),
           items: items,
           onChanged: onChanged,
         ),
@@ -468,10 +468,8 @@ class _BookingCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     booking.customerName,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: DesignTokens.cardText,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
@@ -484,7 +482,7 @@ class _BookingCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               '${booking.packageName} · ${formatRm(booking.total)}',
-              style: const TextStyle(color: Color(0xFF858585), fontSize: 15),
+              style: const TextStyle(color: Color(0xFF858585), fontSize: 14),
             ),
             if (booking.isCompleted)
               const Text(

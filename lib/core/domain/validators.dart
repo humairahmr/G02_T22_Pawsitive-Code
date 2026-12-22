@@ -101,6 +101,26 @@ abstract final class StudioValidators {
     return null;
   }
 
+  static String? validateDiscount(String? raw, {required bool isPercent}) {
+    final text = (raw ?? '').trim();
+    if (text.isEmpty) {
+      return isPercent ? 'Enter a discount percentage.' : 'Enter a discount.';
+    }
+    final value = double.tryParse(text);
+    if (value == null || value.isNaN || value.isInfinite) {
+      return 'Enter numbers only.';
+    }
+    if (value <= 0) {
+      return isPercent
+          ? 'Discount must be greater than 0%.'
+          : 'Discount must be greater than RM 0.';
+    }
+    if (isPercent && value > 100) {
+      return 'Percentage discount cannot exceed 100%.';
+    }
+    return null;
+  }
+
   static String? validateOfferWindow(
     DateTime launches,
     DateTime closes, {

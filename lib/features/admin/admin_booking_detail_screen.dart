@@ -702,7 +702,7 @@ class _CustomerCard extends StatelessWidget {
               style: const TextStyle(
                 color: _dark,
                 fontWeight: FontWeight.bold,
-                fontSize: 22,
+                fontSize: 20,
               ),
             ),
           ),
@@ -826,8 +826,8 @@ class _PaymentCard extends StatelessWidget {
                   p.stageLabel,
                   style: const TextStyle(
                     color: _dark,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 20,
                   ),
                 ),
               ),
@@ -978,7 +978,7 @@ class _HistoryCard extends StatelessWidget {
                             entry.note!,
                             style: const TextStyle(
                               color: Colors.black87,
-                              fontSize: 13,
+                              fontSize: 12,
                             ),
                           ),
                       ],

@@ -324,7 +324,7 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
                   '${date.day}',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: foregroundColor,
-                    fontSize: widget.compact ? 13 : 15,
+                    fontSize: widget.compact ? 12 : 14,
                     fontWeight: isSelected || isToday || isPaymentDue
                         ? FontWeight.bold
                         : FontWeight.normal,

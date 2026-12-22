@@ -200,7 +200,7 @@ class AdminSocialMediaScreen extends StatelessWidget {
                           style: TextStyle(
                             color: DesignTokens.studioYellow,
                             fontWeight: FontWeight.bold,
-                            fontSize: 15,
+                            fontSize: 14,
                           ),
                         ),
                       ],
@@ -316,7 +316,7 @@ class _StudioContactCardState extends State<_StudioContactCard> {
               style: TextStyle(
                 color: DesignTokens.cardText,
                 fontWeight: FontWeight.bold,
-                fontSize: 15,
+                fontSize: 16,
               ),
             ),
             const SizedBox(height: 12),
@@ -409,43 +409,65 @@ class _SocialLinkCardState extends State<_SocialLinkCard> {
           // ── header row ─────────────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: DesignTokens.cardText,
-                  child: Text(
-                    link.initial,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleAvatar(
+                        radius: 18,
+                        backgroundColor: DesignTokens.cardText,
+                        child: Text(
+                          link.initial,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          link.app,
+                          style: const TextStyle(
+                            color: DesignTokens.cardText,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    link.app,
-                    style: const TextStyle(
-                      color: DesignTokens.cardText,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Flexible(
+                        child: Text(
+                          'Show on public profile',
+                          style: TextStyle(
+                            color: Color(0xFF858585),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Switch(
+                        value: link.isPublic,
+                        activeThumbColor: DesignTokens.studioYellow,
+                        onChanged: (v) =>
+                            SocialLinkStore.instance.update(link.id, isPublic: v),
+                      ),
+                    ],
                   ),
-                ),
-                const Text(
-                  'Show on public profile',
-                  style: TextStyle(color: Color(0xFF858585), fontSize: 12),
-                ),
-                const SizedBox(width: 8),
-                Switch(
-                  value: link.isPublic,
-                  activeThumbColor: DesignTokens.studioYellow,
-                  onChanged: (v) =>
-                      SocialLinkStore.instance.update(link.id, isPublic: v),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           // ── handle field ───────────────────────────────────────────────
@@ -556,13 +578,13 @@ class _AdminAddSocialLinkScreenState extends State<AdminAddSocialLinkScreen> {
                     style: TextStyle(
                       color: DesignTokens.cardText,
                       fontWeight: FontWeight.bold,
-                      fontSize: 17,
+                      fontSize: 16,
                     ),
                   ),
                   const SizedBox(height: 16),
                   const Text(
                     'Quick pick',
-                    style: TextStyle(color: Color(0xFF858585), fontSize: 13),
+                    style: TextStyle(color: Color(0xFF858585), fontSize: 12),
                   ),
                   const SizedBox(height: 10),
                   Wrap(

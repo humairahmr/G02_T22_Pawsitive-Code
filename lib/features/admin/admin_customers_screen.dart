@@ -104,8 +104,7 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
               children: [
                 Text(
                   'Customer',
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontSize: 36),
+                  style: Theme.of(context).textTheme.displayLarge,
                 ),
                 const SizedBox(height: 28),
                 _SearchBar(
@@ -228,7 +227,7 @@ class _SearchBar extends StatelessWidget {
                 controller: controller,
                 onChanged: onChanged,
                 style: Theme.of(context).textTheme.bodyLarge
-                    ?.copyWith(color: DesignTokens.cardText, fontSize: 18),
+                    ?.copyWith(color: DesignTokens.cardText),
                 decoration: InputDecoration(
                   hintText: 'Search',
                   hintStyle: Theme.of(context).textTheme.bodyMedium
@@ -279,7 +278,6 @@ class _FilterChip extends StatelessWidget {
               label,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: selected ? DesignTokens.cardText : Colors.white,
-                fontSize: 13,
                 letterSpacing: 1,
               ),
             ),
@@ -366,7 +364,6 @@ class _CustomerBookingRow extends StatelessWidget {
                       booking.customerName,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: DesignTokens.cardText,
-                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -385,7 +382,7 @@ class _CustomerBookingRow extends StatelessWidget {
                         'Overdue',
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -396,7 +393,7 @@ class _CustomerBookingRow extends StatelessWidget {
               Text(
                 '${booking.sessionType} - ${booking.bookingDate}',
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: const Color(0xFF858585), fontSize: 15),
+                    ?.copyWith(color: const Color(0xFF858585)),
               ),
             ],
           ),

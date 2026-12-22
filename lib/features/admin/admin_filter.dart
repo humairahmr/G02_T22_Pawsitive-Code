@@ -63,7 +63,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       style: const TextStyle(
         color: DesignTokens.cardText,
         fontWeight: FontWeight.bold,
-        fontSize: 17,
+        fontSize: 16,
       ),
     ),
   );
@@ -121,7 +121,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                         label,
                         style: const TextStyle(
                           color: DesignTokens.cardText,
-                          fontSize: 17,
+                          fontSize: 16,
                         ),
                       ),
                     ),

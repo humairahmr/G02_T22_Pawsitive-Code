@@ -77,8 +77,7 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       Text(
                         'Studio Admin',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(fontSize: 38),
+                        style: Theme.of(context).textTheme.displayLarge,
                       ),
                       const SizedBox(height: 36),
                       Image.asset(
@@ -92,8 +91,7 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                       Text(
                         'Sign in to manage studio bookings & operations',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyLarge
-                            ?.copyWith(fontSize: 18),
+                        style: Theme.of(context).textTheme.bodyLarge,
                       ),
                       const SizedBox(height: 28),
                       _AuthField(
@@ -155,7 +153,6 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                                   'Login',
                                   style: Theme.of(context).textTheme.labelLarge
                                       ?.copyWith(
-                                        fontSize: 17,
                                         fontWeight: FontWeight.bold,
                                       ),
                                 ),
@@ -209,7 +206,7 @@ class _StudioWordmark extends StatelessWidget {
         Text(
           'BLACKBOX',
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-            fontSize: 38,
+            fontSize: 32,
             fontStyle: FontStyle.italic,
             fontWeight: FontWeight.w900,
             letterSpacing: -1.5,
@@ -221,7 +218,7 @@ class _StudioWordmark extends StatelessWidget {
             Text(
               'STUDIO',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                fontSize: 30,
+                fontSize: 24,
                 fontStyle: FontStyle.italic,
                 color: DesignTokens.studioYellow,
                 fontWeight: FontWeight.bold,

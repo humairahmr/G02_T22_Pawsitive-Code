@@ -648,7 +648,7 @@ class _DayCell extends StatelessWidget {
                 '${date!.day}',
                 style: TextStyle(
                   color: fg,
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
@@ -733,8 +733,8 @@ class _DaySection extends StatelessWidget {
               child: Text(
                 _dayLabel(date),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  fontSize: compact ? 18 : 24,
+                  fontWeight: FontWeight.w700,
+                  fontSize: compact ? 20 : 24,
                 ),
               ),
             ),
@@ -809,8 +809,8 @@ class _EntryTile extends StatelessWidget {
           entry.sessionType,
           style: const TextStyle(
             color: DesignTokens.cardText,
-            fontWeight: FontWeight.w900,
-            fontSize: 26,
+            fontWeight: FontWeight.w600,
+            fontSize: 20,
           ),
         ),
         Text(
@@ -836,7 +836,7 @@ class _EntryTile extends StatelessWidget {
                         entry.time!,
                         style: const TextStyle(
                           color: Color(0xFF858585),
-                          fontSize: 17,
+                          fontSize: 16,
                         ),
                       ),
                     ),
@@ -860,7 +860,7 @@ class _EntryTile extends StatelessWidget {
                       entry.time!,
                       style: const TextStyle(
                         color: Color(0xFF858585),
-                        fontSize: 15,
+                        fontSize: 14,
                       ),
                     ),
                     _StatusPill(status: entry.status),

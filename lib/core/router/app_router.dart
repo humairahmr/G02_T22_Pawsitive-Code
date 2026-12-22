@@ -371,6 +371,29 @@ GoRouter createAppRouter(
             id: q['package'],
             category: q['category'],
           );
+          if (pkg == null) {
+            return Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'No packages are currently available for booking.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => context.go('/customer/booking'),
+                        child: const Text('Back to booking'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
           final when = DateTime.parse(q['date']!);
           return CustomerSummaryScreen(
             package: pkg,
@@ -407,12 +430,9 @@ GoRouter createAppRouter(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
+                      Text(
                         'Session expired',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
                       const Text(

@@ -357,9 +357,9 @@ class _RatingSummaryCard extends StatelessWidget {
               children: [
                 Text(
                   summary.average?.toStringAsFixed(1) ?? '-',
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: DesignTokens.cardText,
-                    fontSize: 68,
+                    fontSize: 32,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -442,7 +442,7 @@ class _CategoryScoreRow extends StatelessWidget {
             width: 82,
             child: Text(
               category,
-              style: const TextStyle(color: Color(0xFF757575), fontSize: 13),
+              style: const TextStyle(color: Color(0xFF757575), fontSize: 12),
             ),
           ),
           Expanded(
@@ -461,7 +461,7 @@ class _CategoryScoreRow extends StatelessWidget {
             child: Text(
               score?.toStringAsFixed(1) ?? '-',
               textAlign: TextAlign.end,
-              style: const TextStyle(color: Color(0xFF757575), fontSize: 13),
+              style: const TextStyle(color: Color(0xFF757575), fontSize: 12),
             ),
           ),
         ],
@@ -498,7 +498,7 @@ class _ReviewFilterChip extends StatelessWidget {
               label,
               style: TextStyle(
                 color: selected ? DesignTokens.cardText : Colors.white,
-                fontSize: 13,
+                fontSize: 12,
                 letterSpacing: 1,
               ),
             ),
@@ -630,7 +630,7 @@ class _ReviewCard extends StatelessWidget {
                 final profileLabel = Text(
                   'Show on public profile',
                   style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: const Color(0xFF858585), fontSize: 13),
+                      ?.copyWith(color: const Color(0xFF858585)),
                 );
 
                 if (constraints.maxWidth < 440) {
@@ -706,7 +706,7 @@ class _ReplyEditor extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: Text(
                 '${value.text.length} / $_maxReplyLength',
-                style: const TextStyle(color: Color(0xFF858585), fontSize: 13),
+                style: const TextStyle(color: Color(0xFF858585), fontSize: 12),
               ),
             ),
           ),
@@ -746,7 +746,7 @@ class _StarRating extends StatelessWidget {
             'Rated ${rating.toStringAsFixed(1)}/5.0 by users',
             style: const TextStyle(
               color: Color(0xFF757575),
-              fontSize: 9,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),

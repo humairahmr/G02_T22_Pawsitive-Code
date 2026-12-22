@@ -80,8 +80,7 @@ class AdminSettingsScreen extends StatelessWidget {
             const SizedBox(height: 36),
             Text(
               'Business management',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontSize: 30),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 16),
             Card(
@@ -160,17 +159,13 @@ class _AccountHeader extends StatelessWidget {
             children: [
               Text(
                 accountName,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 4),
               Text(
                 accountLabel,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: Colors.white, fontSize: 15),
+                    ?.copyWith(color: Colors.white),
               ),
             ],
           ),
@@ -220,7 +215,7 @@ class _ContactDetailRow extends StatelessWidget {
             child: Text(
               label,
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: const Color(0xFF858585), fontSize: 15),
+                  ?.copyWith(color: const Color(0xFF858585)),
             ),
           ),
           Flexible(
@@ -230,7 +225,6 @@ class _ContactDetailRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: DesignTokens.cardText,
-                fontSize: 15,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -271,13 +265,13 @@ class _ManagementItem extends StatelessWidget {
                   Text(
                     title,
                     style: Theme.of(context).textTheme.bodyLarge
-                        ?.copyWith(color: DesignTokens.cardText, fontSize: 17),
+                        ?.copyWith(color: DesignTokens.cardText),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
                     style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: Color(0xFF858585), fontSize: 13),
+                        ?.copyWith(color: Color(0xFF858585)),
                   ),
                 ],
               ),

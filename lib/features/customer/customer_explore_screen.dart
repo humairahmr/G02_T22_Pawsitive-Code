@@ -58,14 +58,11 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
               children: [
                 Text(
                   'Explore',
-                  style: theme.textTheme.headlineMedium?.copyWith(fontSize: 36),
+                  style: theme.textTheme.displayLarge,
                 ),
                 Text(
                   'Find your style with us!',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: Colors.white,
-                    fontSize: 18,
-                  ),
+                  style: theme.textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 16),
                 Card(
@@ -133,6 +130,18 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
                             id: offer.packageId,
                             category: offer.appliesTo,
                           );
+                          if (pkg == null) {
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'No packages are currently available.',
+                                  ),
+                                ),
+                              );
+                            return;
+                          }
                           context.go('/customer/packages/${pkg.id}');
                         },
                       ),
@@ -302,12 +311,21 @@ class _ExploreFilterChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(99),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: DesignTokens.cardText, letterSpacing: 1.2),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 49, minHeight: 49),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: DesignTokens.cardText,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -356,8 +374,7 @@ class _ExploreStyleCard extends StatelessWidget {
                   children: [
                     Text(
                       style.title,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(color: Colors.white, fontSize: 18),
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
                     Text(
                       style.packages.isEmpty

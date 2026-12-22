@@ -282,7 +282,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('No sessions today'), 300);
     expect(find.text('No sessions today'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('See full schedule'));
+    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('See full schedule'));
     expect(scheduleTapped, isTrue);
   });
@@ -1017,7 +1018,7 @@ void main() {
       textTheme.headlineMedium?.fontFamily,
       GoogleFonts.fraunces().fontFamily,
     );
-    expect(textTheme.titleLarge?.fontFamily, GoogleFonts.fraunces().fontFamily);
+    expect(textTheme.titleLarge?.fontFamily, GoogleFonts.ptSans().fontFamily);
     expect(textTheme.bodyLarge?.fontFamily, GoogleFonts.ptSans().fontFamily);
     expect(textTheme.bodyMedium?.fontFamily, GoogleFonts.ptSans().fontFamily);
     expect(textTheme.labelLarge?.fontFamily, GoogleFonts.ptSans().fontFamily);

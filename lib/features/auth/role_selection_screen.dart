@@ -68,8 +68,7 @@ class RoleSelectionScreen extends StatelessWidget {
                             Text(
                               'Welcome!',
                               textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.headlineMedium
-                                  ?.copyWith(fontSize: 44),
+                              style: Theme.of(context).textTheme.displayLarge,
                             ),
                             const SizedBox(height: 16),
                             Text(
@@ -216,7 +215,7 @@ class _RoleCardState extends State<_RoleCard> {
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
                                 color: DesignTokens.cardText,
-                                fontSize: isCompact ? 15 : 17,
+                                fontSize: isCompact ? 14 : 16,
                                 height: 1.4,
                               ),
                         ),
@@ -236,7 +235,7 @@ class _RoleCardState extends State<_RoleCard> {
                                   style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
                                         color: DesignTokens.cardText,
-                                        fontSize: 15,
+                                        fontSize: 14,
                                       ),
                                 ),
                               ),

@@ -100,7 +100,7 @@ class RejectedBookingDetails extends StatelessWidget {
         foregroundColor: _ink,
         minimumSize: const Size(0, 52),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
       ),
       icon: Icon(
         cash ? Icons.calendar_month_outlined : Icons.file_upload_outlined,
@@ -144,8 +144,8 @@ class RejectedBookingDetails extends StatelessWidget {
                             : 'Receipt rejected',
                         style: const TextStyle(
                           color: Color(0xFFA31612),
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -165,7 +165,7 @@ class RejectedBookingDetails extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         instructions,
-                        style: const TextStyle(color: _grey, fontSize: 15),
+                        style: const TextStyle(color: _grey, fontSize: 14),
                       ),
                     ],
                   ),
@@ -185,8 +185,8 @@ class RejectedBookingDetails extends StatelessWidget {
                   booking.packageName,
                   style: const TextStyle(
                     color: _ink,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 second: Text(
@@ -360,7 +360,7 @@ class _Detail extends StatelessWidget {
                       textAlign: narrow ? TextAlign.start : TextAlign.end,
                       style: TextStyle(
                         color: _ink,
-                        fontSize: total ? 23 : 16,
+                        fontSize: total ? 24 : 16,
                         fontWeight: FontWeight.w800,
                       ),
                     ),

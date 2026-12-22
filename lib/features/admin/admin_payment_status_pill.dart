@@ -66,7 +66,7 @@ class PaymentStatusPill extends StatelessWidget {
         style: TextStyle(
           color: fg,
           fontWeight: FontWeight.bold,
-          fontSize: small ? 13 : 15,
+          fontSize: small ? 12 : 14,
         ),
       ),
     );

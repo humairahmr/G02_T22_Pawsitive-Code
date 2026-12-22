@@ -22,6 +22,7 @@ abstract interface class AiDayFinderService {
     required String timeOfDay,
     required DateTime fromDate,
     DateTime? maternityDueDate,
+    String? location,
     int limit = 3,
   });
 }
@@ -42,6 +43,7 @@ class DeterministicAiDayFinder implements AiDayFinderService {
     required String timeOfDay,
     required DateTime fromDate,
     DateTime? maternityDueDate,
+    String? location,
     int limit = 3,
   }) {
     final recommendedTime = switch (timeOfDay) {
@@ -71,36 +73,72 @@ class DeterministicAiDayFinder implements AiDayFinderService {
       searchDays = 45;
     }
 
-    final suggestions = <SuggestedDay>[];
-    for (var i = 0; i < searchDays && suggestions.length < limit; i++) {
+    final sameTownDays = <SuggestedDay>[];
+    final otherDays = <SuggestedDay>[];
+    for (var i = 0; i < searchDays; i++) {
       final candidate = searchStart.add(Duration(days: i));
       if (windowEnd != null && candidate.isAfter(windowEnd)) break;
       if (scheduleRepository.isBlocked(candidate)) continue;
       if (!bookingRepository.isSlotAvailable(candidate, slotQuery)) continue;
 
+      final isSameTown = _sharesTownWithExistingShoot(location, candidate);
       final existingCount = scheduleRepository.bookingsOnDate(candidate).length;
       final isWeekday = candidate.weekday <= DateTime.friday;
-      final reason = switch ((
-        windowStart != null && windowEnd != null,
-        timeOfDay == 'Golden Hour',
-        existingCount >= 1,
-        isWeekday,
-      )) {
-        (true, _, _, _) => 'Ideal weeks 28–34 window',
-        (false, true, _, _) => 'Golden-hour light & open slot',
-        (false, false, true, _) => 'Only 1 slot left',
-        (false, false, false, true) => 'Quiet weekday availability',
-        _ => 'Open studio availability',
-      };
+      final reason = isSameTown
+          ? 'Same-town day'
+          : switch ((
+              windowStart != null && windowEnd != null,
+              timeOfDay == 'Golden Hour',
+              existingCount >= 1,
+              isWeekday,
+            )) {
+              (true, _, _, _) => 'Ideal weeks 28–34 window',
+              (false, true, _, _) => 'Golden-hour light & open slot',
+              (false, false, true, _) => 'Only 1 slot left',
+              (false, false, false, true) => 'Quiet weekday availability',
+              _ => 'Open studio availability',
+            };
 
-      suggestions.add(
-        SuggestedDay(
-          date: candidate,
-          reason: reason,
-          recommendedTime: recommendedTime,
-        ),
+      final suggestion = SuggestedDay(
+        date: candidate,
+        reason: reason,
+        recommendedTime: recommendedTime,
       );
+      if (isSameTown) {
+        sameTownDays.add(suggestion);
+      } else {
+        otherDays.add(suggestion);
+      }
     }
-    return suggestions;
+    return [...sameTownDays, ...otherDays].take(limit).toList();
+  }
+
+  bool _sharesTownWithExistingShoot(
+    String? requestedLocation,
+    DateTime candidate,
+  ) {
+    final requestedTokens = _townTokens(requestedLocation);
+    if (requestedTokens.isEmpty) return false;
+    final bookingsOnDay = bookingRepository.customerBookings.on(candidate);
+    for (final b in bookingsOnDay) {
+      final admin = bookingRepository.bookings.byRef(b.ref);
+      if (admin != null && admin.releasesSlot) continue;
+      final existingTokens = _townTokens(b.location);
+      if (existingTokens.any(requestedTokens.contains)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static Set<String> _townTokens(String? raw) {
+    if (raw == null) return const {};
+    const ignored = {'sarawak', 'malaysia'};
+    return raw
+        .toLowerCase()
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty && !ignored.contains(part))
+        .toSet();
   }
 }

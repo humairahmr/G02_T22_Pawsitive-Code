@@ -356,7 +356,7 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                         style: const TextStyle(
                           color: DesignTokens.cardText,
                           fontWeight: FontWeight.bold,
-                          fontSize: 44,
+                          fontSize: 32,
                         ),
                       ),
                     ),
@@ -367,11 +367,7 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                         children: [
                           Text(
                             d.name,
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 38,
-                                ),
+                            style: Theme.of(context).textTheme.headlineMedium,
                           ),
                           if (d.since.isNotEmpty)
                             Text('Customer since ${d.since}'),
@@ -509,8 +505,8 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                                     review.session,
                                     style: const TextStyle(
                                       color: DesignTokens.cardText,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 22,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 20,
                                     ),
                                   ),
                                   Text(
@@ -542,7 +538,7 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                                   'Rated ${review.rating}.0/5.0 by users',
                                   style: const TextStyle(
                                     color: Color(0xFF757575),
-                                    fontSize: 9,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -579,7 +575,7 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                               'Show on public profile',
                               style: TextStyle(
                                 color: Color(0xFF858585),
-                                fontSize: 13,
+                                fontSize: 12,
                               ),
                             ),
                             Switch.adaptive(
@@ -646,7 +642,7 @@ class _OverdueWarningCard extends StatelessWidget {
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
-                    fontSize: 15,
+                    fontSize: 14,
                   ),
                 ),
               ),
@@ -722,7 +718,7 @@ class _ActionTile extends StatelessWidget {
                   style: const TextStyle(
                     color: DesignTokens.cardText,
                     fontWeight: FontWeight.bold,
-                    fontSize: 18,
+                    fontSize: 16,
                   ),
                 ),
               ],
@@ -796,8 +792,8 @@ class _SessionTile extends StatelessWidget {
                       session.title,
                       style: const TextStyle(
                         color: DesignTokens.cardText,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 20,
                       ),
                     ),
                     Text(
@@ -842,7 +838,7 @@ class _SessionTile extends StatelessWidget {
                     style: TextStyle(
                       color: DesignTokens.cardText,
                       fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                      fontSize: 12,
                     ),
                   ),
                   Text(

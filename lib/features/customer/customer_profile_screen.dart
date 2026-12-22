@@ -119,9 +119,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                             foregroundColor: DesignTokens.cardText,
                             child: Text(
                               name.isEmpty ? 'D' : name[0].toUpperCase(),
-                              style: theme.textTheme.headlineMedium?.copyWith(
+                              style: theme.textTheme.displayLarge?.copyWith(
                                 color: DesignTokens.cardText,
-                                fontSize: 38,
                               ),
                             ),
                           ),
@@ -182,21 +181,21 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   const SizedBox(height: 28),
                   Text(
                     'Upcoming shoots',
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                    style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
                   _UpcomingShoots(signedIn: widget.signedIn),
                   const SizedBox(height: 28),
                   Text(
                     'Booking history',
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                    style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
                   const _BookingHistory(),
                   const SizedBox(height: 28),
                   Text(
                     'Settings',
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                    style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
                   Card(
@@ -229,9 +228,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           const SizedBox(height: 28),
                           Text(
                             'Stay connected',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: 28,
-                            ),
+                            style: theme.textTheme.titleLarge,
                           ),
                           const SizedBox(height: 12),
                           Card(
@@ -546,7 +543,7 @@ class _UpcomingShoots extends StatelessWidget {
               padding: EdgeInsets.all(20),
               child: Text(
                 'No upcoming shoots yet.',
-                style: TextStyle(color: mutedText),
+                style: TextStyle(color: Color(0xFF595959)),
               ),
             ),
           );
@@ -579,7 +576,7 @@ class _BookingHistory extends StatelessWidget {
               padding: EdgeInsets.all(20),
               child: Text(
                 'No past bookings yet.',
-                style: TextStyle(color: mutedText),
+                style: TextStyle(color: Color(0xFF595959)),
               ),
             ),
           );
@@ -631,10 +628,8 @@ class _BookingHistoryCard extends StatelessWidget {
                   children: [
                     Text(
                       packageName,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         color: DesignTokens.cardText,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -712,7 +707,10 @@ class _UpcomingShootCard extends StatelessWidget {
                             ?.copyWith(color: const Color(0xFF858585)),
                       ),
                       const SizedBox(height: 8),
-                      CustomerStatusPill(status: status),
+                      CustomerStatusPill(
+                        status: status,
+                        completed: payments?.isCompleted == true,
+                      ),
                     ],
                   ),
                 ),

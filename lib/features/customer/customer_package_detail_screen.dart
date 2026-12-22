@@ -203,8 +203,8 @@ class _CustomerPackageDetailScreenState
                   formatRm(p.price),
                   style: const TextStyle(
                     color: DesignTokens.studioYellow,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 24,
                   ),
                 ),
               ],
@@ -214,7 +214,7 @@ class _CustomerPackageDetailScreenState
               p.description,
               style: const TextStyle(
                 color: Colors.white70,
-                fontSize: 17,
+                fontSize: 16,
                 height: 1.4,
               ),
             ),
@@ -254,12 +254,10 @@ class _CustomerPackageDetailScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'What’s included',
-                    style: TextStyle(
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: DesignTokens.cardText,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 24,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -283,7 +281,7 @@ class _CustomerPackageDetailScreenState
                               item,
                               style: const TextStyle(
                                 color: DesignTokens.cardText,
-                                fontSize: 17,
+                                fontSize: 16,
                               ),
                             ),
                           ),
@@ -417,12 +415,10 @@ class _PackageReviewsState extends State<_PackageReviews> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Reviews',
-                style: TextStyle(
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: DesignTokens.cardText,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 24,
                 ),
               ),
               for (final r in shown.take(_PackageReviews.maxShown)) ...[
@@ -446,7 +442,7 @@ class _PackageReviewsState extends State<_PackageReviews> {
                           formatReviewDate(r.at!),
                           style: const TextStyle(
                             color: Color(0xFF858585),
-                            fontSize: 13,
+                            fontSize: 12,
                           ),
                         ),
                       ],

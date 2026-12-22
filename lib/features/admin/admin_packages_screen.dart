@@ -197,8 +197,8 @@ class _PackageCard extends StatelessWidget {
                       package.name,
                       style: const TextStyle(
                         color: DesignTokens.cardText,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 20,
                       ),
                     ),
                     Text(
@@ -221,7 +221,7 @@ class _PackageCard extends StatelessWidget {
                         style: const TextStyle(
                           color: DesignTokens.cardText,
                           fontWeight: FontWeight.w600,
-                          fontSize: 13,
+                          fontSize: 12,
                         ),
                       ),
                     ),
@@ -242,7 +242,7 @@ class _PackageCard extends StatelessWidget {
                     package.visible ? 'Visible' : 'Hidden',
                     style: const TextStyle(
                       color: Color(0xFF858585),
-                      fontSize: 13,
+                      fontSize: 12,
                     ),
                   ),
                 ],

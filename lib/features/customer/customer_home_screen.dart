@@ -93,16 +93,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         children: [
                           Text(
                             'Good morning, $displayName!',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: Colors.white,
-                              fontSize: 16,
-                            ),
+                            style: theme.textTheme.bodyLarge,
                           ),
                           Text(
                             'Capture your moments',
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontSize: 34,
-                            ),
+                            style: theme.textTheme.displayLarge,
                           ),
                         ],
                       ),
@@ -191,7 +186,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   children: [
                     Text(
                       'Book for photoshoots',
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                      style: theme.textTheme.titleLarge,
                     ),
                     TextButton(
                       onPressed: () => context.go('/customer/explore'),
@@ -408,9 +403,8 @@ class _PhotoCategoryCard extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       color: Colors.white,
-                      fontSize: 17,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -450,8 +444,9 @@ class _LiveOfferBanner extends StatelessWidget {
               children: [
                 Text(
                   offer.name,
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(color: DesignTokens.cardText, fontSize: 22),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: DesignTokens.cardText,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -483,7 +478,19 @@ class _LiveOfferBanner extends StatelessWidget {
             ),
           ),
           IconButton(
-            onPressed: () => context.go('/customer/packages/${pkg.id}'),
+            onPressed: pkg == null
+                ? () {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'No packages are currently available.',
+                          ),
+                        ),
+                      );
+                  }
+                : () => context.go('/customer/packages/${pkg.id}'),
             tooltip: 'View offer package',
             color: DesignTokens.cardText,
             icon: const Icon(Icons.chevron_right, size: 30),

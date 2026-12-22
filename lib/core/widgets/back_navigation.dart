@@ -60,8 +60,8 @@ class ScreenHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: Theme.of(context).textTheme.headlineMedium
-                ?.copyWith(fontSize: 36),
+            softWrap: true,
+            style: Theme.of(context).textTheme.headlineMedium,
           ),
         ),
       ],

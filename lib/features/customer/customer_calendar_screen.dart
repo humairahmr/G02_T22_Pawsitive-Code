@@ -269,7 +269,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
               child: Text(
                 '${date.day}',
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   color: blocked && !selected
                       ? mutedText
@@ -304,8 +304,8 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
         Text(
           dayLabel(date),
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w900,
-            fontSize: compact ? 18 : 26,
+            fontWeight: FontWeight.w700,
+            fontSize: compact ? 20 : 24,
           ),
         ),
         const SizedBox(height: 12),
@@ -326,7 +326,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
                       : _busy(date)
                       ? 'The photographer is busy'
                       : 'Nothing is scheduled today',
-                  style: const TextStyle(color: mutedText, fontSize: 18),
+                  style: const TextStyle(color: mutedText, fontSize: 16),
                 ),
               ],
             ),
@@ -338,6 +338,7 @@ class _CustomerCalendarScreenState extends State<CustomerCalendarScreen> {
               packageName:
                   _store.paymentsOf(b.ref)?.packageName ?? 'Photo session',
               status: _statusOf(b),
+              completed: _store.paymentsOf(b.ref)?.isCompleted == true,
               onTap: () => widget.onSeeDetails?.call(b.ref),
             ),
             const SizedBox(height: 12),
@@ -422,7 +423,7 @@ class _Switcher extends StatelessWidget {
                           ? DesignTokens.cardText
                           : Colors.white,
                       fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                      fontSize: 14,
                     ),
                   ),
                 ),
@@ -497,12 +498,14 @@ class _SessionCard extends StatelessWidget {
     required this.booking,
     required this.packageName,
     required this.status,
+    this.completed = false,
     required this.onTap,
   });
 
   final MyBooking booking;
   final String packageName;
   final CustomerStatus status;
+  final bool completed;
   final VoidCallback onTap;
 
   @override
@@ -519,10 +522,8 @@ class _SessionCard extends StatelessWidget {
               children: [
                 Text(
                   customerPackageTitle(packageName),
-                  style: const TextStyle(
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     color: DesignTokens.cardText,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 22,
                   ),
                 ),
                 Text(
@@ -535,7 +536,7 @@ class _SessionCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              CustomerStatusPill(status: status),
+              CustomerStatusPill(status: status, completed: completed),
               TextButton.icon(
                 onPressed: onTap,
                 style: TextButton.styleFrom(

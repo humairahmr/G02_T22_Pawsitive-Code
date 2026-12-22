@@ -44,7 +44,7 @@ class CustomerSavedScreen extends StatelessWidget {
                       style: TextStyle(
                         color: DesignTokens.cardText,
                         fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                        fontSize: 16,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -139,7 +139,7 @@ class _SavedPackageTile extends StatelessWidget {
                       style: const TextStyle(
                         color: DesignTokens.cardText,
                         fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                        fontSize: 16,
                       ),
                     ),
                     const SizedBox(height: 4),

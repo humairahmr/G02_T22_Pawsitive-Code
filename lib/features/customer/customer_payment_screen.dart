@@ -337,8 +337,8 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
                       moneyWithCents(widget.amount),
                       style: const TextStyle(
                         color: DesignTokens.cardText,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 40,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 32,
                       ),
                     ),
                   ],

@@ -206,10 +206,8 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                 children: [
                   Text(
                     customerPackageTitle(admin.packageName),
-                    style: const TextStyle(
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: DesignTokens.cardText,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 24,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -246,12 +244,10 @@ class CustomerBookingDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Payment details',
-                    style: TextStyle(
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: DesignTokens.cardText,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 22,
                     ),
                   ),
                   const SizedBox(height: 8),

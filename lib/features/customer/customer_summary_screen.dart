@@ -137,10 +137,8 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                       children: [
                         Text(
                           p.customerTitle,
-                          style: const TextStyle(
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
                             color: DesignTokens.cardText,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 24,
                           ),
                         ),
                         Text(
@@ -169,12 +167,10 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Price breakdown',
-                style: TextStyle(
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: DesignTokens.cardText,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 24,
                 ),
               ),
               const SizedBox(height: 6),
@@ -190,7 +186,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
               const Divider(height: 20, color: Color(0xFFE0E0E0)),
               Text(
                 hasPromo ? 'Promo bookings are paid in full when you book.' : 'Deposit is due 7 days before your shoot to hold your slot.',
-                style: const TextStyle(color: mutedText, fontSize: 13),
+                style: const TextStyle(color: mutedText, fontSize: 12),
               ),
               KeyValueRow(
                 label: hasPromo ? 'Paid in full' : 'Deposit',
@@ -206,7 +202,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
-            fontSize: 18,
+            fontSize: 16,
           ),
         ),
         const SizedBox(height: 8),
@@ -214,7 +210,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
           controller: _note,
           minLines: 2,
           maxLines: 4,
-          style: const TextStyle(color: Colors.white, fontSize: 17),
+          style: const TextStyle(color: Colors.white, fontSize: 16),
           decoration: InputDecoration(
             hintText: 'e.g. 6 family members joining us, please bring a small backdrop',
             hintStyle: const TextStyle(color: Colors.white54),

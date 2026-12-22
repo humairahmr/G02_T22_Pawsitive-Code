@@ -351,22 +351,24 @@ class _DaySummaryRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 42,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 42),
             child: Text(
               dayName,
               style: const TextStyle(
                 color: DesignTokens.cardText,
                 fontWeight: FontWeight.bold,
-                fontSize: 15,
+                fontSize: 14,
               ),
             ),
           ),
           const SizedBox(width: 10),
           if (schedule.closed)
-            const Text(
-              'Closed',
-              style: TextStyle(color: Color(0xFF858585), fontSize: 15),
+            const Expanded(
+              child: Text(
+                'Closed',
+                style: TextStyle(color: Color(0xFF858585), fontSize: 14),
+              ),
             )
           else
             Expanded(
@@ -375,15 +377,15 @@ class _DaySummaryRow extends StatelessWidget {
                 children: schedule.slots.map((s) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
                         _TimeChip(label: s.start),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          child: Text(
-                            '–',
-                            style: TextStyle(color: DesignTokens.cardText),
-                          ),
+                        const Text(
+                          '–',
+                          style: TextStyle(color: DesignTokens.cardText),
                         ),
                         _TimeChip(label: s.end),
                       ],
@@ -615,7 +617,7 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: DesignTokens.cardText,
                 fontWeight: FontWeight.bold,
-                fontSize: 17,
+                fontSize: 16,
               ),
             ),
             const SizedBox(height: 14),
@@ -665,57 +667,94 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
               for (var si = 0; si < primarySchedule.slots.length; si++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      // delete
-                      IconButton(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textScale = MediaQuery.textScalerOf(context).scale(1);
+                      final stackSlots =
+                          constraints.maxWidth < 360 || textScale > 1.2;
+                      final deleteBtn = IconButton(
                         onPressed: () => _removeSlot(primaryIdx, si),
                         icon: const Icon(
                           Icons.delete_outline,
                           color: Color(0xFFE53935),
                         ),
                         tooltip: 'Delete slot',
-                      ),
-                      const SizedBox(width: 4),
-                      // start time
-                      Expanded(
-                        child: _TimeDropdown(
-                          value: primarySchedule.slots[si].start,
-                          onChanged: (t) =>
-                              _updateSlotTime(primaryIdx, si, true, t),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          '–',
-                          style: TextStyle(
-                            color: DesignTokens.cardText,
-                            fontSize: 16,
+                      );
+                      final startDropdown = _TimeDropdown(
+                        value: primarySchedule.slots[si].start,
+                        onChanged: (t) =>
+                            _updateSlotTime(primaryIdx, si, true, t),
+                      );
+                      final endDropdown = _TimeDropdown(
+                        value: primarySchedule.slots[si].end,
+                        onChanged: (t) =>
+                            _updateSlotTime(primaryIdx, si, false, t),
+                      );
+                      final addBtn = si == primarySchedule.slots.length - 1
+                          ? IconButton(
+                              onPressed: _addSlot,
+                              icon: const Icon(
+                                Icons.add_circle_outline,
+                                color: DesignTokens.cardText,
+                              ),
+                              tooltip: 'Add time slot',
+                            )
+                          : const SizedBox(width: 48);
+
+                      if (stackSlots) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                deleteBtn,
+                                const SizedBox(width: 4),
+                                Expanded(child: startDropdown),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                const SizedBox(
+                                  width: 52,
+                                  child: Center(
+                                    child: Text(
+                                      'to',
+                                      style: TextStyle(
+                                        color: DesignTokens.cardText,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(child: endDropdown),
+                                addBtn,
+                              ],
+                            ),
+                          ],
+                        );
+                      }
+
+                      return Row(
+                        children: [
+                          deleteBtn,
+                          const SizedBox(width: 4),
+                          Expanded(child: startDropdown),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              '–',
+                              style: TextStyle(
+                                color: DesignTokens.cardText,
+                                fontSize: 16,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      // end time
-                      Expanded(
-                        child: _TimeDropdown(
-                          value: primarySchedule.slots[si].end,
-                          onChanged: (t) =>
-                              _updateSlotTime(primaryIdx, si, false, t),
-                        ),
-                      ),
-                      // + on last slot
-                      if (si == primarySchedule.slots.length - 1)
-                        IconButton(
-                          onPressed: _addSlot,
-                          icon: const Icon(
-                            Icons.add_circle_outline,
-                            color: DesignTokens.cardText,
-                          ),
-                          tooltip: 'Add time slot',
-                        )
-                      else
-                        const SizedBox(width: 48),
-                    ],
+                          Expanded(child: endDropdown),
+                          addBtn,
+                        ],
+                      );
+                    },
                   ),
                 ),
             if (primarySchedule.slots.isEmpty)
@@ -737,7 +776,7 @@ class _WorkingHoursEditorState extends State<_WorkingHoursEditor> {
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 color: DesignTokens.cardText,
                 fontWeight: FontWeight.bold,
-                fontSize: 15,
+                fontSize: 14,
               ),
             ),
             const SizedBox(height: 10),

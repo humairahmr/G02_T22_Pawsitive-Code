@@ -118,8 +118,7 @@ class AdminDashboardScreen extends StatelessWidget {
             const SizedBox(height: 32),
             Text(
               'Needs attention',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontSize: 30),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 14),
             _PaymentAlert(
@@ -144,8 +143,7 @@ class AdminDashboardScreen extends StatelessWidget {
             const SizedBox(height: 32),
             Text(
               'Today’s schedule',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontSize: 30),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 14),
             _TodaySchedule(schedule: schedule, onTap: onScheduleTap),
@@ -172,13 +170,11 @@ class _DashboardHeader extends StatelessWidget {
             children: [
               Text(
                 greeting,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(fontSize: 17, color: Colors.white),
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
               Text(
                 'Dashboard',
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontSize: 38),
+                style: Theme.of(context).textTheme.displayLarge,
               ),
             ],
           ),
@@ -191,7 +187,6 @@ class _DashboardHeader extends StatelessWidget {
             avatarLetter,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               color: DesignTokens.cardText,
-              fontSize: 22,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -294,9 +289,9 @@ class _MetricTile extends StatelessWidget {
             children: [
               Text(
                 value,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: DesignTokens.cardText,
-                  fontSize: prominent ? 32 : 30,
+                  fontSize: prominent ? 32 : 24,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -304,7 +299,7 @@ class _MetricTile extends StatelessWidget {
               Text(
                 label,
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: DesignTokens.cardText, fontSize: 15),
+                    ?.copyWith(color: DesignTokens.cardText),
               ),
             ],
           ),
@@ -457,8 +452,6 @@ class _ScheduleRow extends StatelessWidget {
                 item.category,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: DesignTokens.cardText,
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 2),

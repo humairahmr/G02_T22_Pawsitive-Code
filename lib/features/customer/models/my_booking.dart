@@ -79,31 +79,26 @@ String moneyWithCents(double amount) {
   return '${formatRm(whole)}.$cents';
 }
 
-/// Finds a package matching the requested category, then falls back to a
-/// visible package when that category is not configured in the studio.
-StudioPackage resolvePackage(
+/// Finds a visible package matching the requested id or category, then falls
+/// back to a visible package when that category is not configured in the
+/// studio. Returns `null` when no visible packages exist.
+StudioPackage? resolvePackage(
   PackageStore store, {
   String? id,
   String? category,
 }) {
   final byId = id == null ? null : store.byId(id);
-  if (byId != null) return byId;
+  if (byId != null && byId.visible) return byId;
   final requested = (category ?? '').toLowerCase();
-  final packages = store.packages;
-  final matching = packages.where((package) {
+  final visible = store.packages.where((package) => package.visible).toList();
+  if (visible.isEmpty) return null;
+  final matching = visible.where((package) {
     final label = package.category.label.toLowerCase();
     return label == requested ||
         (requested == 'convocation' &&
             package.category == PackageCategory.graduation);
   }).toList();
-  if (matching.isNotEmpty) {
-    return matching.firstWhere(
-      (package) => package.visible,
-      orElse: () => matching.first,
-    );
-  }
-  final visible = packages.where((package) => package.visible).toList();
-  return visible.isNotEmpty ? visible.first : packages.first;
+  return matching.isNotEmpty ? matching.first : visible.first;
 }
 
 @immutable

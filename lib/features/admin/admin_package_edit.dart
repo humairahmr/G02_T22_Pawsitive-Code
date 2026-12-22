@@ -164,7 +164,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
       style: const TextStyle(
         color: Colors.white,
         fontWeight: FontWeight.bold,
-        fontSize: 18,
+        fontSize: 16,
       ),
     ),
   );
@@ -237,7 +237,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const white = TextStyle(color: Colors.white, fontSize: 18);
+    const white = TextStyle(color: Colors.white, fontSize: 16);
 
     return Scaffold(
       backgroundColor: DesignTokens.background,
@@ -401,7 +401,7 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
                           'Add item',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 18,
+                            fontSize: 16,
                           ),
                         ),
                       ),

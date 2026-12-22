@@ -97,8 +97,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                       Text(
                         title,
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(fontSize: 42),
+                        style: Theme.of(context).textTheme.displayLarge,
                       ),
                       const SizedBox(height: 14),
                       Center(
@@ -112,7 +111,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 17,
+                          fontSize: 16,
                           height: 1.4,
                         ),
                       ),
@@ -130,6 +129,11 @@ class CustomerBookingResultScreen extends StatelessWidget {
                               value:
                                   '${dayLabel(mine.when)} · ${timeLabel(mine.when)}',
                             ),
+                            if (mine.location.trim().isNotEmpty)
+                              KeyValueRow(
+                                label: 'Location',
+                                value: mine.location.trim(),
+                              ),
                             KeyValueRow(
                               label: 'Payment stage',
                               value: p.stageLabel,
@@ -175,7 +179,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                             'View booking',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              fontSize: 17,
+                              fontSize: 14,
                             ),
                           ),
                         ),
@@ -196,7 +200,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                             'Back to home',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              fontSize: 17,
+                              fontSize: 14,
                             ),
                           ),
                         ),
