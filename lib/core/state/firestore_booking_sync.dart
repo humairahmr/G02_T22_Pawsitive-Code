@@ -48,6 +48,11 @@ class FirestoreBookingSync {
   /// Slot locks for sessions that ended before this long ago are ignored.
   static const lockGrace = Duration(days: 1);
 
+  /// How often the admin phone checks for unpaid bookings past their
+  /// deadline while the app is open. Bookings are also checked each time
+  /// fresh data arrives from Firestore, at most this often.
+  static const overdueCheckInterval = Duration(minutes: 10);
+
   final DateTime Function() _clock;
 
   final StudioRepository repository;
@@ -71,6 +76,9 @@ class FirestoreBookingSync {
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _recentDocs = const [];
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _attentionDocs = const [];
   Timer? _countsTimer;
+  Timer? _overdueTimer;
+  DateTime? _lastOverdueCheck;
+  bool _haveServerData = false;
   String? _listeningAs; // 'admin', a customer uid, or null
   int _applyGeneration = 0;
 
@@ -100,6 +108,7 @@ class FirestoreBookingSync {
     await _attentionSub?.cancel();
     await _locksSub?.cancel();
     _countsTimer?.cancel();
+    _overdueTimer?.cancel();
     _bookingsSub = null;
     _attentionSub = null;
     _locksSub = null;
@@ -124,6 +133,10 @@ class FirestoreBookingSync {
     unawaited(_attentionSub?.cancel());
     unawaited(_locksSub?.cancel());
     _countsTimer?.cancel();
+    _overdueTimer?.cancel();
+    _overdueTimer = null;
+    _lastOverdueCheck = null;
+    _haveServerData = false;
     _bookingsSub = null;
     _attentionSub = null;
     _locksSub = null;
@@ -154,9 +167,21 @@ class FirestoreBookingSync {
           .listen((snap) {
             if (snap.docs.isEmpty && snap.metadata.isFromCache) return;
             _recentDocs = snap.docs;
-            unawaited(_apply(_merged()));
+            final fromServer = !snap.metadata.isFromCache;
+            unawaited(
+              _apply(_merged()).then((_) {
+                if (fromServer) {
+                  _haveServerData = true;
+                  _maybeExpireOverdue();
+                }
+              }),
+            );
             _scheduleCounts();
           }, onError: _onError);
+      _overdueTimer = Timer.periodic(
+        overdueCheckInterval,
+        (_) => _maybeExpireOverdue(force: true),
+      );
       // Older bookings still need the admin while a receipt waits for review.
       _attentionSub = _bookings
           .where(
@@ -189,6 +214,29 @@ class FirestoreBookingSync {
         )
         .snapshots()
         .listen(_onLocks, onError: _onError);
+  }
+
+  /// Cancels unpaid bookings that are past their payment deadline (see
+  /// [StudioRepository.expireOverdueBookings]). Only the admin phone does
+  /// this, and only once it has the latest bookings from Firestore, so a
+  /// payment made on another phone is never cancelled by mistake.
+  @visibleForTesting
+  List<String> maybeExpireOverdue({bool force = false}) =>
+      _maybeExpireOverdue(force: force);
+
+  List<String> _maybeExpireOverdue({bool force = false}) {
+    if (_listeningAs != 'admin' || !_haveServerData) return const [];
+    final now = _clock();
+    final last = _lastOverdueCheck;
+    if (!force && last != null && now.difference(last) < overdueCheckInterval) {
+      return const [];
+    }
+    _lastOverdueCheck = now;
+    final cancelled = repository.expireOverdueBookings(now: now);
+    if (cancelled.isNotEmpty) {
+      debugPrint('Cancelled overdue bookings: ${cancelled.join(', ')}');
+    }
+    return cancelled;
   }
 
   /// Recent bookings plus older ones that still need attention.
