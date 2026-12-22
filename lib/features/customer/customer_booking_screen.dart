@@ -1,3 +1,5 @@
+import 'shoot.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -139,7 +141,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                     children: [
                       for (final type in _sessionTypes)
                         _BookingChoiceChip(
-                          label: type,
+                          label: type == 'Pre-Wed' ? 'Pre-wedding' : type,
                           selected: _sessionType == type,
                           onSelected: () => setState(() {
                             if (_sessionType != type) {
@@ -147,6 +149,18 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                               _activePackageId = null;
                             }
                           }),
+                        ),
+                      for (final service in [
+                        Shoot.registration,
+                        Shoot.engagement,
+                        Shoot.portrait,
+                        Shoot.family,
+                        Shoot.event,
+                      ])
+                        _BookingChoiceChip(
+                          label: service.title,
+                          selected: false,
+                          onSelected: () => showShoot(context, service),
                         ),
                     ],
                   ),
@@ -590,6 +604,19 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       return;
     }
 
+    final service = switch (_sessionType) {
+      'Pre-Wed' => Shoot.preWedding,
+      'Convocation' => Shoot.convocation,
+      'Wedding' => Shoot.wedding,
+      _ => Shoot.maternity,
+    };
+    final options = service.packages;
+    final packageId =
+        _activePackageId ?? (options.length == 1 ? options.single.id : null);
+    if (!options.any((p) => p.id == packageId)) {
+      await showShoot(context, service);
+      return;
+    }
     final uri = Uri(
       path: '/customer/checkout/summary',
       queryParameters: {
@@ -599,7 +626,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         'location': _locationName,
         'latitude': _pin.latitude.toString(),
         'longitude': _pin.longitude.toString(),
-        'package': ?_activePackageId,
+        'package': ?packageId,
       },
     );
     final alternative = await context.push<DateTime>(uri.toString());

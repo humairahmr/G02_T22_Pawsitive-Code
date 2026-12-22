@@ -1,3 +1,5 @@
+import 'shoot.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -133,7 +135,7 @@ class _SavedPackageTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      package.name,
+                      package.customerTitle,
                       style: const TextStyle(
                         color: DesignTokens.cardText,
                         fontWeight: FontWeight.bold,

@@ -1,3 +1,5 @@
+import 'shoot.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,6 +11,7 @@ import '../admin/models/payment_review.dart' show formatDateTime;
 import 'customer_calendar.dart';
 import 'customer_contact_sheet.dart';
 import 'models/my_booking.dart';
+import 'studio_photo.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
   const CustomerHomeScreen({
@@ -28,7 +31,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   static const _categories = [
     ('Wedding', Icons.favorite, Color(0xFF786256), Color(0xFF352C29)),
     ('Maternity', Icons.child_friendly, Color(0xFF7C8B6B), Color(0xFF3B4A3C)),
-    ('Graduation', Icons.school, Color(0xFF5C7882), Color(0xFF283D49)),
+    ('Convocation', Icons.school, Color(0xFF5C7882), Color(0xFF283D49)),
   ];
 
   final _bannerController = PageController(viewportFraction: 1);
@@ -133,10 +136,28 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                       },
                       itemBuilder: (context, index) {
                         final promotion = promotions[index];
+                        if (promotion.id == 'timeless' &&
+                            promotion.title == 'Make it timeless' &&
+                            promotion.offer == null) {
+                          return GestureDetector(
+                            onTap: () => showShoot(context),
+                            child: const _PromotionCarouselCard(
+                              title: earlyBirdTitle,
+                              photo: StudioPhoto.wedding,
+                              icon: Icons.favorite_outline,
+                              startColor: Color(0xFF465047),
+                            ),
+                          );
+                        }
                         return _PromotionCarouselCard(
                           title: promotion.offer == null
                               ? promotion.title
                               : '${promotion.title} · ${promotion.offer}',
+                          photo: switch (promotion.id) {
+                            'story' => StudioPhoto.guests,
+                            'memories' => StudioPhoto.convocation,
+                            _ => StudioPhoto.wedding,
+                          },
                           icon: promotion.icon,
                           startColor: promotion.startColor,
                         );
@@ -164,9 +185,22 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   ),
                 ],
                 const SizedBox(height: 30),
-                Text(
-                  'Book for photoshoots',
-                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Book for photoshoots',
+                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                    ),
+                    TextButton(
+                      onPressed: () => context.go('/customer/explore'),
+                      child: const Text(
+                        'View all',
+                        style: TextStyle(color: DesignTokens.studioYellow),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -179,8 +213,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                         icon: category.$2,
                         startColor: category.$3,
                         endColor: category.$4,
-                        onTap: () => context.go(
-                          '/customer/booking?category=${Uri.encodeQueryComponent(category.$1)}',
+                        onTap: () => showShoot(
+                          context,
+                          Shoot.values.firstWhere(
+                            (s) => s.title == category.$1,
+                          ),
                         ),
                       ),
                     );
@@ -264,11 +301,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 class _PromotionCarouselCard extends StatelessWidget {
   const _PromotionCarouselCard({
     required this.title,
+    required this.photo,
     required this.icon,
     required this.startColor,
   });
 
   final String title;
+  final StudioPhoto photo;
   final IconData icon;
   final Color startColor;
 
@@ -286,32 +325,28 @@ class _PromotionCarouselCard extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Positioned(
-            right: 24,
-            bottom: 8,
-            child: Icon(
-              icon,
-              size: 130,
-              color: Colors.white.withValues(alpha: 0.12),
-            ),
-          ),
+          StudioPhotoBackground(photo, icon, banner: true),
           Positioned(
             left: 16,
+            right: 16,
             top: 16,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xFF17120E),
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF17120E),
+                  borderRadius: BorderRadius.circular(99),
                 ),
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.labelLarge
-                      ?.copyWith(color: Colors.white, letterSpacing: 1.4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: Colors.white, letterSpacing: 1.4),
+                  ),
                 ),
               ),
             ),
@@ -357,27 +392,27 @@ class _PhotoCategoryCard extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              Positioned(
-                right: -8,
-                top: 10,
-                child: Icon(
-                  icon,
-                  size: 82,
-                  color: Colors.white.withValues(alpha: 0.18),
-                ),
-              ),
+              StudioPhotoBackground(switch (icon) {
+                Icons.school => StudioPhoto.convocation,
+                Icons.child_friendly => StudioPhoto.maternity,
+                _ => StudioPhoto.wedding,
+              }, icon),
               Positioned(
                 left: 12,
                 right: 4,
                 bottom: 12,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
