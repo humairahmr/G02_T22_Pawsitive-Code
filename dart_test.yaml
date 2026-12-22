@@ -1,0 +1,3 @@
+tags:
+  admin_demo:
+    description: "Admin demo E2E test requiring --dart-define=ADMIN_DEMO=true"
