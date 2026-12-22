@@ -25,10 +25,7 @@ jobs:
         run: flutter analyze
 
       - name: Run tests with coverage
-        run: flutter test --coverage --exclude-tags admin_demo
-
-      - name: Run admin demo test
-        run: flutter test --dart-define=ADMIN_DEMO=true test/admin_demo_test.dart
+        run: flutter test --coverage
 
       - name: Upload the coverage report
         if: always()

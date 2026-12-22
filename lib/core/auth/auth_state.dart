@@ -9,6 +9,9 @@ import 'customer_session.dart';
 
 enum AuthRole { none, customer, admin }
 
+const _offlineMessage =
+    'Cannot reach the server. Check your connection and try again.';
+
 class AuthFailure implements Exception {
   const AuthFailure(this.message);
 
@@ -190,6 +193,9 @@ class AuthState extends ChangeNotifier {
     required String password,
   }) async {
     if (Firebase.apps.isEmpty) {
+      // Offline sign-in is only for tests and debug runs. A real build that
+      // can't reach Firebase must never let anyone in as admin.
+      if (kReleaseMode) throw const AuthFailure(_offlineMessage);
       signInAs(AuthRole.admin);
       return;
     }
