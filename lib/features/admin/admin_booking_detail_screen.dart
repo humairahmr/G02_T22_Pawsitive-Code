@@ -86,11 +86,10 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     setState(() => _isSaving = true);
     try {
       if (widget.store != null) {
-        final current = _store.byRef(next.bookingRef)?.paymentFor(next.stage);
         StudioRules.assertTransition(
-          current?.status ?? next.status,
+          _store.byRef(next.bookingRef)?.paymentFor(next.stage).status ??
+              next.status,
           next.status,
-          method: current?.method,
           allowReuploadRequest: allowReuploadRequest,
         );
         _store.updatePayment(next);

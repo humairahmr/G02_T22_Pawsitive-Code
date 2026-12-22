@@ -781,7 +781,6 @@ class StudioRepository extends ChangeNotifier
     StudioRules.assertTransition(
       currentPayment.status,
       nextStatus,
-      method: currentPayment.method,
       allowReuploadRequest: allowReuploadRequest,
     );
 
@@ -909,7 +908,7 @@ class StudioRepository extends ChangeNotifier
     if (booking == null) return;
     final target = booking.current;
     booking.validatePayment(target.stage, status, null);
-    StudioRules.assertTransition(target.status, status, method: target.method);
+    StudioRules.assertTransition(target.status, status);
     final updated = booking.withPayment(
       target.copyWith(status: status, rejectionNote: note),
       historyEntry: BookingHistoryEntry(

@@ -36,32 +36,6 @@ AdminBooking _booking(String ref, PaymentStatus status) {
 }
 
 void main() {
-  test('admin can reject an unpaid cash deposit and record the reason', () async {
-    final booking = _booking('cash-1', PaymentStatus.unpaid);
-    final payments = BookingStore([booking]);
-    final repository = StudioRepository(
-      bookings: payments,
-      packages: PackageStore([]),
-      customerBookings: MyBookingStore(payments: payments, initial: []),
-      initialSchedule: [],
-      blockedDays: [],
-      promotions: [],
-    );
-    addTearDown(repository.dispose);
-
-    await repository.transitionPaymentStatus(
-      bookingRef: booking.ref,
-      stage: PaymentStage.deposit,
-      nextStatus: PaymentStatus.rejected,
-      actor: 'Admin',
-      note: 'Cash not received',
-    );
-    final updated = payments.byRef(booking.ref)!;
-    expect(updated.deposit.status, PaymentStatus.rejected);
-    expect(updated.deposit.rejectionNote, 'Cash not received');
-    expect(updated.balance.status, PaymentStatus.unpaid);
-  });
-
   test('booking history includes only past shoots and cancellations', () {
     final now = DateTime(2026, 12, 1, 12);
     final records = [
