@@ -1,3 +1,5 @@
+import 'shoot.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -90,7 +92,9 @@ class _CustomerPackageDetailScreenState
                     ..showSnackBar(
                       SnackBar(
                         content: Text(
-                          isSaved ? 'Removed from Saved.' : 'Saved ${p.name}!',
+                          isSaved
+                              ? 'Removed from Saved.'
+                              : 'Saved ${p.customerTitle}!',
                         ),
                       ),
                     );
@@ -103,7 +107,7 @@ class _CustomerPackageDetailScreenState
                   await Clipboard.setData(
                     ClipboardData(
                       text:
-                          '${p.name} (${formatRm(displayPrice)}) – Blackbox Studio',
+                          '${p.customerTitle} (${formatRm(displayPrice)}) – Blackbox Studio',
                     ),
                   );
                   if (context.mounted) {
@@ -132,7 +136,9 @@ class _CustomerPackageDetailScreenState
                 color: const Color(0xFF4A4640),
                 borderRadius: BorderRadius.circular(28),
               ),
-              child: photos.isEmpty ? _fallback : _photo(photos[current]),
+              child: photos.isEmpty
+                  ? Shoot.forPackage(p).photo.image(Shoot.forPackage(p).icon)
+                  : _photo(photos[current]),
             ),
             if (photos.length > 1) ...[
               const SizedBox(height: 12),
@@ -187,7 +193,7 @@ class _CustomerPackageDetailScreenState
               children: [
                 Expanded(
                   child: Text(
-                    p.name,
+                    p.customerTitle,
                     style: Theme.of(context).textTheme.headlineMedium
                         ?.copyWith(fontWeight: FontWeight.w900),
                   ),

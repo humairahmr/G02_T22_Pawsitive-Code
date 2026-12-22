@@ -1,3 +1,5 @@
+import 'shoot.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/domain/studio_rules.dart';
@@ -134,7 +136,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          p.name,
+                          p.customerTitle,
                           style: const TextStyle(
                             color: DesignTokens.cardText,
                             fontWeight: FontWeight.w900,
@@ -176,7 +178,10 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              KeyValueRow(label: p.name, value: moneyWithCents(p.price)),
+              KeyValueRow(
+                label: p.customerTitle,
+                value: moneyWithCents(p.price),
+              ),
               if (hasPromo)
                 KeyValueRow(
                   label: 'Promo (${activeOffer.name})',
@@ -184,9 +189,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                 ),
               const Divider(height: 20, color: Color(0xFFE0E0E0)),
               Text(
-                hasPromo
-                    ? 'Promo bookings are paid in full when you book.'
-                    : 'Deposit is due 7 days before your shoot to hold your slot.',
+                hasPromo ? 'Promo bookings are paid in full when you book.' : 'Deposit is due 7 days before your shoot to hold your slot.',
                 style: const TextStyle(color: mutedText, fontSize: 13),
               ),
               KeyValueRow(

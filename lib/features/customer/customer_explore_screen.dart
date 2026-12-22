@@ -1,3 +1,5 @@
+import 'shoot.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,16 +7,7 @@ import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/my_booking.dart';
-
-@immutable
-class _ExploreStyle {
-  const _ExploreStyle(this.title, this.category, this.icon, this.colors);
-
-  final String title;
-  final String category;
-  final IconData icon;
-  final List<Color> colors;
-}
+import 'studio_photo.dart';
 
 class CustomerExploreScreen extends StatefulWidget {
   const CustomerExploreScreen({super.key});
@@ -24,34 +17,14 @@ class CustomerExploreScreen extends StatefulWidget {
 }
 
 class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
-  static const _filters = ['ALL', 'Wedding', 'Event', 'Graduation'];
-  static const _styles = [
-    _ExploreStyle('Golden hour', 'Wedding', Icons.favorite_outline, [
-      Color(0xFFBE9277),
-      Color(0xFF574139),
-    ]),
-    _ExploreStyle('The big day', 'Wedding', Icons.camera_alt_outlined, [
-      Color(0xFF879078),
-      Color(0xFF3E4B3D),
-    ]),
-    _ExploreStyle('Celebrate together', 'Event', Icons.celebration_outlined, [
-      Color(0xFF81728F),
-      Color(0xFF43394E),
-    ]),
-    _ExploreStyle('A new chapter', 'Graduation', Icons.school_outlined, [
-      Color(0xFF7794A0),
-      Color(0xFF394E59),
-    ]),
-    _ExploreStyle('Quiet moments', 'Event', Icons.auto_awesome_outlined, [
-      Color(0xFF9A8870),
-      Color(0xFF51473C),
-    ]),
-    _ExploreStyle('Classic portrait', 'Wedding', Icons.portrait_outlined, [
-      Color(0xFF92727A),
-      Color(0xFF4C3940),
-    ]),
+  static const _filters = [
+    'ALL',
+    'Wedding',
+    'Family',
+    'Convocation',
+    'Portrait',
+    'Event',
   ];
-
   final _searchController = TextEditingController();
   String _selectedFilter = 'ALL';
   String _searchQuery = '';
@@ -65,19 +38,18 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final visibleStyles = _styles.where((style) {
-      final matchesFilter =
-          _selectedFilter == 'ALL' || style.category == _selectedFilter;
-      final matchesQuery = style.title.toLowerCase().contains(
-        _searchQuery.trim().toLowerCase(),
-      );
-      return matchesFilter && matchesQuery;
-    }).toList();
-
     return ListenableBuilder(
       listenable: studioRepository,
       builder: (context, _) {
         final liveOffers = studioRepository.liveOffers;
+        final visibleStyles = Shoot.values
+            .where(
+              (style) =>
+                  (_selectedFilter == 'ALL' ||
+                      style.group == _selectedFilter) &&
+                  style.matches(_searchQuery),
+            )
+            .toList();
         return Scaffold(
           backgroundColor: DesignTokens.background,
           body: SafeArea(
@@ -93,6 +65,32 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: Colors.white,
                     fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  color: DesignTokens.alertPink,
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.local_offer_outlined,
+                      color: DesignTokens.cardText,
+                    ),
+                    title: const Text(
+                      earlyBirdTitle,
+                      style: TextStyle(
+                        color: DesignTokens.cardText,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'View 3 offers from RM250',
+                      style: TextStyle(color: DesignTokens.cardText),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: DesignTokens.cardText,
+                    ),
+                    onTap: () => showShoot(context),
                   ),
                 ),
                 if (liveOffers.isNotEmpty) ...[
@@ -143,86 +141,87 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
                   ],
                 ],
                 const SizedBox(height: 20),
-            _ExploreSearchBar(
-              controller: _searchController,
-              fallbackLocation: '/customer/home',
-              onChanged: (value) => setState(() => _searchQuery = value),
-              onClear: () {
-                _searchController.clear();
-                setState(() => _searchQuery = '');
-              },
-            ),
-            const SizedBox(height: 22),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final filter in _filters)
-                  _ExploreFilterChip(
-                    label: filter,
-                    selected: _selectedFilter == filter,
-                    onTap: () => setState(() => _selectedFilter = filter),
+                _ExploreSearchBar(
+                  controller: _searchController,
+                  fallbackLocation: '/customer/home',
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                  onClear: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                ),
+                const SizedBox(height: 22),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final filter in _filters)
+                      _ExploreFilterChip(
+                        label: filter,
+                        selected: _selectedFilter == filter,
+                        onTap: () => setState(() => _selectedFilter = filter),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 26),
+                if (visibleStyles.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Center(
+                      child: Text(
+                        'No photoshoots match your search.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final columnCount = constraints.maxWidth >= 900 ? 4 : 2;
+                      final columns = List.generate(
+                        columnCount,
+                        (_) => <Widget>[],
+                      );
+                      for (
+                        var index = 0;
+                        index < visibleStyles.length;
+                        index++
+                      ) {
+                        final style = visibleStyles[index];
+                        columns[index % columnCount].add(
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: _ExploreStyleCard(
+                              style: style,
+                              height: index.isEven ? 260 : 200,
+                              onTap: () => showShoot(context, style),
+                            ),
+                          ),
+                        );
+                      }
+
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var index = 0; index < columns.length; index++)
+                            Expanded(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  right: index == columns.length - 1 ? 0 : 14,
+                                ),
+                                child: Column(children: columns[index]),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
               ],
             ),
-            const SizedBox(height: 26),
-            if (visibleStyles.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: Text(
-                    'No styles match your search.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.white70,
-                    ),
-                  ),
-                ),
-              )
-            else
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final columnCount = constraints.maxWidth >= 900 ? 4 : 2;
-                  final columns = List.generate(columnCount, (_) => <Widget>[]);
-                  for (var index = 0; index < visibleStyles.length; index++) {
-                    final style = visibleStyles[index];
-                    columns[index % columnCount].add(
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: _ExploreStyleCard(
-                          style: style,
-                          height: index.isEven ? 260 : 200,
-                          onTap: () {
-                            final pkg = resolvePackage(
-                              studioRepository.packages,
-                              category: style.category,
-                            );
-                            context.go('/customer/packages/${pkg.id}');
-                          },
-                        ),
-                      ),
-                    );
-                  }
-
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (var index = 0; index < columns.length; index++)
-                        Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              right: index == columns.length - 1 ? 0 : 14,
-                            ),
-                            child: Column(children: columns[index]),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
       },
     );
   }
@@ -263,7 +262,7 @@ class _ExploreSearchBar extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyLarge
                     ?.copyWith(color: DesignTokens.cardText),
                 decoration: InputDecoration(
-                  hintText: 'Search style, packages',
+                  hintText: 'Search photoshoots and packages',
                   hintStyle: Theme.of(context).textTheme.bodyMedium
                       ?.copyWith(color: const Color(0xFF4A4650)),
                   border: InputBorder.none,
@@ -323,14 +322,14 @@ class _ExploreStyleCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final _ExploreStyle style;
+  final Shoot style;
   final double height;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: style.colors.last,
+      color: const [Color(0xFF786256), Color(0xFF352C29)].last,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -339,7 +338,7 @@ class _ExploreStyleCard extends StatelessWidget {
           height: height,
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: style.colors,
+              colors: const [Color(0xFF786256), Color(0xFF352C29)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -347,15 +346,7 @@ class _ExploreStyleCard extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              Positioned(
-                top: 18,
-                right: 10,
-                child: Icon(
-                  style.icon,
-                  size: height * 0.52,
-                  color: Colors.white.withValues(alpha: 0.2),
-                ),
-              ),
+              StudioPhotoBackground(style.photo, style.icon),
               Positioned(
                 left: 14,
                 right: 12,
@@ -369,7 +360,9 @@ class _ExploreStyleCard extends StatelessWidget {
                           ?.copyWith(color: Colors.white, fontSize: 18),
                     ),
                     Text(
-                      style.category,
+                      style.packages.isEmpty
+                          ? 'Request a quote'
+                          : 'View packages',
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: Colors.white70),
                     ),
