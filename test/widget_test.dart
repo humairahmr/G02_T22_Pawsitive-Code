@@ -50,6 +50,12 @@ Future<void> pumpAppRouter(
   );
 }
 
+void expectCurrentCalendarMonth(WidgetTester tester) {
+  final context = tester.element(find.byTooltip('Next month'));
+  final month = MaterialLocalizations.of(context).formatMonthYear(DateTime.now());
+  expect(find.text(month), findsOneWidget);
+}
+
 void main() {
   void seedStudioBookings() {
     final bookings = studioRepository.bookings;
@@ -681,22 +687,7 @@ void main() {
     expect(find.text('Wedding'), findsOneWidget);
     expect(find.text('Maternity'), findsOneWidget);
     expect(find.text('Graduation'), findsOneWidget);
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    final now = DateTime.now();
-    expect(find.text('${months[now.month - 1]} ${now.year}'), findsOneWidget);
+    expectCurrentCalendarMonth(tester);
     await tester.scrollUntilVisible(
       find.text('Contact studio'),
       300,
@@ -753,6 +744,12 @@ void main() {
       ),
     );
     expect(confirmButton.onPressed, isNull);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Next month'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expectCurrentCalendarMonth(tester);
   });
 
   testWidgets('customer profile includes booking history and social links', (
