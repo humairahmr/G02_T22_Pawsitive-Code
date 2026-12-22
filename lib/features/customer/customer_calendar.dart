@@ -241,7 +241,9 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     final isClosedWeekday =
         WorkingHoursStore.instance.days[date.weekday - 1].closed;
     final isBlocked = studioRepository.isBlocked(date) || isClosedWeekday;
-    final isBusy = studioRepository.isBusy(date);
+    // Only "Fully booked" when no time is left, not when one session is
+    // already booked that day.
+    final isBusy = !isPast && !isBlocked && !studioRepository.hasOpenSlot(date);
     final isUnavailable = isPast || isBlocked || isBusy;
     final reason = isPast
         ? 'Past date'

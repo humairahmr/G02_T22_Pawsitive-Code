@@ -1,74 +1,33 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'models/admin_review.dart';
+import 'models/studio_package.dart';
 
-enum ReviewCategory { wedding, maternity, preWed, convocation }
-
-@immutable
-class AdminReview {
-  const AdminReview({
-    required this.id,
-    required this.customerName,
-    required this.category,
-    required this.session,
-    required this.date,
-    required this.rating,
-    required this.review,
-    required this.isPublic,
-    this.adminReply,
-  });
-
-  final String id;
-  final String customerName;
-  final ReviewCategory category;
-  final String session;
-  final String date;
-  final int rating;
-  final String review;
-  final bool isPublic;
-  final String? adminReply;
-}
-
-const sampleAdminReviews = [
-  AdminReview(
-    id: 'review-fong',
-    customerName: 'Fong',
-    category: ReviewCategory.maternity,
-    session: 'Maternity Photo',
-    date: '28 August 2026',
-    rating: 5,
-    review: 'I felt comfortable the whole time.',
-    isPublic: true,
-  ),
-  AdminReview(
-    id: 'review-siti',
-    customerName: 'Siti',
-    category: ReviewCategory.wedding,
-    session: 'Wedding Photo',
-    date: '30 August 2026',
-    rating: 3,
-    review:
-        'I felt uncomfortable the whole time and the price is too expensive.',
-    isPublic: false,
-    adminReply: 'Thank you, Siti for your review.',
-  ),
-];
+export 'models/admin_review.dart';
 
 const _maxReplyLength = 500;
 
 class AdminReviewsScreen extends StatefulWidget {
   const AdminReviewsScreen({
     super.key,
-    this.reviews = sampleAdminReviews,
+    this.reviews,
+    this.firestore,
     this.onBack,
     this.onReplySelected,
     this.onReplySent,
     this.onPublicProfileChanged,
   });
 
-  final List<AdminReview> reviews;
+  /// Fixed reviews to show (used in tests). When null, reviews are loaded
+  /// from Firestore and replies and visibility changes are saved there.
+  final List<AdminReview>? reviews;
+  final FirebaseFirestore? firestore;
   final VoidCallback? onBack;
 
   /// Called when the admin taps Reply / Edit Reply.
@@ -85,19 +44,30 @@ class AdminReviewsScreen extends StatefulWidget {
 }
 
 class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
-  ReviewCategory? _selectedCategory;
+  PackageCategory? _selectedCategory;
   final _publicVisibility = <String, bool>{};
   final _replies = <String, String>{};
   final _replyController = TextEditingController();
   String? _editingId;
 
-  static const _filters = [
+  static final _filters = <(PackageCategory?, String)>[
     (null, 'ALL'),
-    (ReviewCategory.wedding, 'Wedding'),
-    (ReviewCategory.maternity, 'Maternity'),
-    (ReviewCategory.preWed, 'Pre-Wed'),
-    (ReviewCategory.convocation, 'Convocation'),
+    for (final c in PackageCategory.values) (c, c.label),
   ];
+
+  /// Most reviews loaded at once. Enough for years of a small studio.
+  static const _limit = 500;
+
+  late final FirebaseFirestore? _db = widget.reviews != null
+      ? null
+      : widget.firestore ??
+            (Firebase.apps.isEmpty ? null : FirebaseFirestore.instance);
+  late final Stream<QuerySnapshot<Map<String, dynamic>>>? _stream = _db
+      ?.collection('reviews')
+      .orderBy('createdAt', descending: true)
+      .limit(_limit)
+      .snapshots();
+  List<AdminReview> _shown = const [];
 
   @override
   void dispose() {
@@ -131,22 +101,101 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
       );
       return;
     }
-    final review = widget.reviews.firstWhere((r) => r.id == id);
+    final review = _shown.firstWhere((r) => r.id == id);
+    final before = _replies[id];
     FocusScope.of(context).unfocus();
     setState(() {
       _replies[id] = text;
       _editingId = null;
     });
     widget.onReplySent?.call(review, text);
+    _save(
+      id,
+      {'adminReply': text, 'repliedAt': FieldValue.serverTimestamp()},
+      undo: () => before == null ? _replies.remove(id) : _replies[id] = before,
+      error: 'Could not save the reply. Please try again.',
+    );
+  }
+
+  void _setPublic(AdminReview review, bool value) {
+    final before = _publicVisibility[review.id];
+    setState(() => _publicVisibility[review.id] = value);
+    widget.onPublicProfileChanged?.call(review, value);
+    _save(
+      review.id,
+      {'isPublic': value},
+      undo: () => before == null
+          ? _publicVisibility.remove(review.id)
+          : _publicVisibility[review.id] = before,
+      error: 'Could not change the visibility. Please try again.',
+    );
+  }
+
+  Future<void> _save(
+    String id,
+    Map<String, Object> data, {
+    required VoidCallback undo,
+    required String error,
+  }) async {
+    final db = _db;
+    if (db == null) return;
+    try {
+      await db.collection('reviews').doc(id).update(data);
+    } catch (_) {
+      if (!mounted) return;
+      setState(undo);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final fixed = widget.reviews;
+    if (fixed != null) return _page(fixed);
+    final stream = _stream;
+    if (stream == null) return _page(const []);
+    return StreamBuilder(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _page(const [], message: 'Could not load reviews.');
+        }
+        final docs = snapshot.data?.docs;
+        if (docs == null) return _page(const [], loading: true);
+        // Names and packages appear once the booking and package lists load.
+        return ListenableBuilder(
+          listenable: studioRepository,
+          builder: (context, _) => _page([
+            for (final doc in docs)
+              ?AdminReview.fromFirestore(
+                doc.id,
+                doc.data(),
+                packageById: studioRepository.packages.byId,
+                bookingByRef: studioRepository.bookings.byRef,
+              ),
+          ]),
+        );
+      },
+    );
+  }
+
+  Widget _page(
+    List<AdminReview> reviews, {
+    bool loading = false,
+    String? message,
+  }) {
+    _shown = reviews;
     final visibleReviews = _selectedCategory == null
-        ? widget.reviews
-        : widget.reviews
+        ? reviews
+        : reviews
               .where((review) => review.category == _selectedCategory)
               .toList();
+    final emptyText =
+        message ??
+        (reviews.isEmpty
+            ? 'No reviews yet.'
+            : 'No reviews in this category yet.');
 
     return Scaffold(
       backgroundColor: DesignTokens.background,
@@ -163,7 +212,7 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
                     onBack: widget.onBack,
                   ),
                   const SizedBox(height: 28),
-                  const _RatingSummaryCard(),
+                  _RatingSummaryCard(summary: ReviewSummary.from(reviews)),
                   const SizedBox(height: 28),
                   SizedBox(
                     height: 40,
@@ -180,20 +229,25 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
                               });
                             },
                           ),
-                          if (category != ReviewCategory.convocation)
+                          if (category != PackageCategory.values.last)
                             const SizedBox(width: 10),
                         ],
                       ],
                     ),
                   ),
                   const SizedBox(height: 20),
-                  if (visibleReviews.isEmpty)
-                    const Card(
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (visibleReviews.isEmpty)
+                    Card(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(24),
                         child: Text(
-                          'No reviews in this category yet.',
-                          style: TextStyle(color: DesignTokens.cardText),
+                          emptyText,
+                          style: const TextStyle(color: DesignTokens.cardText),
                         ),
                       ),
                     )
@@ -207,12 +261,8 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
                         isPublic:
                             _publicVisibility[review.id] ?? review.isPublic,
                         onReplyPressed: () => _startEditing(review),
-                        onPublicProfileChanged: (value) {
-                          setState(() {
-                            _publicVisibility[review.id] = value;
-                          });
-                          widget.onPublicProfileChanged?.call(review, value);
-                        },
+                        onPublicProfileChanged: (value) =>
+                            _setPublic(review, value),
                       ),
                       const SizedBox(height: 20),
                     ],
@@ -280,14 +330,9 @@ class _ReplyActionBar extends StatelessWidget {
 }
 
 class _RatingSummaryCard extends StatelessWidget {
-  const _RatingSummaryCard();
+  const _RatingSummaryCard({required this.summary});
 
-  static const _categoryScores = [
-    ('Wedding', 4.9),
-    ('Maternity', 3.8),
-    ('Pre-Wed', 4.8),
-    ('Convocation', 5.0),
-  ];
+  final ReviewSummary summary;
 
   @override
   Widget build(BuildContext context) {
@@ -300,15 +345,18 @@ class _RatingSummaryCard extends StatelessWidget {
             final scoreBreakdown = Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final (category, score) in _categoryScores)
-                  _CategoryScoreRow(category: category, score: score),
+                for (final category in PackageCategory.values)
+                  _CategoryScoreRow(
+                    category: category.label,
+                    score: summary.byCategory[category],
+                  ),
               ],
             );
             final overallScore = Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '4.5',
+                  summary.average?.toStringAsFixed(1) ?? '-',
                   style: Theme.of(context).textTheme.headlineLarge?.copyWith(
                     color: DesignTokens.cardText,
                     fontSize: 68,
@@ -328,11 +376,14 @@ class _RatingSummaryCard extends StatelessWidget {
                 color: DesignTokens.cardText,
                 shape: StadiumBorder(),
               ),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
                 child: Text(
-                  '653 reviews',
-                  style: TextStyle(
+                  summary.count == 1 ? '1 review' : '${summary.count} reviews',
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -377,7 +428,9 @@ class _CategoryScoreRow extends StatelessWidget {
   const _CategoryScoreRow({required this.category, required this.score});
 
   final String category;
-  final double score;
+
+  /// Null when the category has no reviews yet.
+  final double? score;
 
   @override
   Widget build(BuildContext context) {
@@ -396,7 +449,7 @@ class _CategoryScoreRow extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: LinearProgressIndicator(
-                value: score / 5,
+                value: (score ?? 0) / 5,
                 minHeight: 5,
                 backgroundColor: const Color(0xFFE8E8E8),
                 color: DesignTokens.studioYellow,
@@ -406,7 +459,7 @@ class _CategoryScoreRow extends StatelessWidget {
           SizedBox(
             width: 34,
             child: Text(
-              score.toStringAsFixed(1),
+              score?.toStringAsFixed(1) ?? '-',
               textAlign: TextAlign.end,
               style: const TextStyle(color: Color(0xFF757575), fontSize: 13),
             ),
@@ -504,15 +557,23 @@ class _ReviewCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '${review.session} - ${review.date}',
+              review.dateLabel.isEmpty
+                  ? review.session
+                  : '${review.session} - ${review.dateLabel}',
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: const Color(0xFF858585), fontSize: 14),
             ),
             const SizedBox(height: 14),
             Text(
-              '"${review.review}"',
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: DesignTokens.cardText, height: 1.4),
+              review.review.isEmpty
+                  ? 'No written feedback.'
+                  : '"${review.review}"',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: review.review.isEmpty
+                    ? const Color(0xFF858585)
+                    : DesignTokens.cardText,
+                height: 1.4,
+              ),
             ),
             if (isEditing) ...[
               const SizedBox(height: 12),

@@ -18,6 +18,8 @@ class AdminBookingsScreen extends StatefulWidget {
     super.key,
     this.store,
     this.initialStatus,
+    this.initialMethod,
+    this.initialStage,
     this.onBookingSelected,
     this.onPaymentSelected,
   });
@@ -26,6 +28,8 @@ class AdminBookingsScreen extends StatefulWidget {
 
   /// Optional initial status filter (for example from a dashboard alert).
   final PaymentStatus? initialStatus;
+  final PaymentMethod? initialMethod;
+  final PaymentStage? initialStage;
 
   /// "See details": opens the payment that needs attention.
   final ValueChanged<AdminBooking>? onBookingSelected;
@@ -39,16 +43,20 @@ class AdminBookingsScreen extends StatefulWidget {
 
 class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
   final _search = TextEditingController();
-  PaymentStage? _stage;
+  late PaymentStage? _stage = widget.initialStage;
   late PaymentStatus? _status = widget.initialStatus;
-  PaymentMethod? _method;
+  late PaymentMethod? _method = widget.initialMethod;
   BookingSort _sort = BookingSort.sessionDate;
 
   @override
   void didUpdateWidget(covariant AdminBookingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialStatus != oldWidget.initialStatus) {
+    if (widget.initialStatus != oldWidget.initialStatus ||
+        widget.initialMethod != oldWidget.initialMethod ||
+        widget.initialStage != oldWidget.initialStage) {
       _status = widget.initialStatus;
+      _method = widget.initialMethod;
+      _stage = widget.initialStage;
     }
   }
 

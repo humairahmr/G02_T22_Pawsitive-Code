@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
+import 'models/admin_booking.dart';
+import 'models/dashboard_summary.dart';
 
 @immutable
 class DashboardScheduleItem {
@@ -18,30 +21,78 @@ class DashboardScheduleItem {
 class AdminDashboardScreen extends StatelessWidget {
   const AdminDashboardScreen({
     super.key,
-    this.username = 'Username',
+    this.username = '',
+    this.bookings,
+    this.now,
     this.onPaymentReviewTap,
+    this.onCashToCollectTap,
     this.onScheduleTap,
   });
 
   final String username;
-  final VoidCallback? onPaymentReviewTap;
-  final VoidCallback? onScheduleTap;
 
-  static const _schedule = [
-    DashboardScheduleItem(
-      time: '08:00 AM',
-      category: 'Graduation',
-      client: 'Ros',
-    ),
-    DashboardScheduleItem(
-      time: '11:00 AM',
-      category: 'Wedding',
-      client: 'Umang',
-    ),
-  ];
+  /// Bookings to summarise. Defaults to the live studio bookings.
+  final List<AdminBooking>? bookings;
+
+  /// The current time (for tests). Defaults to the real clock.
+  final DateTime? now;
+  final VoidCallback? onPaymentReviewTap;
+  final VoidCallback? onCashToCollectTap;
+  final VoidCallback? onScheduleTap;
 
   @override
   Widget build(BuildContext context) {
+    if (bookings != null) return _build(context, bookings!);
+    return ListenableBuilder(
+      listenable: studioRepository,
+      builder: (context, _) => _build(
+        context,
+        studioRepository.customerBookings.payments.bookings,
+        counts: studioRepository.remoteBookingCounts,
+      ),
+    );
+  }
+
+  static String _greeting(DateTime now) => now.hour < 12
+      ? 'Good morning'
+      : now.hour < 18
+      ? 'Good afternoon'
+      : 'Good evening';
+
+  static String _time(DateTime t) {
+    final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    final minute = t.minute.toString().padLeft(2, '0');
+    return '${hour.toString().padLeft(2, '0')}:$minute ${t.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  static String _money(double amount) {
+    final whole = amount.round().toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+    return 'RM $whole';
+  }
+
+  Widget _build(
+    BuildContext context,
+    List<AdminBooking> bookings, {
+    BookingCounts? counts,
+  }) {
+    final clock = now ?? DateTime.now();
+    final summary = DashboardSummary.from(
+      bookings,
+      clock,
+      totalBookings: counts?.total,
+      completedBookings: counts?.completed,
+    );
+    final schedule = [
+      for (final s in summary.today)
+        DashboardScheduleItem(
+          time: _time(s.start),
+          category: s.packageName,
+          client: s.customerName,
+        ),
+    ];
     final trimmedUsername = username.trim();
     final avatarLetter = trimmedUsername.isEmpty
         ? '?'
@@ -54,11 +105,16 @@ class AdminDashboardScreen extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           children: [
             _DashboardHeader(
-              username: trimmedUsername,
+              greeting: trimmedUsername.isEmpty
+                  ? '${_greeting(clock)}!'
+                  : '${_greeting(clock)}, $trimmedUsername!',
               avatarLetter: avatarLetter,
             ),
             const SizedBox(height: 28),
-            const _MetricsGrid(),
+            _MetricsGrid(
+              revenue: _money(summary.monthlyRevenue),
+              summary: summary,
+            ),
             const SizedBox(height: 32),
             Text(
               'Needs attention',
@@ -66,7 +122,25 @@ class AdminDashboardScreen extends StatelessWidget {
                   ?.copyWith(fontSize: 30),
             ),
             const SizedBox(height: 14),
-            _PaymentAlert(onTap: onPaymentReviewTap),
+            _PaymentAlert(
+              title: 'Pending verification',
+              detail: summary.paymentsToReview == 0
+                  ? 'No payments need review'
+                  : summary.paymentsToReview == 1
+                  ? '1 payment needs review'
+                  : '${summary.paymentsToReview} payments need review',
+              onTap: onPaymentReviewTap,
+            ),
+            if (summary.cashToCollect > 0) ...[
+              const SizedBox(height: 12),
+              _PaymentAlert(
+                title: 'Cash to collect',
+                detail: summary.cashToCollect == 1
+                    ? '1 cash deposit not collected yet'
+                    : '${summary.cashToCollect} cash deposits not collected yet',
+                onTap: onCashToCollectTap,
+              ),
+            ],
             const SizedBox(height: 32),
             Text(
               'Today’s schedule',
@@ -74,7 +148,7 @@ class AdminDashboardScreen extends StatelessWidget {
                   ?.copyWith(fontSize: 30),
             ),
             const SizedBox(height: 14),
-            _TodaySchedule(schedule: _schedule, onTap: onScheduleTap),
+            _TodaySchedule(schedule: schedule, onTap: onScheduleTap),
           ],
         ),
       ),
@@ -83,9 +157,9 @@ class AdminDashboardScreen extends StatelessWidget {
 }
 
 class _DashboardHeader extends StatelessWidget {
-  const _DashboardHeader({required this.username, required this.avatarLetter});
+  const _DashboardHeader({required this.greeting, required this.avatarLetter});
 
-  final String username;
+  final String greeting;
   final String avatarLetter;
 
   @override
@@ -97,7 +171,7 @@ class _DashboardHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Good morning, $username!',
+                greeting,
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(fontSize: 17, color: Colors.white),
               ),
@@ -128,7 +202,10 @@ class _DashboardHeader extends StatelessWidget {
 }
 
 class _MetricsGrid extends StatelessWidget {
-  const _MetricsGrid();
+  const _MetricsGrid({required this.revenue, required this.summary});
+
+  final String revenue;
+  final DashboardSummary summary;
 
   @override
   Widget build(BuildContext context) {
@@ -151,33 +228,33 @@ class _MetricsGrid extends StatelessWidget {
             _MetricTile(
               key: const ValueKey('dashboard-metric-Monthly revenue'),
               width: revenueWidth,
-              value: 'RM x,xxx',
+              value: revenue,
               label: 'Monthly revenue',
               prominent: true,
             ),
             _MetricTile(
               key: const ValueKey('dashboard-metric-Total bookings'),
               width: tileWidth,
-              value: '2',
+              value: '${summary.totalBookings}',
               label: 'Total bookings',
             ),
             _MetricTile(
               key: const ValueKey('dashboard-metric-Pending request'),
               width: tileWidth,
-              value: '4',
+              value: '${summary.pendingRequests}',
               label: 'Pending request',
               color: DesignTokens.alertPink,
             ),
             _MetricTile(
               key: const ValueKey('dashboard-metric-Confirmed'),
               width: tileWidth,
-              value: '2',
+              value: '${summary.confirmed}',
               label: 'Confirmed',
             ),
             _MetricTile(
               key: const ValueKey('dashboard-metric-Completed'),
               width: tileWidth,
-              value: '5',
+              value: '${summary.completed}',
               label: 'Completed',
             ),
           ],
@@ -238,8 +315,14 @@ class _MetricTile extends StatelessWidget {
 }
 
 class _PaymentAlert extends StatelessWidget {
-  const _PaymentAlert({required this.onTap});
+  const _PaymentAlert({
+    required this.title,
+    required this.detail,
+    required this.onTap,
+  });
 
+  final String title;
+  final String detail;
   final VoidCallback? onTap;
 
   @override
@@ -265,7 +348,7 @@ class _PaymentAlert extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Pending verification',
+                      title,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: DesignTokens.cardText,
                         fontSize: 20,
@@ -274,7 +357,7 @@ class _PaymentAlert extends StatelessWidget {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      '3 payments need review',
+                      detail,
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(color: DesignTokens.cardText),
                     ),
@@ -309,6 +392,17 @@ class _TodaySchedule extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            if (schedule.isEmpty)
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'No sessions today',
+                    style: TextStyle(color: Color(0xFF757575)),
+                  ),
+                ),
+              ),
             for (var index = 0; index < schedule.length; index++) ...[
               _ScheduleRow(item: schedule[index]),
               if (index < schedule.length - 1)

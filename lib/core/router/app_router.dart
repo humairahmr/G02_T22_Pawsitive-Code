@@ -218,9 +218,13 @@ GoRouter createAppRouter(
           GoRoute(
             path: '/admin/dashboard',
             builder: (context, state) => AdminDashboardScreen(
+              username: auth.displayName,
               onScheduleTap: () => context.go('/admin/schedule'),
               onPaymentReviewTap: () =>
                   context.go('/admin/bookings?status=pendingVerification'),
+              onCashToCollectTap: () => context.go(
+                '/admin/bookings?status=unpaid&method=cash&stage=deposit',
+              ),
             ),
           ),
           GoRoute(
@@ -234,8 +238,19 @@ GoRouter createAppRouter(
                 'cancelled' => PaymentStatus.cancelled,
                 _ => null,
               };
+              final q = state.uri.queryParameters;
               return AdminBookingsScreen(
                 initialStatus: status,
+                initialMethod: switch (q['method']) {
+                  'cash' => PaymentMethod.cash,
+                  'qrCode' => PaymentMethod.qrCode,
+                  _ => null,
+                },
+                initialStage: switch (q['stage']) {
+                  'deposit' => PaymentStage.deposit,
+                  'balance' => PaymentStage.balance,
+                  _ => null,
+                },
                 onBookingSelected: (booking) => context.push(
                   '/admin/bookings/${booking.ref}'
                   '?stage=${booking.current.stage.name}'

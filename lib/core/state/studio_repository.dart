@@ -83,6 +83,17 @@ class RemoteSlotLock {
   final DateTime end;
 }
 
+/// Booking totals counted in Firestore (for the admin dashboard), which
+/// include older bookings the phone doesn't keep.
+@immutable
+class BookingCounts {
+  const BookingCounts({required this.total, required this.completed});
+
+  /// All bookings that aren't cancelled.
+  final int total;
+  final int completed;
+}
+
 class StudioRepository extends ChangeNotifier
     implements
         BookingRepository,
@@ -205,6 +216,19 @@ class StudioRepository extends ChangeNotifier
   /// A customer's phone can't read other customers' bookings, so this is how
   /// it knows a slot is taken.
   List<RemoteSlotLock> _remoteLocks = const [];
+
+  /// Slot locks from Firestore that this phone currently knows about.
+  List<RemoteSlotLock> get remoteSlotLocks => _remoteLocks;
+
+  BookingCounts? _remoteCounts;
+
+  /// Totals from Firestore, or null when not signed in as admin.
+  BookingCounts? get remoteBookingCounts => _remoteCounts;
+
+  void setRemoteBookingCounts(BookingCounts? counts) {
+    _remoteCounts = counts;
+    notifyListeners();
+  }
 
   void setRemoteSlotLocks(List<RemoteSlotLock> locks) {
     _remoteLocks = List.unmodifiable(locks);
@@ -499,6 +523,23 @@ class StudioRepository extends ChangeNotifier
 
   @override
   bool isUnavailable(DateTime date) => isBlocked(date) || isBusy(date);
+
+  /// True when at least one start time on [date] can still be booked.
+  /// Unlike [isBusy], one booking on a day doesn't make the whole day full.
+  bool hasOpenSlot(
+    DateTime date, {
+    Duration duration = const Duration(hours: 1),
+  }) {
+    final day = _dayOnly(date);
+    if (isBlocked(day) || _busyDays.contains(day)) return false;
+    for (var minutes = 0; minutes < 24 * 60; minutes += 30) {
+      final start = day.add(Duration(minutes: minutes));
+      if (isSlotAvailable(day, timeLabel(start), duration: duration)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   @override
   List<AdminBooking> bookingsOnDate(DateTime date) {

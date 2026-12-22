@@ -258,6 +258,8 @@ void main() {
         theme: AppTheme.dark,
         home: AdminDashboardScreen(
           username: 'Dana',
+          bookings: const [],
+          now: DateTime(2026, 12, 22, 9),
           onPaymentReviewTap: () => paymentReviewTapped = true,
           onScheduleTap: () => scheduleTapped = true,
         ),
@@ -265,21 +267,20 @@ void main() {
     );
 
     expect(find.text('Good morning, Dana!'), findsOneWidget);
-    expect(find.text('RM x,xxx'), findsOneWidget);
+    expect(find.text('RM 0'), findsOneWidget);
     expect(find.text('Total bookings'), findsOneWidget);
     expect(find.text('Pending request'), findsOneWidget);
     expect(find.text('Confirmed'), findsWidgets);
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Pending verification'), findsOneWidget);
-    expect(find.text('3 payments need review'), findsOneWidget);
+    expect(find.text('No payments need review'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Pending verification'));
     await tester.tap(find.text('Pending verification'));
     expect(paymentReviewTapped, isTrue);
 
-    await tester.scrollUntilVisible(find.text('Graduation'), 300);
-    expect(find.text('Graduation'), findsOneWidget);
-    expect(find.text('Wedding'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('No sessions today'), 300);
+    expect(find.text('No sessions today'), findsOneWidget);
 
     await tester.ensureVisible(find.text('See full schedule'));
     await tester.tap(find.text('See full schedule'));
@@ -538,6 +539,29 @@ void main() {
       MaterialApp(
         theme: AppTheme.dark,
         home: AdminReviewsScreen(
+          reviews: [
+            AdminReview(
+              id: 'review-fong',
+              customerName: 'Fong',
+              category: PackageCategory.maternity,
+              session: 'Maternity Photo',
+              date: DateTime(2026, 8, 28),
+              rating: 5,
+              review: 'I felt comfortable the whole time.',
+              isPublic: true,
+            ),
+            AdminReview(
+              id: 'review-siti',
+              customerName: 'Siti',
+              category: PackageCategory.wedding,
+              session: 'Wedding Photo',
+              date: DateTime(2026, 8, 30),
+              rating: 3,
+              review: 'The price is too expensive.',
+              isPublic: false,
+              adminReply: 'Thank you, Siti for your review.',
+            ),
+          ],
           onReplySelected: (review) => replyReview = review,
           onPublicProfileChanged: (review, isPublic) {
             visibilityReview = review;
@@ -547,12 +571,13 @@ void main() {
       ),
     );
 
-    expect(find.text('4.5'), findsOneWidget);
-    expect(find.text('653 reviews'), findsOneWidget);
+    expect(find.text('4.0'), findsOneWidget);
+    expect(find.text('2 reviews'), findsOneWidget);
     expect(find.text('Wedding'), findsWidgets);
     expect(find.text('Maternity'), findsWidgets);
     expect(find.text('Pre-Wed'), findsWidgets);
-    expect(find.text('Convocation'), findsWidgets);
+    expect(find.text('Graduation'), findsWidgets);
+    expect(find.text('Maternity Photo - 28 August 2026'), findsOneWidget);
     expect(find.text('Fong'), findsOneWidget);
     expect(find.text('Siti'), findsOneWidget);
     expect(
@@ -597,7 +622,8 @@ void main() {
     await tester.tap(find.text('Reviews').last);
     await tester.pumpAndSettle();
     expect(find.byType(AdminReviewsScreen), findsOneWidget);
-    expect(find.text('653 reviews'), findsOneWidget);
+    expect(find.text('0 reviews'), findsOneWidget);
+    expect(find.text('No reviews yet.'), findsOneWidget);
   });
 
   testWidgets('admin settings show contact info and management actions', (
