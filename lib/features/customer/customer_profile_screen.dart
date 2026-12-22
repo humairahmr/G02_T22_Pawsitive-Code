@@ -133,7 +133,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                                   name,
                                   style: theme.textTheme.headlineSmall
                                       ?.copyWith(
-                                        color: DesignTokens.cardText,
+                                        color: Colors.white,
                                         fontWeight: FontWeight.bold,
                                       ),
                                 ),

@@ -39,6 +39,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('Mira Tan'), findsOneWidget);
+    final name = tester.widget<Text>(find.text('Mira Tan'));
+    expect(name.style?.color, Colors.white);
     expect(find.text('mira.tan@example.com'), findsNWidgets(2));
     expect(find.text('+60 12-3456789'), findsOneWidget);
 
