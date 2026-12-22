@@ -11,14 +11,16 @@ import 'customer_widgets.dart';
 import 'studio_photo.dart';
 
 extension PackageLabel on StudioPackage {
-  String get customerTitle => switch (name) {
-    'Wedding Classic' => 'Wedding',
-    'Maternity Glow' => 'Maternity',
-    'Pre-Wed Story' => 'Pre-wedding',
-    'Graduation Day' => 'Convocation',
-    _ => name,
-  };
+  String get customerTitle => customerPackageTitle(name);
 }
+
+String customerPackageTitle(String name) => switch (name) {
+  'Wedding Classic' => 'Wedding',
+  'Maternity Glow' => 'Maternity',
+  'Pre-Wed Story' => 'Pre-wedding',
+  'Graduation Day' => 'Convocation',
+  _ => name,
+};
 
 enum Shoot {
   wedding('Wedding', 'Wedding', StudioPhoto.wedding, Icons.favorite, 'wedding'),

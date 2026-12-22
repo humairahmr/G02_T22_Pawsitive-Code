@@ -5,6 +5,7 @@ import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
+import 'shoot.dart';
 
 const _monthNames = [
   'January',
@@ -519,7 +520,7 @@ class _SessionCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  packageName,
+                  customerPackageTitle(packageName),
                   style: const TextStyle(
                     color: DesignTokens.cardText,
                     fontWeight: FontWeight.w900,

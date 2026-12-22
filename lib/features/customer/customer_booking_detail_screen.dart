@@ -9,6 +9,7 @@ import '../admin/models/payment_review.dart';
 import 'booking_feedback.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
+import 'shoot.dart';
 
 class CustomerBookingDetailScreen extends StatelessWidget {
   const CustomerBookingDetailScreen({
@@ -193,7 +194,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    admin.packageName,
+                    customerPackageTitle(admin.packageName),
                     style: const TextStyle(
                       color: DesignTokens.cardText,
                       fontWeight: FontWeight.w900,

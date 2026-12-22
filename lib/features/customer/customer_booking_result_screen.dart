@@ -6,6 +6,7 @@ import '../admin/models/admin_booking.dart';
 import '../admin/models/payment_review.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
+import 'shoot.dart';
 
 class CustomerBookingResultScreen extends StatelessWidget {
   const CustomerBookingResultScreen({
@@ -122,7 +123,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                             KeyValueRow(label: 'Booking ref', value: admin.ref),
                             KeyValueRow(
                               label: 'Package',
-                              value: admin.packageName,
+                              value: customerPackageTitle(admin.packageName),
                             ),
                             KeyValueRow(
                               label: 'Date & time',
