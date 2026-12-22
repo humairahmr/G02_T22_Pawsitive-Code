@@ -361,7 +361,7 @@ class _ExploreStyleCard extends StatelessWidget {
                     ),
                     Text(
                       style.packages.isEmpty
-                          ? 'Request a quote'
+                          ? 'View photoshoot'
                           : 'View packages',
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: Colors.white70),

@@ -687,10 +687,15 @@ void main() {
     expect(find.text('2027 Wedding Early Bird'), findsOneWidget);
     await tester.tap(find.text('2027 Wedding Early Bird'));
     await tester.pumpAndSettle();
-    for (final price in ['RM999', 'RM250', 'RM350']) {
-      expect(find.text(price), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
+    expect(find.text('RM999'), findsWidgets);
+    expect(tester.getSize(find.byType(PageView).last).height, greaterThan(300));
+    for (final price in ['RM250', 'RM350']) {
+      await tester.tap(find.byTooltip('Next offer'));
+      await tester.pumpAndSettle();
+      expect(find.text(price), findsWidgets);
     }
-    await tester.tap(find.byTooltip('Close'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Book for photoshoots'), findsOneWidget);
     expect(find.text('Wedding'), findsOneWidget);
@@ -730,7 +735,8 @@ void main() {
     expect(find.text('Engagement'), findsNothing);
     await tester.tap(find.text('Convocation').last);
     await tester.pumpAndSettle();
-    expect(find.text('Request a quote on WhatsApp'), findsOneWidget);
+    expect(find.text('Request a quote on WhatsApp'), findsNothing);
+    expect(find.byTooltip('Close'), findsOneWidget);
     expect(find.text('Wedding Classic'), findsNothing);
   });
 
