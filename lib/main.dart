@@ -6,6 +6,7 @@ import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'core/state/firestore_booking_sync.dart';
@@ -17,6 +18,33 @@ import 'features/admin/admin_working_hours_screen.dart';
 
 import 'features/auth/admin_auth_screen.dart' show demoEnabled;
 import 'firebase_options.dart';
+
+/// Debug token registered in Firebase console > App Check > Manage debug
+/// tokens. Passed with --dart-define so it never goes into the repo.
+const _appCheckDebugToken = String.fromEnvironment('APP_CHECK_DEBUG_TOKEN');
+
+/// App Check proves requests come from this app, so nobody else can use the
+/// studio's Gemini quota. Release builds use Play Integrity; debug builds use
+/// a debug token.
+Future<void> _startAppCheck() async {
+  if (Firebase.apps.isEmpty || kIsWeb) return;
+  // Debug builds without a registered token skip App Check. This only
+  // works while App Check for AI Logic is in "Monitoring" mode.
+  if (!kReleaseMode && _appCheckDebugToken.isEmpty) return;
+  try {
+    await FirebaseAppCheck.instance.activate(
+      providerAndroid: kReleaseMode
+          ? const AndroidPlayIntegrityProvider()
+          : AndroidDebugProvider(
+              debugToken: _appCheckDebugToken.isEmpty
+                  ? null
+                  : _appCheckDebugToken,
+            ),
+    );
+  } catch (e) {
+    debugPrint('App Check not started: $e');
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +63,7 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Firebase initialization skipped: $e');
   }
+  await _startAppCheck();
   await studioRepository.load();
   _startFirestoreSync();
   runApp(const BlackboxStudioApp());
