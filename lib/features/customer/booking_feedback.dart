@@ -29,9 +29,15 @@ class _BookingFeedbackState extends State<BookingFeedback> {
   bool busy = false;
   bool submitted = false;
 
-  bool get eligible =>
-      widget.bookings.byRef(widget.bookingRef) != null &&
-      widget.bookings.paymentsOf(widget.bookingRef)?.isCompleted == true;
+  bool get eligible {
+    final mine = widget.bookings.byRef(widget.bookingRef);
+    final admin = widget.bookings.paymentsOf(widget.bookingRef);
+    return mine != null &&
+        admin != null &&
+        admin.isCompleted &&
+        admin.isConfirmed &&
+        !mine.when.isAfter(DateTime.now());
+  }
 
   Future<void> _submit() async {
     if (busy || submitted || !eligible) return;

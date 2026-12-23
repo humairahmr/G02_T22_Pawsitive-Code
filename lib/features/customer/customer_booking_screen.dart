@@ -424,6 +424,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                           initialDate: _selectedDate,
                           showAvailabilityLegend: true,
                           disablePastDates: true,
+                          enforceLeadTime: true,
                           onDateSelected: _selectDate,
                         );
                         final timePicker = _TimeSlotPicker(
@@ -581,7 +582,33 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     return date == null || _isSlotAvailableOn(date, minutes);
   }
 
+  Future<void> _showLeadTimePopup(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Booking date unavailable'),
+        content: const Text(StudioValidators.bookingLeadTimeMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Okay'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _selectDate(DateTime date) {
+    if (StudioValidators.isBookingDateTooSoon(date)) {
+      unawaited(_showLeadTimePopup(context));
+      return;
+    }
+    final dateError = StudioValidators.validateBookingDate(date);
+    if (dateError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(dateError)));
+      return;
+    }
     setState(() {
       _selectedDate = date;
       if (_selectedMinutes != null &&
@@ -593,6 +620,16 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   }
 
   void _selectSuggestedDay(SuggestedDay suggestion) {
+    if (StudioValidators.isBookingDateTooSoon(suggestion.date)) {
+      unawaited(_showLeadTimePopup(context));
+      return;
+    }
+    final dateError = StudioValidators.validateBookingDate(suggestion.date);
+    if (dateError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(dateError)));
+      return;
+    }
     final minutes = switch (suggestion.recommendedTime) {
       '2:00 PM' => 14 * 60,
       '5:00 PM' => 17 * 60,
@@ -631,6 +668,10 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       return;
     }
 
+    if (StudioValidators.isBookingDateTooSoon(date)) {
+      await _showLeadTimePopup(context);
+      return;
+    }
     final dateError = StudioValidators.validateBookingDate(date);
     if (dateError != null) {
       ScaffoldMessenger.of(context)

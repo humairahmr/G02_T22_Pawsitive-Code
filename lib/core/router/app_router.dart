@@ -32,6 +32,7 @@ import '../../features/customer/customer_legal_screen.dart';
 import '../../features/customer/customer_package_detail_screen.dart';
 import '../../features/customer/customer_payment_fix_screen.dart';
 import '../../features/customer/customer_payment_screen.dart';
+import '../../features/customer/customer_review_screen.dart';
 import '../../features/customer/customer_saved_screen.dart';
 import '../../features/customer/customer_summary_screen.dart';
 import '../../features/customer/models/my_booking.dart';
@@ -611,6 +612,13 @@ GoRouter createAppRouter(
             },
           );
         },
+      ),
+
+      GoRoute(
+        path: '/customer/bookings/:ref/review',
+        redirect: guardCustomerBooking,
+        builder: (context, state) =>
+            CustomerReviewScreen(bookingRef: state.pathParameters['ref']!),
       ),
 
       GoRoute(

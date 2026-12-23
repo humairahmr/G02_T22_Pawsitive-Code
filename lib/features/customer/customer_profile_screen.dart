@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +13,7 @@ import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/admin_social_media_screen.dart';
+import '../admin/models/admin_booking.dart';
 import 'shoot.dart';
 
 class CustomerProfileScreen extends StatefulWidget {
@@ -20,12 +23,14 @@ class CustomerProfileScreen extends StatefulWidget {
     this.email = 'xxxx@gmail.com',
     this.phone = '+60 xx-xxxxxxx',
     this.signedIn = true,
+    this.firestore,
   });
 
   final String name;
   final String email;
   final String phone;
   final bool signedIn;
+  final FirebaseFirestore? firestore;
 
   @override
   State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
@@ -179,24 +184,15 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   const SizedBox(height: 22),
                   _ProfileContactCard(phone: phone, email: email),
                   const SizedBox(height: 28),
-                  Text(
-                    'Upcoming shoots',
-                    style: theme.textTheme.titleLarge,
-                  ),
+                  Text('Upcoming shoots', style: theme.textTheme.titleLarge),
                   const SizedBox(height: 12),
                   _UpcomingShoots(signedIn: widget.signedIn),
                   const SizedBox(height: 28),
-                  Text(
-                    'Booking history',
-                    style: theme.textTheme.titleLarge,
-                  ),
+                  Text('Booking history', style: theme.textTheme.titleLarge),
                   const SizedBox(height: 12),
-                  const _BookingHistory(),
+                  _BookingHistory(firestore: widget.firestore),
                   const SizedBox(height: 28),
-                  Text(
-                    'Settings',
-                    style: theme.textTheme.titleLarge,
-                  ),
+                  Text('Settings', style: theme.textTheme.titleLarge),
                   const SizedBox(height: 12),
                   Card(
                     color: const Color.fromARGB(255, 255, 255, 255),
@@ -523,6 +519,40 @@ class _ContactLine extends StatelessWidget {
   }
 }
 
+const _fullMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+String _fullDateLabel(DateTime dt) =>
+    '${dt.day} ${_fullMonths[dt.month - 1]} ${dt.year}';
+
+bool _isHistoryBooking(MyBooking booking, DateTime now) {
+  final admin = studioRepository.customerBookings.paymentsOf(booking.ref);
+  if (admin != null &&
+      (admin.isCompleted ||
+          customerStatus(admin) == CustomerStatus.cancelled)) {
+    return true;
+  }
+  return !booking.when.isAfter(now);
+}
+
+bool _canWriteReview(MyBooking booking, AdminBooking? admin, DateTime now) =>
+    admin != null &&
+    admin.isCompleted &&
+    admin.isConfirmed &&
+    !booking.when.isAfter(now);
+
 class _UpcomingShoots extends StatelessWidget {
   const _UpcomingShoots({required this.signedIn});
 
@@ -533,8 +563,11 @@ class _UpcomingShoots extends StatelessWidget {
     return ListenableBuilder(
       listenable: studioRepository,
       builder: (context, _) {
+        final now = DateTime.now();
         final items = signedIn
             ? studioRepository.customerBookings.upcoming
+                  .where((booking) => !_isHistoryBooking(booking, now))
+                  .toList()
             : const <MyBooking>[];
         if (items.isEmpty) {
           return const Card(
@@ -559,7 +592,9 @@ class _UpcomingShoots extends StatelessWidget {
 }
 
 class _BookingHistory extends StatelessWidget {
-  const _BookingHistory();
+  const _BookingHistory({this.firestore});
+
+  final FirebaseFirestore? firestore;
 
   @override
   Widget build(BuildContext context) {
@@ -567,7 +602,13 @@ class _BookingHistory extends StatelessWidget {
       listenable: studioRepository,
       builder: (context, _) {
         final now = DateTime.now();
-        final bookings = studioRepository.customerBookings.historyAt(now);
+        final store = studioRepository.customerBookings;
+        final seen = <String>{};
+        final bookings = <MyBooking>[
+          for (final booking in [...store.historyAt(now), ...store.upcoming])
+            if (_isHistoryBooking(booking, now) && seen.add(booking.ref))
+              booking,
+        ]..sort((a, b) => b.when.compareTo(a.when));
 
         if (bookings.isEmpty) {
           return const Card(
@@ -585,7 +626,11 @@ class _BookingHistory extends StatelessWidget {
         return Column(
           children: [
             for (final booking in bookings)
-              _BookingHistoryCard(booking: booking),
+              _BookingHistoryCard(
+                key: ValueKey(booking.ref),
+                booking: booking,
+                firestore: firestore,
+              ),
           ],
         );
       },
@@ -594,21 +639,32 @@ class _BookingHistory extends StatelessWidget {
 }
 
 class _BookingHistoryCard extends StatelessWidget {
-  const _BookingHistoryCard({required this.booking});
+  const _BookingHistoryCard({super.key, required this.booking, this.firestore});
 
   final MyBooking booking;
+  final FirebaseFirestore? firestore;
 
   @override
   Widget build(BuildContext context) {
     final adminBooking = studioRepository.customerBookings.paymentsOf(
       booking.ref,
     );
-    final status = adminBooking == null
-        ? CustomerStatus.paymentDue
-        : customerStatus(adminBooking);
     final packageName = customerPackageTitle(
       adminBooking?.packageName ?? 'Photo session',
     );
+    final now = DateTime.now();
+
+    if (_canWriteReview(booking, adminBooking, now)) {
+      return _CompletedReviewHistoryCard(
+        booking: booking,
+        packageName: packageName,
+        firestore: firestore,
+      );
+    }
+
+    final status = adminBooking == null
+        ? CustomerStatus.paymentDue
+        : customerStatus(adminBooking);
 
     return Card(
       color: Colors.white,
@@ -628,9 +684,8 @@ class _BookingHistoryCard extends StatelessWidget {
                   children: [
                     Text(
                       packageName,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: DesignTokens.cardText,
-                      ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(color: DesignTokens.cardText),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -653,6 +708,178 @@ class _BookingHistoryCard extends StatelessWidget {
                 ),
               ),
               const Icon(Icons.chevron_right, color: mutedText),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompletedReviewHistoryCard extends StatefulWidget {
+  const _CompletedReviewHistoryCard({
+    required this.booking,
+    required this.packageName,
+    this.firestore,
+  });
+
+  final MyBooking booking;
+  final String packageName;
+  final FirebaseFirestore? firestore;
+
+  @override
+  State<_CompletedReviewHistoryCard> createState() =>
+      _CompletedReviewHistoryCardState();
+}
+
+class _CompletedReviewHistoryCardState
+    extends State<_CompletedReviewHistoryCard> {
+  FirebaseFirestore? get _db =>
+      widget.firestore ??
+      (Firebase.apps.isEmpty ? null : FirebaseFirestore.instance);
+
+  late var _reviewStream = _db
+      ?.collection('reviews')
+      .doc(widget.booking.ref)
+      .snapshots();
+
+  @override
+  void didUpdateWidget(covariant _CompletedReviewHistoryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.booking.ref != widget.booking.ref ||
+        oldWidget.firestore != widget.firestore) {
+      _reviewStream = _db
+          ?.collection('reviews')
+          .doc(widget.booking.ref)
+          .snapshots();
+    }
+  }
+
+  void _openReview() =>
+      context.push('/customer/bookings/${widget.booking.ref}/review');
+
+  @override
+  Widget build(BuildContext context) {
+    final stream = _reviewStream;
+    if (stream == null) {
+      return _card(context, reviewData: null);
+    }
+    return StreamBuilder(
+      stream: stream,
+      builder: (context, snapshot) {
+        final data = !snapshot.hasError && snapshot.data?.exists == true
+            ? snapshot.data!.data()
+            : null;
+        return _card(context, reviewData: data);
+      },
+    );
+  }
+
+  Widget _card(
+    BuildContext context, {
+    required Map<String, dynamic>? reviewData,
+  }) {
+    final hasReview = reviewData != null;
+    final dateTimeText =
+        '${_fullDateLabel(widget.booking.when)} · ${timeLabel(widget.booking.when)}';
+    final reviewText = (reviewData?['review'] as String?)?.trim() ?? '';
+    final rating = (reviewData?['rating'] as num?)?.round().clamp(0, 5) ?? 0;
+
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(DesignTokens.cardRadius),
+        onTap: () => context.go('/customer/bookings/${widget.booking.ref}'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.packageName,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: DesignTokens.cardText,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                hasReview ? dateTimeText : '$dateTimeText · Awaiting review',
+                style: const TextStyle(color: Color(0xFF9E9E9E), fontSize: 12),
+              ),
+              if (hasReview) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Your review',
+                  style: TextStyle(color: Color(0xFF9E9E9E), fontSize: 12),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        reviewText.isEmpty
+                            ? 'No comment added.'
+                            : '"$reviewText"',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: DesignTokens.cardText,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 1; i <= 5; i++)
+                          Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: i <= rating
+                                ? DesignTokens.studioYellow
+                                : const Color(0xFFBDBDBD),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 40,
+                child: hasReview
+                    ? OutlinedButton(
+                        onPressed: _openReview,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: DesignTokens.cardText,
+                          side: const BorderSide(
+                            color: DesignTokens.studioYellow,
+                            width: 1.5,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text(
+                          'View your review',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      )
+                    : FilledButton(
+                        onPressed: _openReview,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: DesignTokens.studioYellow,
+                          foregroundColor: DesignTokens.cardText,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: const Text(
+                          'Write review',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+              ),
             ],
           ),
         ),

@@ -163,6 +163,9 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
         }
         final docs = snapshot.data?.docs;
         if (docs == null) return _page(const [], loading: true);
+        final rawById = <String, Map<String, dynamic>>{
+          for (final doc in docs) doc.id: doc.data(),
+        };
         // Names and packages appear once the booking and package lists load.
         return ListenableBuilder(
           listenable: studioRepository,
@@ -174,7 +177,7 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
                 packageById: studioRepository.packages.byId,
                 bookingByRef: studioRepository.bookings.byRef,
               ),
-          ]),
+          ], rawById: rawById),
         );
       },
     );
@@ -184,6 +187,7 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
     List<AdminReview> reviews, {
     bool loading = false,
     String? message,
+    Map<String, Map<String, dynamic>> rawById = const {},
   }) {
     _shown = reviews;
     final visibleReviews = _selectedCategory == null
@@ -255,6 +259,8 @@ class _AdminReviewsScreenState extends State<AdminReviewsScreen> {
                     for (final review in visibleReviews) ...[
                       _ReviewCard(
                         review: review,
+                        rawData: rawById[review.id],
+                        firestore: _db,
                         reply: _replies[review.id] ?? review.adminReply,
                         isEditing: _editingId == review.id,
                         replyController: _replyController,
@@ -518,6 +524,8 @@ class _ReviewCard extends StatelessWidget {
     required this.isPublic,
     required this.onReplyPressed,
     required this.onPublicProfileChanged,
+    this.rawData,
+    this.firestore,
   });
 
   final AdminReview review;
@@ -527,10 +535,23 @@ class _ReviewCard extends StatelessWidget {
   final bool isPublic;
   final VoidCallback onReplyPressed;
   final ValueChanged<bool> onPublicProfileChanged;
+  final Map<String, dynamic>? rawData;
+  final FirebaseFirestore? firestore;
+
+  static const _categoryLabels = <(String, String)>[
+    ('photography', 'Photography'),
+    ('professionalism', 'Professionalism'),
+    ('valueForMoney', 'Value for money'),
+    ('photoEditing', 'Photo editing'),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final hasReply = reply?.trim().isNotEmpty ?? false;
+    final averageRating = (rawData?['averageRating'] as num?)?.toDouble();
+    final rawRatings = rawData?['ratings'];
+    final photoCount = (rawData?['photoCount'] as num?)?.toInt() ?? 0;
+
     return Card(
       color: Colors.white,
       child: Padding(
@@ -552,7 +573,10 @@ class _ReviewCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                _StarRating(rating: review.rating),
+                _StarRating(
+                  rating: review.rating,
+                  averageRating: averageRating,
+                ),
               ],
             ),
             const SizedBox(height: 6),
@@ -563,6 +587,34 @@ class _ReviewCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: const Color(0xFF858585), fontSize: 14),
             ),
+            if (rawRatings is Map) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final (key, label) in _categoryLabels)
+                    if (rawRatings[key] is num)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F3F3),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$label: ${(rawRatings[key] as num).toInt()}/5',
+                          style: const TextStyle(
+                            color: DesignTokens.cardText,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ],
             const SizedBox(height: 14),
             Text(
               review.review.isEmpty
@@ -575,6 +627,10 @@ class _ReviewCard extends StatelessWidget {
                 height: 1.4,
               ),
             ),
+            if (photoCount > 0 && firestore != null) ...[
+              const SizedBox(height: 12),
+              _AdminReviewPhotos(firestore: firestore!, reviewId: review.id),
+            ],
             if (isEditing) ...[
               const SizedBox(height: 12),
               const Divider(height: 1, color: DesignTokens.studioYellow),
@@ -717,14 +773,16 @@ class _ReplyEditor extends StatelessWidget {
 }
 
 class _StarRating extends StatelessWidget {
-  const _StarRating({required this.rating});
+  const _StarRating({required this.rating, this.averageRating});
 
   final int rating;
+  final double? averageRating;
 
   @override
   Widget build(BuildContext context) {
+    final score = averageRating ?? rating.toDouble();
     return Semantics(
-      label: 'Rated $rating out of 5 stars',
+      label: 'Rated ${score.toStringAsFixed(1)} out of 5 stars',
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -743,7 +801,7 @@ class _StarRating extends StatelessWidget {
             ],
           ),
           Text(
-            'Rated ${rating.toStringAsFixed(1)}/5.0 by users',
+            'Rated ${score.toStringAsFixed(1)}/5.0 by users',
             style: const TextStyle(
               color: Color(0xFF757575),
               fontSize: 12,
@@ -752,6 +810,107 @@ class _StarRating extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AdminReviewPhotos extends StatefulWidget {
+  const _AdminReviewPhotos({required this.firestore, required this.reviewId});
+
+  final FirebaseFirestore firestore;
+  final String reviewId;
+
+  @override
+  State<_AdminReviewPhotos> createState() => _AdminReviewPhotosState();
+}
+
+class _AdminReviewPhotosState extends State<_AdminReviewPhotos> {
+  late Future<List<Uint8List>> _photosFuture = _load();
+
+  @override
+  void didUpdateWidget(covariant _AdminReviewPhotos oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reviewId != widget.reviewId ||
+        oldWidget.firestore != widget.firestore) {
+      _photosFuture = _load();
+    }
+  }
+
+  Future<List<Uint8List>> _load() async {
+    final snap = await widget.firestore
+        .collection('reviews')
+        .doc(widget.reviewId)
+        .collection('photos')
+        .get();
+    final docs = snap.docs.toList()..sort((a, b) => a.id.compareTo(b.id));
+    final photos = <Uint8List>[];
+    for (final doc in docs) {
+      final raw = doc.data()['data'];
+      if (raw is Blob) {
+        photos.add(raw.bytes);
+      } else if (raw is Uint8List) {
+        photos.add(raw);
+      } else if (raw is List) {
+        photos.add(Uint8List.fromList(raw.cast<int>()));
+      }
+    }
+    return photos;
+  }
+
+  void _openPreview(Uint8List bytes) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: DesignTokens.background,
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Image.memory(bytes, fit: BoxFit.contain),
+              ),
+            ),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Uint8List>>(
+      future: _photosFuture,
+      builder: (context, snapshot) {
+        final photos = snapshot.data ?? const [];
+        if (photos.isEmpty) return const SizedBox.shrink();
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final bytes in photos)
+              GestureDetector(
+                onTap: () => _openPreview(bytes),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.memory(
+                    bytes,
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
