@@ -426,7 +426,7 @@ void main() {
     expect(find.text('Payment due'), findsOneWidget);
     expect(find.text('Deposit'), findsOneWidget);
     expect(find.text('QR Code'), findsOneWidget);
-    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Amount paid'), findsOneWidget);
     expect(find.textContaining('remaining balance'), findsOneWidget);
     expect(find.textContaining('in person'), findsNothing);
 
@@ -486,7 +486,7 @@ void main() {
 
     expect(find.text('Booking confirmed'), findsOneWidget);
     expect(find.text('Confirmed'), findsOneWidget);
-    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Amount paid'), findsOneWidget);
     expect(find.text('QR Code'), findsOneWidget);
     expect(find.textContaining('fully paid'), findsOneWidget);
     expect(find.textContaining('RM 0'), findsNothing);

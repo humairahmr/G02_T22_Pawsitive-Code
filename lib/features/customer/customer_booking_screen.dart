@@ -173,10 +173,6 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                   title: 'Booking',
                   fallbackLocation: '/customer/home',
                 ),
-                Text(
-                  'Start planning your book with us!',
-                  style: theme.textTheme.bodyLarge,
-                ),
                 const SizedBox(height: 24),
                 _BookingStep(
                   number: 1,
@@ -184,7 +180,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                   compact: compact,
                   child: Wrap(
                     spacing: 8,
-                    runSpacing: 8,
+                    runSpacing: 6,
                     children: [
                       for (final type in _sessionTypes)
                         _BookingChoiceChip(
@@ -503,6 +499,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         sessionType: _sessionType,
         timeOfDay: _timeOfDay,
         suggestions: suggestions,
+        selectedDate: _selectedDate,
         wishController: _wishController,
         asking: _askingGemini,
         onAsk: _askGemini,
@@ -1032,15 +1029,11 @@ class _BookingStep extends StatelessWidget {
       foregroundColor: DesignTokens.cardText,
       child: Text(
         '$number',
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: DesignTokens.cardText,
-        ),
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(color: DesignTokens.cardText),
       ),
     );
-    final heading = Text(
-      title,
-      style: Theme.of(context).textTheme.titleLarge,
-    );
+    final heading = Text(title, style: Theme.of(context).textTheme.titleLarge);
 
     if (fullWidthChild) {
       return Column(
@@ -1089,26 +1082,24 @@ class _BookingChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 49, minHeight: 49),
-      child: ChoiceChip(
-        label: Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: selected ? DesignTokens.cardText : Colors.white,
-            letterSpacing: 1,
-          ),
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: selected ? DesignTokens.cardText : Colors.white,
+          letterSpacing: 1,
         ),
-        selected: selected,
-        showCheckmark: false,
-        onSelected: (_) => onSelected(),
-        selectedColor: DesignTokens.studioYellow,
-        backgroundColor: const Color(0xFF48453F),
-        side: BorderSide.none,
-        shape: const StadiumBorder(),
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       ),
+      selected: selected,
+      showCheckmark: false,
+      onSelected: (_) => onSelected(),
+      selectedColor: DesignTokens.studioYellow,
+      backgroundColor: const Color(0xFF48453F),
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     );
   }
 }
@@ -1118,6 +1109,7 @@ class _AiDayFinderCard extends StatelessWidget {
     required this.sessionType,
     required this.timeOfDay,
     required this.suggestions,
+    this.selectedDate,
     required this.wishController,
     required this.onAsk,
     this.asking = false,
@@ -1132,6 +1124,7 @@ class _AiDayFinderCard extends StatelessWidget {
   final String sessionType;
   final String timeOfDay;
   final List<SuggestedDay> suggestions;
+  final DateTime? selectedDate;
   final TextEditingController wishController;
   final VoidCallback onAsk;
   final bool asking;
@@ -1285,18 +1278,35 @@ class _AiDayFinderCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final s in suggestions)
-                  ActionChip(
-                    backgroundColor: const Color(0xFF2D2A24),
-                    side: const BorderSide(color: DesignTokens.studioYellow),
-                    label: Text(
-                      fromGemini
-                          ? '${dayLabel(s.date)}, ${s.recommendedTime} · ${s.reason}'
-                          : '${dayLabel(s.date)} · ${s.reason}',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                    onPressed: () => onSuggestionSelected?.call(s),
-                  ),
+                for (final s in suggestions) ...[
+                  () {
+                    final isSelected =
+                        selectedDate != null &&
+                        DateUtils.isSameDay(selectedDate, s.date);
+                    return ChoiceChip(
+                      selected: isSelected,
+                      showCheckmark: false,
+                      selectedColor: DesignTokens.studioYellow,
+                      backgroundColor: const Color(0xFF2D2A24),
+                      side: const BorderSide(color: DesignTokens.studioYellow),
+                      label: Text(
+                        fromGemini
+                            ? '${dayLabel(s.date)}, ${s.recommendedTime} · ${s.reason}'
+                            : '${dayLabel(s.date)} · ${s.reason}',
+                        style: TextStyle(
+                          color: isSelected
+                              ? DesignTokens.cardText
+                              : Colors.white,
+                          fontSize: 12,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
+                      ),
+                      onSelected: (_) => onSuggestionSelected?.call(s),
+                    );
+                  }(),
+                ],
               ],
             ),
           ],

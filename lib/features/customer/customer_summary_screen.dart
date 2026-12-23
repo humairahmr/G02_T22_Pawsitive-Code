@@ -88,11 +88,13 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
     final offerPrice = activeOffer?.applyToPrice(p.price);
     final effectiveTotal = offerPrice ?? p.price;
     final hasPromo = activeOffer != null;
-    final deposit = StudioRules.paymentBreakdown(
+    final breakdown = StudioRules.paymentBreakdown(
       basePrice: p.price,
       offerPrice: offerPrice,
       hasPromo: hasPromo,
-    ).dueNow;
+    );
+    final deposit = breakdown.dueNow;
+    final balanceToPay = effectiveTotal - deposit;
     final extra = p.included.length > 1 ? ' · ${p.included[1]}' : '';
     const border = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(16)),
@@ -107,54 +109,27 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
         firstLabel: widget.fromPackage ? 'Details' : 'Booking',
       ),
       bottom: CustomerBottomBar(
-        label: 'Total',
-        value: moneyWithCents(effectiveTotal),
+        label: hasPromo ? 'Total' : 'Deposit total',
+        value: moneyWithCents(deposit),
         buttonLabel: 'Continue to payment',
         onPressed: _continue,
       ),
       children: [
         WhiteCard(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF4A4640),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Icon(
-                      Icons.photo_camera_outlined,
-                      color: Colors.white38,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.customerTitle,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            color: DesignTokens.cardText,
-                          ),
-                        ),
-                        Text(
-                          '${formatHours(p.durationHours)} hours$extra',
-                          style: const TextStyle(color: mutedText),
-                        ),
-                        if (widget.style != null)
-                          Text(
-                            widget.style!,
-                            style: const TextStyle(color: mutedText),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+              Text(
+                p.customerTitle,
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(color: DesignTokens.cardText),
               ),
+              Text(
+                '${formatHours(p.durationHours)} hours$extra',
+                style: const TextStyle(color: mutedText),
+              ),
+              if (widget.style != null)
+                Text(widget.style!, style: const TextStyle(color: mutedText)),
               const Divider(height: 24, color: Color(0xFFE0E0E0)),
               KeyValueRow(label: 'Date', value: '${dayLabel(w)} ${w.year}'),
               KeyValueRow(label: 'Time', value: timeLabel(w)),
@@ -169,19 +144,49 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
             children: [
               Text(
                 'Price breakdown',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: DesignTokens.cardText,
-                ),
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(color: DesignTokens.cardText),
               ),
               const SizedBox(height: 6),
-              KeyValueRow(
-                label: p.customerTitle,
-                value: moneyWithCents(p.price),
-              ),
-              if (hasPromo)
+              if (hasPromo) ...[
+                KeyValueRow(
+                  label: p.customerTitle,
+                  value: moneyWithCents(p.price),
+                ),
                 KeyValueRow(
                   label: 'Promo (${activeOffer.name})',
                   value: '-${moneyWithCents(p.price - effectiveTotal)}',
+                ),
+              ],
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Total', style: TextStyle(color: mutedText)),
+                    Text(
+                      moneyWithCents(effectiveTotal),
+                      style: const TextStyle(color: mutedText),
+                    ),
+                  ],
+                ),
+              ),
+              if (!hasPromo)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Balance to pay',
+                        style: TextStyle(color: mutedText),
+                      ),
+                      Text(
+                        moneyWithCents(balanceToPay),
+                        style: const TextStyle(color: mutedText),
+                      ),
+                    ],
+                  ),
                 ),
               const Divider(height: 20, color: Color(0xFFE0E0E0)),
               Text(

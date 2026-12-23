@@ -148,10 +148,6 @@ class CustomerBookingResultScreen extends StatelessWidget {
                               value: moneyWithCents(p.amount),
                               big: true,
                             ),
-                            if (!(bookingStatus ==
-                                    CustomerStatus.pendingVerification &&
-                                p.status == PaymentStatus.pendingVerification))
-                              PaymentChip(status: p.status),
                             if (p.receiptBytes != null ||
                                 p.receiptStoragePath != null ||
                                 p.receiptFileName != null) ...[

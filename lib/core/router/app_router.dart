@@ -353,7 +353,7 @@ GoRouter createAppRouter(
             state.uri.queryParameters['date'] ?? '',
           ),
           hideBookings: !auth.isSignedIn,
-          onSeeDetails: (ref) => context.go('/customer/bookings/$ref'),
+          onSeeDetails: (ref) => context.push('/customer/bookings/$ref'),
         ),
       ),
       GoRoute(
@@ -521,7 +521,7 @@ GoRouter createAppRouter(
                 context.go('/customer/bookings/$ref/reupload${stageQuery()}'),
             onSwitchToCash: () =>
                 context.go('/customer/bookings/$ref/cash${stageQuery()}'),
-            onPayBalance: () => context.go('/customer/bookings/$ref/balance'),
+            onPayBalance: () => context.push('/customer/bookings/$ref/balance'),
           );
         },
       ),

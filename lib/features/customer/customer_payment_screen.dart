@@ -303,16 +303,40 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
       stepper: widget.firstStepLabel == null
           ? null
           : CheckoutStepper(current: 3, firstLabel: widget.firstStepLabel!),
-      bottom: CustomerBottomBar(
-        label: _isBalance
-            ? (_isQr ? 'Balance' : 'Pay at the studio')
-            : (_isQr ? 'Total' : 'Pay within 24 hrs'),
-        value: moneyWithCents(
-          _isBalance ? widget.amount : (_isQr ? widget.total : widget.amount),
+      bottom: SafeArea(
+        top: false,
+        child: Container(
+          color: DesignTokens.background,
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+          child: SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: FilledButton(
+              onPressed: _isSubmitting ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+                shape: const StadiumBorder(),
+              ),
+              child: _isSubmitting
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: DesignTokens.cardText,
+                      ),
+                    )
+                  : Text(
+                      widget.completeLabel,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+            ),
+          ),
         ),
-        buttonLabel: widget.completeLabel,
-        isLoading: _isSubmitting,
-        onPressed: _isSubmitting ? null : _submit,
       ),
 
       children: [
