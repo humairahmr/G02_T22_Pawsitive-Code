@@ -175,7 +175,78 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isSignedIn()
         && request.resource.data.keys()
-             .hasOnly(['bookingRef', 'packageId', 'rating', 'review', 'createdAt'])
+            match /reviews/{id} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.keys()
+             .hasOnly([
+               'bookingRef',
+               'packageId',
+               'rating',
+               'averageRating',
+               'ratings',
+               'photoCount',
+               'review',
+               'createdAt',
+             ])
+        && request.resource.data.bookingRef == id
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && (!('averageRating' in request.resource.data)
+            || (request.resource.data.averageRating is number
+                && request.resource.data.averageRating >= 1
+                && request.resource.data.averageRating <= 5))
+        && (!('ratings' in request.resource.data)
+            || (request.resource.data.ratings is map
+                && request.resource.data.ratings.keys().hasAll([
+                  'photography',
+                  'professionalism',
+                  'valueForMoney',
+                  'photoEditing',
+                ])
+                && request.resource.data.ratings.keys().hasOnly([
+                  'photography',
+                  'professionalism',
+                  'valueForMoney',
+                  'photoEditing',
+                ])
+                && request.resource.data.ratings.photography is int
+                && request.resource.data.ratings.photography >= 1
+                && request.resource.data.ratings.photography <= 5
+                && request.resource.data.ratings.professionalism is int
+                && request.resource.data.ratings.professionalism >= 1
+                && request.resource.data.ratings.professionalism <= 5
+                && request.resource.data.ratings.valueForMoney is int
+                && request.resource.data.ratings.valueForMoney >= 1
+                && request.resource.data.ratings.valueForMoney <= 5
+                && request.resource.data.ratings.photoEditing is int
+                && request.resource.data.ratings.photoEditing >= 1
+                && request.resource.data.ratings.photoEditing <= 5))
+        && (!('photoCount' in request.resource.data)
+            || (request.resource.data.photoCount is int
+                && request.resource.data.photoCount >= 0
+                && request.resource.data.photoCount <= 3))
+        && request.resource.data.get('review', '') is string
+        && request.resource.data.get('review', '').size() <= 1000
+        && get(/databases/$(database)/documents/bookings/$(id)).data.customerUid
+             == request.auth.uid;
+      allow update, delete: if isAdmin();
+
+      // Optional review photos, compressed to fit under the 1 MB document limit.
+      match /photos/{index} {
+        allow read: if true;
+        allow create: if isSignedIn()
+          && index in ['0', '1', '2']
+          && request.resource.data.keys().hasOnly(['data', 'contentType'])
+          && request.resource.data.data is bytes
+          && request.resource.data.data.size() <= 950000
+          && request.resource.data.contentType in ['image/jpeg', 'image/png']
+          && get(/databases/$(database)/documents/bookings/$(id)).data.customerUid
+               == request.auth.uid;
+        allow update, delete: if isAdmin();
+      }
+    } .hasOnly(['bookingRef', 'packageId', 'rating', 'review', 'createdAt'])
         && request.resource.data.bookingRef == id
         && request.resource.data.rating is int
         && request.resource.data.rating >= 1

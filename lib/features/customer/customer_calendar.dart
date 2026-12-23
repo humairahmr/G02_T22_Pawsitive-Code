@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/validators.dart';
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/admin_working_hours_screen.dart';
@@ -11,6 +12,7 @@ class CustomerCalendar extends StatefulWidget {
     this.compact = false,
     this.showAvailabilityLegend = false,
     this.disablePastDates = false,
+    this.enforceLeadTime = false,
     this.onDateSelected,
   });
 
@@ -18,6 +20,7 @@ class CustomerCalendar extends StatefulWidget {
   final bool compact;
   final bool showAvailabilityLegend;
   final bool disablePastDates;
+  final bool enforceLeadTime;
   final ValueChanged<DateTime>? onDateSelected;
 
   @override
@@ -216,6 +219,11 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     final today = DateUtils.dateOnly(DateTime.now());
     final dayOnly = DateUtils.dateOnly(date);
     final isPast = widget.disablePastDates && dayOnly.isBefore(today);
+    final isTooSoon =
+        widget.enforceLeadTime &&
+        !isPast &&
+        StudioValidators.isBookingDateTooSoon(dayOnly, now: today);
+    final isDisabled = isPast || isTooSoon;
     final isSelected = DateUtils.isSameDay(dayOnly, _selectedDate);
     final isToday = DateUtils.isSameDay(dayOnly, today);
     final isClosedWeekday =
@@ -224,26 +232,28 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     // Only "Fully booked" when no time is left, not when one session is
     // already booked that day.
     final isBusy =
-        !isPast && !isBlocked && !studioRepository.hasOpenSlot(dayOnly);
-    final isClosedOrBooked = !isPast && (isBlocked || isBusy);
-    final isUnavailable = isPast || isClosedOrBooked;
+        !isDisabled && !isBlocked && !studioRepository.hasOpenSlot(dayOnly);
+    final isClosedOrBooked = !isDisabled && (isBlocked || isBusy);
+    final isUnavailable = isDisabled || isClosedOrBooked;
     final reason = isPast
         ? 'Past date'
+        : isTooSoon
+        ? StudioValidators.bookingLeadTimeMessage
         : isBlocked
         ? 'Studio closed'
         : 'Fully booked';
 
     final backgroundColor = isClosedOrBooked
         ? const Color(0xFFE0E0E0)
-        : isSelected && !isPast
+        : isSelected && !isDisabled
         ? DesignTokens.studioYellow
         : Colors.transparent;
     final foregroundColor = isClosedOrBooked
         ? const Color(0xFF595959)
-        : isPast
+        : isDisabled
         ? const Color(0xFF757575)
         : DesignTokens.cardText;
-    final border = isSelected && !isPast
+    final border = isSelected && !isDisabled
         ? null
         : isToday
         ? Border.all(color: DesignTokens.studioYellow, width: 2)
@@ -252,12 +262,14 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
     return Center(
       child: Semantics(
         button: true,
-        selected: isSelected && !isPast,
+        selected: isSelected && !isDisabled,
         label:
             '${_months[dayOnly.month - 1]} ${dayOnly.day}, ${dayOnly.year}'
             '${isUnavailable ? ', $reason' : ', Available'}',
         child: InkWell(
-          onTap: isUnavailable
+          onTap: isTooSoon
+              ? () => _showLeadTimePopup(context)
+              : isUnavailable
               ? () {
                   ScaffoldMessenger.of(context)
                     ..hideCurrentSnackBar()
@@ -279,7 +291,7 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: foregroundColor,
                 fontSize: 14,
-                fontWeight: (isSelected && !isPast) || isToday
+                fontWeight: (isSelected && !isDisabled) || isToday
                     ? FontWeight.bold
                     : FontWeight.normal,
               ),
@@ -305,6 +317,22 @@ class _CustomerCalendarState extends State<CustomerCalendar> {
       _selectedDate = dayOnly;
     });
     widget.onDateSelected?.call(dayOnly);
+  }
+
+  void _showLeadTimePopup(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Booking date unavailable'),
+        content: const Text(StudioValidators.bookingLeadTimeMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Okay'),
+          ),
+        ],
+      ),
+    );
   }
 }
 

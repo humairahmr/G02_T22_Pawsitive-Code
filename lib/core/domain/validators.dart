@@ -137,12 +137,38 @@ abstract final class StudioValidators {
     return null;
   }
 
+  static const int minBookingLeadDays = 7;
+
+  static const String bookingLeadTimeMessage =
+      'Full payment needs to be made a week before the actual date. '
+      'Sorry for the inconvenience.';
+
+  static DateTime earliestBookingDate({DateTime? now}) {
+    final current = now ?? DateTime.now();
+    return DateTime(
+      current.year,
+      current.month,
+      current.day + minBookingLeadDays,
+    );
+  }
+
+  static bool isBookingDateTooSoon(DateTime date, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final todayStart = DateTime(current.year, current.month, current.day);
+    final selectedDay = DateTime(date.year, date.month, date.day);
+    return !selectedDay.isBefore(todayStart) &&
+        selectedDay.isBefore(earliestBookingDate(now: current));
+  }
+
   static String? validateBookingDate(DateTime date, {DateTime? now}) {
     final current = now ?? DateTime.now();
     final todayStart = DateTime(current.year, current.month, current.day);
     final selectedDay = DateTime(date.year, date.month, date.day);
     if (selectedDay.isBefore(todayStart)) {
       return 'Please choose today or a future date.';
+    }
+    if (selectedDay.isBefore(earliestBookingDate(now: current))) {
+      return bookingLeadTimeMessage;
     }
     return null;
   }
