@@ -448,7 +448,7 @@ void main() {
     );
     expect(find.text('Balance'), findsOneWidget);
     await _scrollToBottom(tester);
-    await tester.tap(find.text('View deposit receipt'));
+    await tester.tap(find.text('View uploaded receipt'));
     await tester.pumpAndSettle();
     expect(find.text('approved.png'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);

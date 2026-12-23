@@ -42,13 +42,17 @@ class CustomerBookingResultScreen extends StatelessWidget {
         }
         final p = admin.paymentFor(stage);
         final bookingStatus = customerStatus(admin);
+        final isBalance = stage == PaymentStage.balance;
         final title = switch (bookingStatus) {
           CustomerStatus.confirmed => 'Booking confirmed',
-          CustomerStatus.pendingVerification => 'Booking submitted',
-          CustomerStatus.paymentDue => 'Booking reserved',
+          CustomerStatus.pendingVerification =>
+            isBalance ? 'Payment submitted' : 'Booking submitted',
+          CustomerStatus.paymentDue =>
+            isBalance ? 'Payment submitted' : 'Booking reserved',
           CustomerStatus.rejected => 'Payment needs attention',
           CustomerStatus.cancelled => 'Booking cancelled',
         };
+
         final icon = switch (bookingStatus) {
           CustomerStatus.confirmed => Icons.check_circle_outline,
           CustomerStatus.pendingVerification => Icons.schedule,

@@ -344,9 +344,20 @@ class MyBookingStore extends ChangeNotifier {
   }) {
     final booking = payments.byRef(ref);
     if (booking == null) return;
-    if (stage == PaymentStage.balance && !booking.canPayBalance) {
-      throw const DomainRuleException('Balance payment is unavailable.');
+    if (stage == PaymentStage.balance) {
+      final canSubmitBalance =
+          booking.canPayBalance ||
+          (!booking.balanceLocked &&
+              !booking.requiresFullPayment &&
+              !booking.isCompleted &&
+              booking.requiredSen(PaymentStage.balance) > 0 &&
+              (booking.balance.status == PaymentStatus.unpaid ||
+                  booking.balance.status == PaymentStatus.rejected));
+      if (!canSubmitBalance) {
+        throw const DomainRuleException('Balance payment is unavailable.');
+      }
     }
+
     final previous = booking.paymentFor(stage);
     final now = DateTime.now();
     final updated = PaymentReview(
