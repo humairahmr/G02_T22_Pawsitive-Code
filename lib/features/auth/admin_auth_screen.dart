@@ -51,6 +51,15 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF1A1A1A),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => popOrGo(context, '/'),
+        ),
+      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -69,15 +78,10 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Align(
-                        alignment: Alignment.centerLeft,
-                        child: AppBackButton(fallbackLocation: '/'),
-                      ),
-                      const SizedBox(height: 12),
                       Text(
                         'Studio Admin',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.displayLarge,
+                        style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 36),
                       Image.asset(
@@ -152,9 +156,7 @@ class _AdminAuthScreenState extends State<AdminAuthScreen> {
                               : Text(
                                   'Login',
                                   style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                      ?.copyWith(fontWeight: FontWeight.bold),
                                 ),
                         ),
                       ),
