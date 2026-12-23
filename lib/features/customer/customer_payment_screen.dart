@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repositories.dart';
 import '../../core/state/studio_repository.dart';
 import '../../theme/design_tokens.dart';
@@ -175,6 +176,10 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
             ),
           ),
         );
+      }
+    } on DomainRuleException catch (error) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(error.message)));
       }
     } on StudioPersistenceException catch (error) {
       if (messenger.mounted) {

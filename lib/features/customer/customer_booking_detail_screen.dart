@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
@@ -7,10 +8,10 @@ import '../../theme/design_tokens.dart';
 import '../admin/models/admin_booking.dart';
 import '../admin/models/payment_review.dart';
 import 'booking_feedback.dart';
-import 'customer_rejected_booking_details.dart';
 import 'customer_widgets.dart';
 import 'models/my_booking.dart';
 import 'shoot.dart';
+import 'customer_rejected_booking_details.dart';
 
 class CustomerBookingDetailScreen extends StatelessWidget {
   const CustomerBookingDetailScreen({
@@ -22,6 +23,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
     this.onSwitchToCash,
     this.onPayBalance,
     this.onCancel,
+    this.onContactStudio,
     this.receiptPdfDocumentLoader,
   });
 
@@ -32,9 +34,27 @@ class CustomerBookingDetailScreen extends StatelessWidget {
   final VoidCallback? onSwitchToCash;
   final VoidCallback? onPayBalance;
   final VoidCallback? onCancel;
+  final VoidCallback? onContactStudio;
   final CustomerReceiptPdfLoader? receiptPdfDocumentLoader;
 
   MyBookingStore get _store => store ?? studioRepository.customerBookings;
+
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   bool _hasReceipt(PaymentReview payment) =>
       payment.receiptBytes != null ||
@@ -70,8 +90,6 @@ class CustomerBookingDetailScreen extends StatelessWidget {
     return 'Due ${dayLabel(due)} ${due.year} · 1 week before your shoot';
   }
 
-  /// Tells the customer who cancelled the booking and, if the studio did,
-  /// the reason they gave.
   static String _cancelledText(PaymentReview payment) {
     const released =
         'This booking has been cancelled and the date has been released.';
@@ -115,7 +133,9 @@ class CustomerBookingDetailScreen extends StatelessWidget {
         latest.current.stage != admin.current.stage ||
         latest.current.status != admin.current.status) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Booking changed. Check the latest status.')),
+        const SnackBar(
+          content: Text('Booking changed. Check the latest status.'),
+        ),
       );
       return;
     }
@@ -179,183 +199,315 @@ class CustomerBookingDetailScreen extends StatelessWidget {
         }
         final depositDueText = _depositDueText(admin);
         final balanceDueText = _balanceDueText(admin);
-        final depositCashDueAt = admin.depositCashDueAt;
         final balanceDueAt = admin.balanceDueAt;
-        final canCancel =
-            status != CustomerStatus.cancelled &&
-            status != CustomerStatus.confirmed &&
-            !admin.isCompleted;
+        final isCancelled = status == CustomerStatus.cancelled;
+        final isRejected = status == CustomerStatus.rejected;
+        final isConfirmed = status == CustomerStatus.confirmed;
+        final isPending = status == CustomerStatus.pendingVerification;
+        final isCashUnpaid =
+            admin.deposit.method == PaymentMethod.cash &&
+            admin.deposit.status == PaymentStatus.unpaid &&
+            status == CustomerStatus.paymentDue;
 
         return CustomerPage(
           title: 'Booking details',
           fallbackLocation: '/customer/home',
           children: [
-            if (admin.deposit.method == PaymentMethod.cash &&
-                admin.deposit.status == PaymentStatus.unpaid &&
-                status == CustomerStatus.paymentDue) ...[
-              NoteBox(
-                text: depositCashDueAt == null
-                    ? 'Deposit is only marked Paid after the admin receives your cash payment within 24 hours.'
-                    : 'Deposit is only marked Paid after the admin receives your cash payment. Please pay by ${_dateTimeLabel(depositCashDueAt)}.',
+            // Header: Booking ref + status pill
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Booking ref',
+                        style: TextStyle(color: Colors.white60, fontSize: 12),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        mine.ref,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (status != CustomerStatus.paymentDue)
+                  Flexible(
+                    child: CustomerStatusPill(
+                      status: status,
+                      completed: admin.isCompleted,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            if (isRejected) ...[
+              const SizedBox(height: 10),
+              const _InlineInfoBanner(
+                text: 'Reupload your receipt in 24 hours',
               ),
-              const SizedBox(height: 16),
             ],
+
+            // Summary card with yellow date badge + map preview
             WhiteCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: DesignTokens.studioYellow,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              _months[mine.when.month - 1],
+                              style: const TextStyle(
+                                color: DesignTokens.cardText,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${mine.when.day}',
+                              style: const TextStyle(
+                                color: DesignTokens.cardText,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                height: 1.0,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              customerPackageTitle(admin.packageName),
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(color: DesignTokens.cardText),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${_weekdays[mine.when.weekday - 1]} · ${timeLabel(mine.when)}',
+                              style: const TextStyle(
+                                color: mutedText,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    height: 110,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAE8E1),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Center(
+                      child: Icon(
+                        Icons.location_on_outlined,
+                        size: 36,
+                        color: DesignTokens.cardText,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Text(
-                    customerPackageTitle(admin.packageName),
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    mine.location.trim().isNotEmpty
+                        ? mine.location
+                        : 'Studio location',
+                    style: const TextStyle(
                       color: DesignTokens.cardText,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  KeyValueRow(label: 'Booking ref', value: mine.ref),
-                  KeyValueRow(
-                    label: 'Date',
-                    value: '${dayLabel(mine.when)} ${mine.when.year}',
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Exact spot is confirmed by the studio 1 day before.',
+                    style: TextStyle(color: mutedText, fontSize: 12),
                   ),
-                  KeyValueRow(label: 'Time', value: timeLabel(mine.when)),
-                  if (mine.location.trim().isNotEmpty)
-                    KeyValueRow(label: 'Location', value: mine.location),
-                  if (mine.locationLatitude != null &&
-                      mine.locationLongitude != null)
-                    KeyValueRow(
-                      label: 'Pinned coordinates',
-                      value:
-                          '${mine.locationLatitude!.toStringAsFixed(5)}, ${mine.locationLongitude!.toStringAsFixed(5)}',
-                    ),
-                  if (mine.note != null && mine.note!.isNotEmpty)
+                  if (mine.note != null && mine.note!.isNotEmpty) ...[
+                    const Divider(height: 20, color: Color(0xFFE0E0E0)),
                     KeyValueRow(label: 'Special request', value: mine.note!),
-                  KeyValueRow(label: 'Total', value: formatRm(admin.total)),
-                  if (status != CustomerStatus.paymentDue) ...[
-                    const SizedBox(height: 8),
-                    CustomerStatusPill(
-                      status: status,
-                      completed: admin.isCompleted,
-                    ),
                   ],
                 ],
               ),
             ),
             const SizedBox(height: 16),
+
+            // Payment card
             WhiteCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Payment details',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: DesignTokens.cardText,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (status == CustomerStatus.confirmed) ...[
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Center(
+                  if (isConfirmed) ...[
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: admin.requiresFullPayment ? 16 : 28,
+                      ),
+                      child: const Center(
                         child: Column(
                           children: [
                             Icon(
                               Icons.check_circle_outline,
-                              size: 48,
-                              color: DesignTokens.confirmedGreen,
+                              size: 64,
+                              color: Color(0xFF9E9E9E),
                             ),
-                            SizedBox(height: 8),
+                            SizedBox(height: 14),
                             Text(
                               "You've completed your full payment",
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: mutedText, fontSize: 16),
+                              style: TextStyle(color: mutedText, fontSize: 15),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    KeyValueRow(label: 'Method', value: payment.methodLabel),
-                    const SizedBox(height: 6),
-                    PaymentChip(status: payment.status),
+                    if (admin.requiresFullPayment &&
+                        payment.method == PaymentMethod.qrCode) ...[
+                      KeyValueRow(label: 'Method', value: payment.methodLabel),
+                      const SizedBox(height: 6),
+                      PaymentChip(status: payment.status),
+                      if (_hasReceipt(payment)) ...[
+                        const SizedBox(height: 6),
+                        _ReceiptRow(
+                          label: 'View uploaded receipt',
+                          tint: mutedText,
+                          onTap: () => showCustomerReceiptPreview(
+                            context,
+                            payment,
+                            pdfDocumentLoader: receiptPdfDocumentLoader,
+                          ),
+                        ),
+                      ],
+                    ],
                   ] else ...[
-                    KeyValueRow(
+                    Text(
+                      'Payment',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(color: DesignTokens.cardText),
+                    ),
+                    const SizedBox(height: 12),
+                    _PaymentLineRow(
                       label: admin.deposit.stageLabel,
-                      value: formatRm(admin.deposit.amount),
+                      amount: formatRm(admin.deposit.amount),
+                      color: isRejected
+                          ? customerRed
+                          : admin.deposit.status == PaymentStatus.paid
+                          ? DesignTokens.confirmedGreen
+                          : DesignTokens.cardText,
+                      subtitle: depositDueText,
+                      status:
+                          isRejected ||
+                              admin.deposit.status == PaymentStatus.unpaid
+                          ? admin.deposit.status
+                          : null,
                     ),
-                    KeyValueRow(
-                      label: 'Method',
-                      value: admin.deposit.methodLabel,
-                    ),
-                    const SizedBox(height: 6),
-                    _PaymentStatusLine(admin.deposit.status, depositDueText),
+                    if (_hasReceipt(admin.deposit)) ...[
+                      const SizedBox(height: 6),
+                      _ReceiptRow(
+                        label: 'View uploaded receipt',
+                        tint: isRejected ? customerRed : mutedText,
+                        onTap: () => showCustomerReceiptPreview(
+                          context,
+                          admin.deposit,
+                          pdfDocumentLoader: receiptPdfDocumentLoader,
+                        ),
+                      ),
+                    ],
+                    if (isRejected) ...[
+                      const SizedBox(height: 10),
+                      const _InlineInfoBanner(
+                        text: 'Reupload your receipt in 24 hours',
+                      ),
+                    ] else if (isCashUnpaid) ...[
+                      const SizedBox(height: 10),
+                      const _InlineInfoBanner(
+                        text: 'Deposit will only be marked Paid after the admin receives your cash payment.',
+                      ),
+                    ],
+                    const Divider(height: 24, color: Color(0xFFE0E0E0)),
                     if (!admin.requiresFullPayment &&
                         admin.deposit.status != PaymentStatus.cancelled) ...[
-                      const Divider(height: 24, color: Color(0xFFE0E0E0)),
-                      KeyValueRow(
+                      _PaymentLineRow(
                         label: admin.balance.stageLabel,
-                        value: formatRm(admin.balance.amount),
+                        amount: formatRm(admin.balance.amount),
+                        color: admin.balance.status == PaymentStatus.paid
+                            ? DesignTokens.confirmedGreen
+                            : isPending || isRejected
+                            ? mutedText
+                            : DesignTokens.cardText,
+                        subtitle: balanceDueText,
+                        status:
+                            status == CustomerStatus.paymentDue &&
+                                !isCashUnpaid &&
+                                admin.balance.status == PaymentStatus.unpaid
+                            ? admin.balance.status
+                            : null,
                       ),
-                      if (admin.balance.status != PaymentStatus.unpaid)
-                        KeyValueRow(
-                          label: 'Method',
-                          value: admin.balance.methodLabel,
+                      if ((isRejected || isPending) &&
+                          payment.stage != PaymentStage.deposit &&
+                          _hasReceipt(payment)) ...[
+                        const SizedBox(height: 6),
+                        _ReceiptRow(
+                          label: 'View uploaded receipt',
+                          tint: isRejected ? customerRed : mutedText,
+                          onTap: () => showCustomerReceiptPreview(
+                            context,
+                            payment,
+                            pdfDocumentLoader: receiptPdfDocumentLoader,
+                          ),
                         ),
-                      const SizedBox(height: 6),
-                      _PaymentStatusLine(admin.balance.status, balanceDueText),
+                      ],
+                    ] else ...[
+                      _PaymentLineRow(
+                        label: 'Full payment',
+                        amount: formatRm(admin.total),
+                        color: mutedText,
+                      ),
+                    ],
+                    if (isPending) ...[
+                      const SizedBox(height: 12),
+                      const _InlineInfoBanner(
+                        text: 'Payment verification may take a while. Thank you for your patience.',
+                      ),
+                    ] else if (admin.deposit.status == PaymentStatus.paid &&
+                        admin.balance.status == PaymentStatus.unpaid &&
+                        !admin.requiresFullPayment) ...[
+                      const SizedBox(height: 12),
+                      _InlineInfoBanner(
+                        text: balanceDueAt == null
+                            ? 'Pay ${formatRm(admin.balance.amount)} at least 1 week before your session.'
+                            : 'Pay ${formatRm(admin.balance.amount)} by ${dayLabel(balanceDueAt)} ${balanceDueAt.year}, 1 week before your session.',
+                      ),
+                    ] else if (isCancelled) ...[
+                      const SizedBox(height: 12),
+                      _InlineInfoBanner(text: _cancelledText(payment)),
                     ],
                   ],
-                  if (status == CustomerStatus.pendingVerification) ...[
-                    const SizedBox(height: 12),
-                    const NoteBox(
-                      text: 'Payment verification may take a while. Thank you for your patience.',
-                    ),
-                  ] else if (admin.deposit.status == PaymentStatus.paid &&
-                      admin.balance.status == PaymentStatus.unpaid &&
-                      !admin.requiresFullPayment) ...[
-                    const SizedBox(height: 12),
-                    NoteBox(
-                      text: balanceDueAt == null
-                          ? 'Pay ${formatRm(admin.balance.amount)} at least 1 week before your session.'
-                          : 'Pay ${formatRm(admin.balance.amount)} by ${dayLabel(balanceDueAt)} ${balanceDueAt.year}, 1 week before your session.',
-                    ),
-                  ] else if (status == CustomerStatus.cancelled) ...[
-                    const SizedBox(height: 12),
-                    NoteBox(
-                      text: _cancelledText(payment),
-                      color: const Color(0xFFEEEEEE),
-                      textColor: DesignTokens.cardText,
-                    ),
-                  ],
-                  if (_hasReceipt(payment)) ...[
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => showCustomerReceiptPreview(
-                        context,
-                        payment,
-                        pdfDocumentLoader: receiptPdfDocumentLoader,
-                      ),
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: const Text('View uploaded receipt'),
-                    ),
-                  ],
-                  if (payment.stage != PaymentStage.deposit &&
-                      _hasReceipt(admin.deposit)) ...[
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => showCustomerReceiptPreview(
-                        context,
-                        admin.deposit,
-                        pdfDocumentLoader: receiptPdfDocumentLoader,
-                      ),
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: const Text('View deposit receipt'),
-                    ),
-                  ],
-                  if (admin.canPayBalance && onPayBalance != null)
-                    _ActionButton(
-                      label: 'Pay balance',
-                      backgroundColor: DesignTokens.confirmedGreen,
-                      foregroundColor: Colors.white,
-                      onPressed: onPayBalance!,
-                    ),
                   if (admin.isCompleted)
                     BookingFeedback(
                       key: ValueKey(bookingRef),
@@ -363,15 +515,86 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                       bookingRef: bookingRef,
                       firestore: firestore ?? FirebaseFirestore.instance,
                     ),
-                  if (canCancel)
-                    _ActionButton(
-                      label: 'Cancel booking',
-                      backgroundColor: customerRed,
-                      foregroundColor: Colors.white,
-                      onPressed: () =>
-                          _confirmAndCancel(context, bookings, mine, admin),
-                    ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Primary actions
+            if (isRejected) ...[
+              if (onReupload != null)
+                _FullWidthButton(
+                  label: 'Re-upload receipt',
+                  backgroundColor: DesignTokens.studioYellow,
+                  foregroundColor: DesignTokens.cardText,
+                  onPressed: onReupload!,
+                ),
+              if (onSwitchToCash != null) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: OutlinedButton(
+                    onPressed: onSwitchToCash,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white38),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Switch to cash payment',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ] else if (admin.canPayBalance ||
+                (admin.deposit.status == PaymentStatus.paid &&
+                    admin.balance.status == PaymentStatus.unpaid &&
+                    !admin.requiresFullPayment &&
+                    !isCancelled)) ...[
+              _FullWidthButton(
+                label: 'Pay balance now',
+                backgroundColor: DesignTokens.confirmedGreen,
+                foregroundColor: Colors.white,
+                onPressed:
+                    onPayBalance ??
+                    () =>
+                        context.push('/customer/bookings/${mine.ref}/balance'),
+              ),
+            ],
+
+            // Cancel booking — hidden once cancelled or confirmed
+            if (!isCancelled && !isConfirmed) ...[
+              const SizedBox(height: 10),
+              _FullWidthButton(
+                label: 'Cancel booking',
+                backgroundColor: customerRed,
+                foregroundColor: Colors.white,
+                onPressed: () =>
+                    _confirmAndCancel(context, bookings, mine, admin),
+              ),
+            ],
+
+            // Contact studio
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton.icon(
+                onPressed: onContactStudio ?? () {},
+                icon: const Icon(
+                  Icons.chat_bubble_outline,
+                  color: DesignTokens.studioYellow,
+                  size: 18,
+                ),
+                label: const Text(
+                  'Contact studio',
+                  style: TextStyle(
+                    color: DesignTokens.studioYellow,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ),
           ],
@@ -381,57 +604,156 @@ class CustomerBookingDetailScreen extends StatelessWidget {
   }
 }
 
-class _PaymentStatusLine extends StatelessWidget {
-  const _PaymentStatusLine(this.status, this.deadline);
+class _InlineInfoBanner extends StatelessWidget {
+  const _InlineInfoBanner({required this.text});
 
-  final PaymentStatus status;
-  final String? deadline;
+  final String text;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 12,
-    runSpacing: 6,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      PaymentChip(status: status),
-      if (deadline != null)
-        Text(
-          deadline!,
-          style: const TextStyle(color: Color(0xFF595959), fontSize: 14),
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF6CC),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.info_outline, size: 16, color: DesignTokens.cardText),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(color: DesignTokens.cardText, fontSize: 12),
+          ),
         ),
+      ],
+    ),
+  );
+}
+
+class _PaymentLineRow extends StatelessWidget {
+  const _PaymentLineRow({
+    required this.label,
+    required this.amount,
+    required this.color,
+    this.subtitle,
+    this.status,
+  });
+
+  final String label;
+  final String amount;
+  final Color color;
+  final String? subtitle;
+  final PaymentStatus? status;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            amount,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+        ],
+      ),
+      if (subtitle != null || status != null) ...[
+        const SizedBox(height: 4),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            if (status != null) PaymentChip(status: status!),
+            if (subtitle != null && subtitle!.isNotEmpty)
+              Text(
+                subtitle!,
+                style: const TextStyle(color: mutedText, fontSize: 12),
+              ),
+          ],
+        ),
+      ],
     ],
   );
 }
 
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
+class _ReceiptRow extends StatelessWidget {
+  const _ReceiptRow({
     required this.label,
-    required this.onPressed,
-    this.backgroundColor,
-    this.foregroundColor,
+    required this.tint,
+    required this.onTap,
   });
 
   final String label;
-  final VoidCallback onPressed;
-  final Color? backgroundColor;
-  final Color? foregroundColor;
+  final Color tint;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: SizedBox(
-      width: double.infinity,
-      child: backgroundColor == null
-          ? OutlinedButton(onPressed: onPressed, child: Text(label))
-          : FilledButton(
-              onPressed: onPressed,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 48),
-                backgroundColor: backgroundColor,
-                foregroundColor: foregroundColor ?? Colors.white,
-              ),
-              child: Text(label),
-            ),
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(8),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(Icons.download_outlined, size: 18, color: tint),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(label, style: TextStyle(color: tint, fontSize: 13)),
+          ),
+          Icon(Icons.chevron_right, size: 18, color: tint),
+        ],
+      ),
+    ),
+  );
+}
+
+class _FullWidthButton extends StatelessWidget {
+  const _FullWidthButton({
+    required this.label,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    height: 52,
+    child: FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: backgroundColor,
+        foregroundColor: foregroundColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+      ),
     ),
   );
 }

@@ -566,8 +566,16 @@ GoRouter createAppRouter(
                   booking.customerUid != auth.uid)) {
             return '/customer/home';
           }
+          final eligible =
+              booking.canPayBalance ||
+              (!booking.balanceLocked &&
+                  !booking.requiresFullPayment &&
+                  !booking.isCompleted &&
+                  booking.requiredSen(PaymentStage.balance) > 0 &&
+                  (booking.balance.status == PaymentStatus.unpaid ||
+                      booking.balance.status == PaymentStatus.rejected));
           if (studioRepository.customerBookings.paymentsOf(ref) == null ||
-              !booking.canPayBalance) {
+              !eligible) {
             return '/customer/bookings/$ref';
           }
           return null;
@@ -575,7 +583,12 @@ GoRouter createAppRouter(
         path: '/customer/bookings/:ref/balance',
         builder: (context, state) {
           final ref = state.pathParameters['ref']!;
-          final payments = studioRepository.customerBookings.paymentsOf(ref)!;
+          final payments = studioRepository.customerBookings.paymentsOf(ref);
+          if (payments == null) {
+            return const Scaffold(
+              body: Center(child: Text('Booking not found')),
+            );
+          }
           final amount = payments.requiredSen(PaymentStage.balance) / 100;
           return CustomerPaymentScreen(
             title: 'Balance payment',
@@ -583,7 +596,7 @@ GoRouter createAppRouter(
             amount: amount,
             total: amount,
             completeLabel: 'Complete payment',
-            onComplete: (method, {receiptBytes, receiptFileName}) {
+            onComplete: (method, {receiptBytes, receiptFileName}) async {
               studioRepository.customerBookings.submitPayment(
                 ref,
                 PaymentStage.balance,
@@ -591,7 +604,9 @@ GoRouter createAppRouter(
                 receiptBytes: receiptBytes,
                 receiptFileName: receiptFileName,
               );
-              context.go('/customer/checkout/done?ref=$ref&stage=balance');
+              if (context.mounted) {
+                context.go('/customer/checkout/done?ref=$ref&stage=balance');
+              }
               return null;
             },
           );
