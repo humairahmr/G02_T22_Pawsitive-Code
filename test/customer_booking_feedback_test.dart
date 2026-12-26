@@ -1,6 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:pbs_pawsitivecode/core/auth/customer_session.dart';
+import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
+import 'package:pbs_pawsitivecode/features/customer/customer_calendar_screen.dart';
+import 'package:pbs_pawsitivecode/features/customer/customer_profile_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
@@ -9,6 +13,70 @@ import 'package:pbs_pawsitivecode/features/customer/models/my_booking.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 
 void main() {
+  testWidgets(
+    'QA-23: admin completion updates Calendar and survives reopening History and Details',
+    (tester) async {
+      const ref = 'BBS-261201-001';
+      final when = DateTime.now().subtract(const Duration(days: 2));
+      final store = studioRepository.customerBookings;
+      final previous = store.bookings;
+      final payments = store.payments.bookings;
+      final session = CustomerSession.instance;
+      final wasSignedIn = session.isAuthenticated;
+      final db = FakeFirebaseFirestore();
+      addTearDown(() {
+        store.payments.replaceAll(payments);
+        store.replaceAll(previous);
+        session.isAuthenticated = wasSignedIn;
+      });
+      session.isAuthenticated = true;
+      store.payments.replaceAll([
+        _booking(
+          ref: ref,
+          sessionAt: when,
+          depositStatus: PaymentStatus.paid,
+          balanceStatus: PaymentStatus.paid,
+        ),
+      ]);
+      store.replaceAll([MyBooking(ref: ref, when: when)]);
+      Future<void> open(Widget screen) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(MaterialApp(home: screen));
+        await tester.pumpAndSettle();
+      }
+
+      void expectCompleted() {
+        expect(find.text('Completed'), findsOneWidget);
+        expect(find.text('Confirmed'), findsNothing);
+      }
+
+      Widget calendar() => CustomerCalendarScreen(
+        initialDate: when,
+        store: store,
+        blockedDays: const {},
+      );
+      await open(calendar());
+      expect(find.text('Confirmed'), findsOneWidget);
+      expect(find.text('Completed'), findsNothing);
+      store.payments.completeBooking(ref, DateTime.now());
+      await tester.pumpAndSettle();
+      expectCompleted();
+      await open(calendar());
+      expectCompleted();
+      await open(CustomerProfileScreen(firestore: db));
+      await tester.scrollUntilVisible(find.text('Write review'), 250);
+      expectCompleted();
+      await open(
+        CustomerBookingDetailScreen(
+          bookingRef: ref,
+          store: store,
+          firestore: db,
+        ),
+      );
+      expectCompleted();
+    },
+  );
+
   testWidgets('only admin completion unlocks one review per booking', (
     tester,
   ) async {
@@ -60,12 +128,14 @@ AdminBooking _booking({
   required String ref,
   required PaymentStatus depositStatus,
   required PaymentStatus balanceStatus,
+  DateTime? sessionAt,
   bool fullPayment = false,
   Uint8List? receiptBytes,
   String? receiptFileName,
   String? receiptStoragePath,
 }) => AdminBooking(
   ref: ref,
+  sessionAt: sessionAt,
   customerName: 'Customer',
   packageName: 'Wedding Classic',
   total: 200,

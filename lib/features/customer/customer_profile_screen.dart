@@ -808,6 +808,14 @@ class _CompletedReviewHistoryCardState
                 hasReview ? dateTimeText : '$dateTimeText · Awaiting review',
                 style: const TextStyle(color: Color(0xFF9E9E9E), fontSize: 12),
               ),
+              const SizedBox(height: 8),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: CustomerStatusPill(
+                  status: CustomerStatus.confirmed,
+                  completed: true,
+                ),
+              ),
               if (hasReview) ...[
                 const SizedBox(height: 8),
                 const Text(
