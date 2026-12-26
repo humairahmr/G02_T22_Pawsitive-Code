@@ -4,6 +4,13 @@
 
 A Flutter app for Blackbox Studio, a photography studio in Bintulu, Sarawak. Customers sign up, browse packages and book a session. The studio owner manages bookings, customers and reviews. Built by Group 22 (Pawsitive Code) for TMA3084.
 
+## Supported devices
+
+- Android 7.0 (API 24) or newer, set by `minSdk` in `android/app/build.gradle.kts`.
+- iOS 15.0 or newer, set by `IPHONEOS_DEPLOYMENT_TARGET` in `ios/Runner.xcodeproj/project.pbxproj`.
+
+These are the lowest versions the Firebase plugins (Auth, Firestore, Storage, AI Logic, App Check) support, so the older targets in the first SRS draft (API 21, iOS 12) can't be met. `test/platform_minimums_test.dart` fails if either setting drifts from these values.
+
 ## Prerequisites
 
 - Flutter SDK (Dart 3.x)
