@@ -86,6 +86,17 @@ enum Shoot {
   final StudioPhoto photo;
   final IconData icon;
 
+  static Shoot? fromLabel(String label) {
+    final key = label.trim().toLowerCase();
+    for (final shoot in values) {
+      if (shoot.title.toLowerCase() == key ||
+          shoot.aliases.split('|').contains(key)) {
+        return shoot;
+      }
+    }
+    return null;
+  }
+
   static Shoot forPackage(StudioPackage p) {
     final name = p.name.toLowerCase();
     for (final service in [

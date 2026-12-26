@@ -45,38 +45,83 @@ void main() {
       );
     });
 
-    test('returns visible package over hidden matching package', () {
-      final store = PackageStore()..replaceAll(const []);
-      store.add(
-        const StudioPackage(
+    test(
+      'never substitutes a different package for a hidden or missing selection',
+      () {
+        final store = PackageStore()..replaceAll(const []);
+        store.add(
+          const StudioPackage(
+            id: 'pkg-hidden',
+            name: 'Hidden Wedding',
+            category: PackageCategory.wedding,
+            price: 1200,
+            durationHours: 2,
+            description: 'Wedding package',
+            included: ['All photos'],
+            visible: false,
+          ),
+        );
+        store.add(
+          const StudioPackage(
+            id: 'pkg-visible',
+            name: 'Visible Graduation',
+            category: PackageCategory.graduation,
+            price: 500,
+            durationHours: 1,
+            description: 'Graduation package',
+            included: ['20 photos'],
+            visible: true,
+          ),
+        );
+        final resolved = resolvePackage(
+          store,
           id: 'pkg-hidden',
-          name: 'Hidden Wedding',
-          category: PackageCategory.wedding,
-          price: 1200,
-          durationHours: 2,
-          description: 'Wedding package',
-          included: ['All photos'],
-          visible: false,
-        ),
-      );
-      store.add(
-        const StudioPackage(
-          id: 'pkg-visible',
-          name: 'Visible Graduation',
-          category: PackageCategory.graduation,
-          price: 500,
-          durationHours: 1,
-          description: 'Graduation package',
-          included: ['20 photos'],
-          visible: true,
-        ),
-      );
-      final resolved = resolvePackage(
-        store,
-        id: 'pkg-hidden',
-        category: 'Wedding',
-      );
-      expect(resolved?.id, 'pkg-visible');
+          category: 'Wedding',
+        );
+        expect(resolved, isNull);
+        expect(resolvePackage(store, category: 'Wedding'), isNull);
+        expect(
+          resolvePackage(store, category: 'Convocation', id: 'removed'),
+          isNull,
+        );
+        expect(
+          resolvePackage(store, category: 'Wedding', id: 'pkg-visible'),
+          isNull,
+        );
+        for (final label in ['Convocation', 'Graduation']) {
+          expect(resolvePackage(store, category: label)?.id, 'pkg-visible');
+        }
+      },
+    );
+
+    test('Event cannot fall back to Wedding even with a wedding ID', () {
+      final store = PackageStore()
+        ..replaceAll(const [
+          StudioPackage(
+            id: 'w',
+            name: 'Wedding Classic',
+            category: PackageCategory.wedding,
+            price: 1200,
+            durationHours: 2,
+            description: 'Wedding',
+            included: [],
+            visible: true,
+          ),
+        ]);
+      store.add(const StudioPackage(
+        price: 500,
+        durationHours: 1,
+        description: 'Convocation',
+        included: [],
+        id: 'grad',
+        name: 'Graduation Day',
+        category: PackageCategory.graduation,
+        visible: false,
+      ));
+      expect(resolvePackage(store, category: 'Convocation'), isNull);
+      expect(resolvePackage(store, category: 'Event'), isNull);
+      expect(resolvePackage(store, id: 'w', category: 'Event'), isNull);
+      expect(resolvePackage(store, category: 'All packages')?.id, 'w');
     });
   });
 

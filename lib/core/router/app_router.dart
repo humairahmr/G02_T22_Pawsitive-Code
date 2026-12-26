@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
@@ -36,7 +36,9 @@ import '../../features/customer/customer_review_screen.dart';
 import '../../features/customer/customer_saved_screen.dart';
 import '../../features/customer/customer_summary_screen.dart';
 import '../../features/customer/models/my_booking.dart';
+import '../../features/customer/shoot.dart' show Shoot;
 import '../auth/auth_state.dart';
+import '../state/studio_repositories.dart' show BookingCreationResult;
 import '../state/studio_repository.dart';
 
 final authState = AuthState();
@@ -333,7 +335,7 @@ GoRouter createAppRouter(
       GoRoute(
         path: '/customer/packages/:id',
         redirect: (context, state) =>
-            packageStore.byId(state.pathParameters['id']!) == null
+            packageStore.byId(state.pathParameters['id']!)?.visible != true
             ? '/customer/explore'
             : null,
         builder: (context, state) {
@@ -341,7 +343,7 @@ GoRouter createAppRouter(
           return CustomerPackageDetailScreen(
             package: p,
             onBook: () => context.go(
-              '/customer/booking?category=${Uri.encodeComponent(p.category.label)}'
+              '/customer/booking?category=${Uri.encodeComponent(Shoot.forPackage(p).title)}'
               '&package=${p.id}',
             ),
           );
@@ -373,27 +375,7 @@ GoRouter createAppRouter(
             category: q['category'],
           );
           if (pkg == null) {
-            return Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'No packages are currently available for booking.',
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: () => context.go('/customer/booking'),
-                        child: const Text('Back to booking'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
+            return _unavailablePackage(context);
           }
           final when = DateTime.parse(q['date']!);
           return CustomerSummaryScreen(
@@ -451,6 +433,14 @@ GoRouter createAppRouter(
               ),
             );
           }
+          bool stillAvailable() =>
+              resolvePackage(
+                packageStore,
+                id: d.package.id,
+                category: Shoot.forPackage(d.package).title,
+              ) !=
+              null;
+          if (!stillAvailable()) return _unavailablePackage(context);
           return CustomerPaymentScreen(
             reference: d.ref,
             amount: d.deposit,
@@ -462,6 +452,12 @@ GoRouter createAppRouter(
             ),
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
             onComplete: (method, {receiptBytes, receiptFileName}) async {
+              if (!stillAvailable()) {
+                return const BookingCreationResult.conflict(
+                  message: 'This package is no longer available. Choose another photoshoot.',
+                  alternatives: [],
+                );
+              }
               final result = await studioRepository.createBookingAtomic(
                 draft: d,
                 method: method,
@@ -665,5 +661,29 @@ GoRouter createAppRouter(
         ],
       ),
     ],
+  );
+}
+
+Widget _unavailablePackage(BuildContext context) {
+  return Scaffold(
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'This package is unavailable. Please choose another photoshoot.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => context.go('/customer/booking'),
+              child: const Text('Back to booking'),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
