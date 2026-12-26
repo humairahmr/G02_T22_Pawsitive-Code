@@ -119,7 +119,11 @@ class DeterministicAiDayFinder implements AiDayFinderService {
   ) {
     final requestedTokens = _townTokens(requestedLocation);
     if (requestedTokens.isEmpty) return false;
-    final bookingsOnDay = bookingRepository.customerBookings.on(candidate);
+    final bookingsOnDay = bookingRepository.customerBookings.studioBookings.where(
+      (b) => b.when.year == candidate.year &&
+          b.when.month == candidate.month &&
+          b.when.day == candidate.day,
+    );
     for (final b in bookingsOnDay) {
       final admin = bookingRepository.bookings.byRef(b.ref);
       if (admin != null && admin.releasesSlot) continue;

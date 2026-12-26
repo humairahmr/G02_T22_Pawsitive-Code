@@ -52,7 +52,7 @@ GoRouter createAppRouter(
 }) {
   String? guardCustomerBooking(BuildContext _, GoRouterState state) {
     final ref = state.pathParameters['ref']!;
-    final booking = studioRepository.bookings.byRef(ref);
+    final booking = studioRepository.customerBookings.paymentsOf(ref);
     if (booking == null) return '/customer/home';
     if (booking.customerUid != null &&
         auth.uid != null &&
@@ -390,7 +390,6 @@ GoRouter createAppRouter(
               studioRepository.setActiveBookingDraft(draft);
               final alternative = await context.push<DateTime>(
                 '/customer/checkout/payment',
-                extra: draft,
               );
               if (context.mounted && alternative != null) {
                 context.pop(alternative);
@@ -402,9 +401,7 @@ GoRouter createAppRouter(
       GoRoute(
         path: '/customer/checkout/payment',
         builder: (context, state) {
-          final d = (state.extra is BookingDraft)
-              ? state.extra as BookingDraft
-              : studioRepository.activeBookingDraft;
+          final d = studioRepository.activeBookingDraft;
           if (d == null) {
             return Scaffold(
               body: Center(
@@ -452,6 +449,12 @@ GoRouter createAppRouter(
             ),
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
             onComplete: (method, {receiptBytes, receiptFileName}) async {
+              if (!identical(d, studioRepository.activeBookingDraft)) {
+                return const BookingCreationResult.conflict(
+                  message: 'Session expired. Please start your booking again.',
+                  alternatives: [],
+                );
+              }
               if (!stillAvailable()) {
                 return const BookingCreationResult.conflict(
                   message: 'This package is no longer available. Choose another photoshoot.',
@@ -492,7 +495,7 @@ GoRouter createAppRouter(
         path: '/customer/bookings/:ref',
         redirect: (context, state) {
           final ref = state.pathParameters['ref']!;
-          final booking = studioRepository.bookings.byRef(ref);
+          final booking = studioRepository.customerBookings.paymentsOf(ref);
           if (booking != null &&
               booking.customerUid != null &&
               auth.uid != null &&
@@ -505,7 +508,7 @@ GoRouter createAppRouter(
         builder: (context, state) {
           final ref = state.pathParameters['ref']!;
           String stageQuery() {
-            final booking = studioRepository.bookings.byRef(ref);
+            final booking = studioRepository.customerBookings.paymentsOf(ref);
             if (booking == null) return '';
             return customerPayment(booking).stage == PaymentStage.balance
                 ? '?stage=balance'
@@ -557,7 +560,7 @@ GoRouter createAppRouter(
       GoRoute(
         redirect: (_, state) {
           final ref = state.pathParameters['ref']!;
-          final booking = studioRepository.bookings.byRef(ref);
+          final booking = studioRepository.customerBookings.paymentsOf(ref);
           if (booking == null ||
               (booking.customerUid != null &&
                   booking.customerUid != auth.uid)) {

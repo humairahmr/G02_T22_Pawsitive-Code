@@ -260,7 +260,11 @@ void main() {
     )) {
       studioRepository.customerBookings.payments.replaceBooking(updatedUmang);
     }
+    studioRepository.customerSession.updateFromAuth(
+      email: cash.deposit.email, name: 'Customer', phone: '', isSignUp: false,
+    );
     final auth = AuthState(bindFirebase: false)..signInAs(AuthRole.customer);
+    addTearDown(auth.signOut);
     final router = createAppRouter(
       auth,
       initialLocation: '/customer/bookings/${cash.ref}/balance',

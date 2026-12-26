@@ -58,12 +58,14 @@ class AuthState extends ChangeNotifier {
       return;
     }
 
+    if (_uid != user.uid) CustomerSession.instance.isAuthenticated = false;
     _uid = user.uid;
     _emailVerified = user.emailVerified;
     final resolvedRole = await _resolveRole(user);
+    if (_uid != user.uid) return;
     _role = resolvedRole;
     if (resolvedRole == AuthRole.customer) {
-      CustomerSession.instance.isAuthenticated = true;
+      CustomerSession.instance.authenticateUid(user.uid);
       await _hydrateCustomerProfile(user);
     } else {
       CustomerSession.instance.isAuthenticated = false;
@@ -108,6 +110,7 @@ class AuthState extends ChangeNotifier {
           .collection('users')
           .doc(user.uid)
           .get();
+      if (_uid != user.uid) return;
       final data = snap.data();
       CustomerSession.instance.updateFromAuth(
         email: (data?['email'] as String?) ?? user.email ?? '',
@@ -116,7 +119,7 @@ class AuthState extends ChangeNotifier {
         isSignUp: true,
       );
     } catch (_) {
-      if (user.email != null) {
+      if (_uid == user.uid && user.email != null) {
         CustomerSession.instance.updateFromAuth(
           email: user.email!,
           name: user.displayName ?? '',
@@ -215,6 +218,7 @@ class AuthState extends ChangeNotifier {
         throw const AuthFailure('No admin access.');
       }
       _role = AuthRole.admin;
+      if (_uid != user.uid) CustomerSession.instance.isAuthenticated = false;
       _uid = user.uid;
       _emailVerified = user.emailVerified;
       notifyListeners();
@@ -243,7 +247,11 @@ class AuthState extends ChangeNotifier {
     } else {
       _uid = null;
     }
-    CustomerSession.instance.isAuthenticated = role == AuthRole.customer;
+    if (role == AuthRole.customer && _uid != null) {
+      CustomerSession.instance.authenticateUid(_uid!);
+    } else {
+      CustomerSession.instance.isAuthenticated = role == AuthRole.customer;
+    }
     notifyListeners();
   }
 

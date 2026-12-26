@@ -151,7 +151,12 @@ class StudioRepository extends ChangeNotifier
     this.bookings.addListener(_onChanged);
     this.customerBookings.addListener(_onChanged);
     this.packages.addListener(_onChanged);
-    this.customerSession.addListener(_onChanged);
+    this.customerSession.addListener(_onSessionChanged);
+    if (customerSession != null ||
+        identical(this.customerBookings, myBookingStore)) {
+      this.customerBookings.ownerFilter = _ownsBooking;
+    }
+    _syncOwner();
     _workingHours.addListener(_onWorkingHoursChanged);
     _offerStore.addListener(_onChanged);
     _socialLinkStore.addListener(_onChanged);
@@ -233,6 +238,36 @@ class StudioRepository extends ChangeNotifier
   void setRemoteSlotLocks(List<RemoteSlotLock> locks) {
     _remoteLocks = List.unmodifiable(locks);
     notifyListeners();
+  }
+
+  String? _owner;
+  void _syncOwner() {
+    final session = customerSession;
+    final uid = session.uid;
+    final email = session.loginEmail;
+    final key = uid ?? email;
+    if (!session.isAuthenticated || key != _owner) {
+      _activeBookingDraft = null;
+      _reservations.clear();
+    }
+    _owner = key;
+    if (key != null) customerBookings.ownerFilter = _ownsBooking;
+  }
+
+  bool _ownsBooking(AdminBooking booking) {
+    final session = customerSession;
+    if (!session.isAuthenticated) return false;
+    // Never use a profile email to claim a Firebase-owned booking.
+    if (session.uid != null || booking.customerUid != null) {
+      return session.uid != null && booking.customerUid == session.uid;
+    }
+    return session.loginEmail != null &&
+        booking.deposit.email.trim().toLowerCase() == session.loginEmail;
+  }
+
+  void _onSessionChanged() {
+    _syncOwner();
+    _onChanged();
   }
 
   BookingDraft? _activeBookingDraft;
@@ -467,6 +502,7 @@ class StudioRepository extends ChangeNotifier
 
   @override
   void signOutAll() {
+    _activeBookingDraft = null;
     _savedPackageIds.clear();
     _savedOfferIds.clear();
     _reservations.clear();
@@ -478,8 +514,8 @@ class StudioRepository extends ChangeNotifier
   @override
   List<ScheduleEntry> get scheduleEntries {
     final entries = List.of(_initialSchedule);
-    for (final booking in customerBookings.bookings) {
-      final adminBooking = customerBookings.paymentsOf(booking.ref);
+    for (final booking in customerBookings.studioBookings) {
+      final adminBooking = bookings.byRef(booking.ref);
       if (adminBooking == null) continue;
 
       final status = customerStatus(adminBooking);
@@ -550,7 +586,7 @@ class StudioRepository extends ChangeNotifier
   List<AdminBooking> bookingsOnDate(DateTime date) {
     final target = _dayOnly(date);
     final result = <AdminBooking>[];
-    for (final myBooking in customerBookings.bookings) {
+    for (final myBooking in customerBookings.studioBookings) {
       if (!sameDay(myBooking.when, target)) continue;
       final admin = bookings.byRef(myBooking.ref);
       if (admin == null) continue;
@@ -606,7 +642,8 @@ class StudioRepository extends ChangeNotifier
       return false;
     }
     final session =
-        booking.sessionAt ?? customerBookings.byRef(booking.ref)?.when;
+        booking.sessionAt ??
+        customerBookings.studioBookingByRef(booking.ref)?.when;
     if (session == null) return false;
     final today = _dayOnly(now ?? DateTime.now());
     return today.isAfter(balanceDueDateFor(session));
@@ -664,11 +701,11 @@ class StudioRepository extends ChangeNotifier
     }
     final end = start.add(duration);
 
-    for (final booking in customerBookings.bookings) {
+    for (final booking in customerBookings.studioBookings) {
       if (booking.ref == excludeBookingRef || !sameDay(booking.when, date)) {
         continue;
       }
-      final adminBooking = customerBookings.paymentsOf(booking.ref);
+      final adminBooking = bookings.byRef(booking.ref);
       if (adminBooking == null) continue;
       if (adminBooking.releasesSlot) {
         continue;
@@ -695,7 +732,9 @@ class StudioRepository extends ChangeNotifier
     for (final lock in _remoteLocks) {
       if (lock.bookingRef == excludeBookingRef) continue;
       // Bookings this phone already knows about were checked above.
-      if (customerBookings.byRef(lock.bookingRef) != null) continue;
+      if (customerBookings.studioBookingByRef(lock.bookingRef) != null) {
+        continue;
+      }
       if (_overlaps(start, end, lock.start, lock.end)) return false;
     }
 
@@ -776,7 +815,8 @@ class StudioRepository extends ChangeNotifier
         receiptFileName: receiptFileName,
         customerNameOverride: profile?.name,
         customerPhone: profile?.phone,
-        customerEmailOverride: profile?.email,
+        customerEmailOverride: customerSession.loginEmail ?? profile?.email,
+        customerUid: customerSession.uid,
       );
       final remote = remoteCreateBooking;
       if (remote != null) {
@@ -1123,7 +1163,7 @@ class StudioRepository extends ChangeNotifier
   Map<String, Object?> _toJson() => {
     'version': 2,
     'bookings': bookings.bookings.map(_adminBookingToJson).toList(),
-    'customerBookings': customerBookings.bookings
+    'customerBookings': customerBookings.studioBookings
         .map(_customerBookingToJson)
         .toList(),
     'packages': packages.packages.map(_packageToJson).toList(),
@@ -1495,7 +1535,7 @@ class StudioRepository extends ChangeNotifier
     bookings.removeListener(_onChanged);
     customerBookings.removeListener(_onChanged);
     packages.removeListener(_onChanged);
-    customerSession.removeListener(_onChanged);
+    customerSession.removeListener(_onSessionChanged);
     _workingHours.removeListener(_onWorkingHoursChanged);
     _offerStore.removeListener(_onChanged);
     _socialLinkStore.removeListener(_onChanged);

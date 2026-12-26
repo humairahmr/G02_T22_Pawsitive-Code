@@ -29,6 +29,12 @@ void main() {
         store.replaceAll(previous);
         session.isAuthenticated = wasSignedIn;
       });
+      session.updateFromAuth(
+        email: 'customer@example.com',
+        name: 'Customer',
+        phone: '',
+        isSignUp: false,
+      );
       session.isAuthenticated = true;
       store.payments.replaceAll([
         _booking(

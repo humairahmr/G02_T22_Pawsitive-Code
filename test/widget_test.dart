@@ -824,7 +824,7 @@ void main() {
     }
     final customerSession = CustomerSession.instance;
     customerSession.updateFromAuth(
-      email: 'dayang@example.com',
+      email: sampleAdminBookings.firstWhere((b) => b.ref == 'BBS-261220-011').deposit.email,
       name: 'Dayang',
       phone: '+60 12-3456789',
       isSignUp: true,

@@ -151,7 +151,7 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
     }
 
     final sessions = sorted.map((b) {
-      final mine = studioRepository.customerBookings.byRef(b.ref);
+      final mine = studioRepository.customerBookings.studioBookingByRef(b.ref);
       final location = mine?.location.trim() ?? '';
       final when = mine == null
           ? b.dateLabel
