@@ -23,6 +23,7 @@ abstract interface class AiDayFinderService {
     required DateTime fromDate,
     DateTime? maternityDueDate,
     String? location,
+    Duration duration = const Duration(hours: 1),
     int limit = 3,
   });
 }
@@ -44,14 +45,17 @@ class DeterministicAiDayFinder implements AiDayFinderService {
     required DateTime fromDate,
     DateTime? maternityDueDate,
     String? location,
+    Duration duration = const Duration(hours: 1),
     int limit = 3,
   }) {
     final recommendedTime = switch (timeOfDay) {
+      'Afternoon' => '2:00 PM',
       'Golden Hour' => '5:00 PM',
       'Evening' => '7:00 PM',
       _ => '9:00 AM',
     };
     final slotQuery = switch (timeOfDay) {
+      'Afternoon' => '02:00 PM',
       'Golden Hour' => '05:00 PM',
       'Evening' => '07:00 PM',
       _ => '09:00 AM',
@@ -79,7 +83,14 @@ class DeterministicAiDayFinder implements AiDayFinderService {
       final candidate = searchStart.add(Duration(days: i));
       if (windowEnd != null && candidate.isAfter(windowEnd)) break;
       if (scheduleRepository.isBlocked(candidate)) continue;
-      if (!bookingRepository.isSlotAvailable(candidate, slotQuery)) continue;
+      // The whole package must fit, not just its first hour.
+      if (!bookingRepository.isSlotAvailable(
+        candidate,
+        slotQuery,
+        duration: duration,
+      )) {
+        continue;
+      }
 
       final isSameTown = _sharesTownWithExistingShoot(location, candidate);
       final existingCount = scheduleRepository.bookingsOnDate(candidate).length;

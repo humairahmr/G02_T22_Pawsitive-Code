@@ -77,6 +77,7 @@ class GeminiDayFinder {
     required String wish,
     DateTime? maternityDueDate,
     String? location,
+    Duration duration = const Duration(hours: 1),
     List<String> bookingsContext = const [],
     List<String> packagesContext = const [],
     List<String> rulesContext = const [],
@@ -89,6 +90,7 @@ class GeminiDayFinder {
         fromDate: fromDate,
         maternityDueDate: maternityDueDate,
         location: location,
+        duration: duration,
         limit: candidateCount,
       ))
         SuggestedDay(

@@ -16,6 +16,7 @@ class _OpenDays implements AiDayFinderService {
     required DateTime fromDate,
     DateTime? maternityDueDate,
     String? location,
+    Duration duration = const Duration(hours: 1),
     int limit = 3,
   }) => [
     for (var i = 1; i <= limit; i++)
