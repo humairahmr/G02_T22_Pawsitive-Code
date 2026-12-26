@@ -9,9 +9,11 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../../core/ai/ai_quota.dart';
 import '../../core/ai/gemini_day_finder.dart';
 import '../../core/domain/ai_day_finder.dart';
 import '../../core/domain/validators.dart';
+import '../../core/router/app_router.dart' show authState;
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
@@ -73,7 +75,10 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     scheduleRepository: studioRepository,
     bookingRepository: studioRepository,
   );
-  late final GeminiDayFinder _gemini = GeminiDayFinder(fallback: _dayFinder);
+  late final GeminiDayFinder _gemini = GeminiDayFinder(
+    fallback: _dayFinder,
+    quota: aiQuotaFor(authState.uid)?.tryUse,
+  );
   final _wishController = TextEditingController();
   bool _askingGemini = false;
   DayFinderResult? _geminiResult;
@@ -82,6 +87,14 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   /// Gemini's picks only apply to the choices they were asked for.
   String get _finderKey =>
       '$_sessionType|$_maternityDueDate|${_locationName.trim()}|${_wishController.text.trim()}';
+
+  StudioPackage? get _activePackage => _activePackageId == null
+      ? null
+      : studioRepository.packages.byId(_activePackageId!);
+
+  /// How long the chosen package's session lasts (1 hour if none is chosen).
+  Duration get _packageDuration =>
+      Duration(minutes: ((_activePackage?.durationHours ?? 1) * 60).round());
 
   Future<void> _askGemini() async {
     if (_askingGemini) return;
@@ -93,7 +106,11 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         if (studioRepository.bookings.byRef(b.ref)?.releasesSlot != true)
           '${dayLabel(b.when)} ${timeLabel(b.when)} (${b.location})',
     ];
+    final selected = _activePackage;
     final packagesContext = [
+      if (selected != null)
+        'Selected: ${selected.customerTitle} '
+            '(${formatHours(selected.durationHours)} hrs, needs that long free)',
       for (final p in studioRepository.visiblePackages)
         '${p.customerTitle} (${p.category.label}, ${formatHours(p.durationHours)} hrs)',
     ];
@@ -109,6 +126,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       wish: _wishController.text,
       maternityDueDate: _maternityDueDate,
       location: _locationName.trim(),
+      duration: _packageDuration,
       bookingsContext: bookingsContext,
       packagesContext: packagesContext,
       rulesContext: rulesContext,
@@ -495,6 +513,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         fromDate: DateTime.now(),
         maternityDueDate: _maternityDueDate,
         location: _locationName.trim(),
+        duration: _packageDuration,
       );
       final ai = _geminiResultKey == _finderKey ? _geminiResult : null;
       final suggestions = ai == null ? open.take(3).toList() : ai.days;

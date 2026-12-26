@@ -5,6 +5,7 @@ import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter/foundation.dart';
 
 import '../domain/ai_day_finder.dart';
+import 'ai_quota.dart';
 
 /// Sends a prompt to Gemini and returns its text reply (JSON here).
 typedef GeminiCall = Future<String?> Function(String prompt);
@@ -33,14 +34,20 @@ class DayFinderResult {
 /// Gemini never decides what is free. The built-in [fallback] finder lists
 /// days that really are open; Gemini only picks the ones that best match
 /// what the customer typed and explains why. Anything Gemini returns that
-/// is not on that list is ignored. If Gemini is unreachable, slow, or over
-/// its free limit, the built-in suggestions are shown instead.
+/// is not on that list is ignored. If Gemini is unreachable, slower than
+/// [timeout], or the customer has used up their [quota], the built-in
+/// suggestions are shown instead with a short notice.
 class GeminiDayFinder {
   GeminiDayFinder({
     required this.fallback,
     GeminiCall? callGemini,
-    this.timeout = const Duration(seconds: 15),
+    this.timeout = defaultTimeout,
+    this.quota,
   }) : _callGemini = callGemini ?? _firebaseGemini;
+
+  /// SRS AI06: when Gemini hasn't answered within 5 seconds, the customer
+  /// gets the built-in suggestions instead.
+  static const defaultTimeout = Duration(seconds: 5);
 
   /// Model used through Firebase AI Logic.
   static const model = 'gemini-3.5-flash-lite';
@@ -60,6 +67,9 @@ class GeminiDayFinder {
   final GeminiCall _callGemini;
   final Duration timeout;
 
+  /// Daily and per-minute limit on Gemini requests. Null means no limit.
+  final Future<AiQuotaRefusal?> Function()? quota;
+
   Future<DayFinderResult> suggest({
     required String sessionType,
     required String timeOfDay,
@@ -67,6 +77,7 @@ class GeminiDayFinder {
     required String wish,
     DateTime? maternityDueDate,
     String? location,
+    Duration duration = const Duration(hours: 1),
     List<String> bookingsContext = const [],
     List<String> packagesContext = const [],
     List<String> rulesContext = const [],
@@ -79,6 +90,7 @@ class GeminiDayFinder {
         fromDate: fromDate,
         maternityDueDate: maternityDueDate,
         location: location,
+        duration: duration,
         limit: candidateCount,
       ))
         SuggestedDay(
@@ -106,6 +118,14 @@ class GeminiDayFinder {
     }
 
     try {
+      final refusal = await quota?.call();
+      if (refusal != null) {
+        return DayFinderResult(
+          days: basic,
+          usedGemini: false,
+          notice: '${refusal.message} Here are the nearest open days.',
+        );
+      }
       final reply = await _callGemini(
         buildPrompt(
           sessionType: sessionType,
