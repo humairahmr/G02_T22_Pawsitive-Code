@@ -282,12 +282,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('No sessions today'), 300);
     expect(find.text('No sessions today'), findsOneWidget);
 
-<<<<<<< Updated upstream
     await tester.drag(find.byType(ListView), const Offset(0, -200));
-=======
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('See full schedule'));
->>>>>>> Stashed changes
     await tester.pumpAndSettle();
     await tester.tap(find.text('See full schedule'));
     expect(scheduleTapped, isTrue);
