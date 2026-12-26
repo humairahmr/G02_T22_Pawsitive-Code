@@ -1,12 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
 
 import '../../core/domain/validators.dart';
-import '../../core/state/firestore_studio_sync.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import '../admin/models/payment_review.dart';
@@ -69,6 +69,17 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
       return null;
     }
 
+    final contentError = await _validateReceiptContent(
+      bytes,
+      validation.detectedType,
+    );
+    if (!context.mounted) return null;
+    if (contentError != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(contentError)));
+      return null;
+    }
+
     return SelectedReceiptImage(name: file.name, bytes: bytes);
   } on PlatformException catch (error) {
     if (context.mounted) {
@@ -84,6 +95,108 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
     }
     return null;
   }
+}
+
+Future<String?> _validateReceiptContent(
+  Uint8List bytes,
+  String? detectedType,
+) async {
+  debugPrint(
+    'Receipt validation: length=${bytes.length}, detectedType=$detectedType',
+  );
+
+  final isPdf =
+      bytes.length >= 5 &&
+      bytes[0] == 0x25 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x44 &&
+      bytes[3] == 0x46 &&
+      bytes[4] == 0x2D;
+  final isJpg =
+      bytes.length >= 3 &&
+      bytes[0] == 0xFF &&
+      bytes[1] == 0xD8 &&
+      bytes[2] == 0xFF;
+  final isPng =
+      bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4E &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0D &&
+      bytes[5] == 0x0A &&
+      bytes[6] == 0x1A &&
+      bytes[7] == 0x0A;
+
+  if (!isPdf && !isJpg && !isPng) {
+    return 'This file is not a valid JPG, PNG, or PDF receipt.';
+  }
+
+  if (isPdf) {
+    if (!_hasTrailingBytes(bytes, const [0x25, 0x25, 0x45, 0x4F, 0x46], 2048)) {
+      return 'This PDF receipt appears invalid or corrupted. '
+          'Please choose a valid PDF or screenshot.';
+    }
+    try {
+      final doc = await PdfDocument.openData(bytes);
+      final pages = doc.pagesCount;
+      await doc.close();
+      if (pages <= 0) {
+        return 'This PDF receipt appears empty or corrupted. '
+            'Please choose a valid PDF or screenshot.';
+      }
+    } on MissingPluginException {
+      // Allow headless widget tests where pdfx has no platform handler.
+    } catch (_) {
+      return 'This PDF receipt appears invalid or corrupted. '
+          'Please choose a valid PDF or screenshot.';
+    }
+    return null;
+  }
+
+  if (isJpg && !_hasTrailingBytes(bytes, const [0xFF, 0xD9], 64)) {
+    return 'This receipt image appears invalid or corrupted. '
+        'Please choose a clear JPG, PNG, or PDF.';
+  }
+  if (isPng && !_hasTrailingBytes(bytes, const [0x49, 0x45, 0x4E, 0x44], 64)) {
+    return 'This receipt image appears invalid or corrupted. '
+        'Please choose a clear JPG, PNG, or PDF.';
+  }
+
+  ui.Codec? codec;
+  ui.FrameInfo? frame;
+  try {
+    codec = await ui.instantiateImageCodec(bytes);
+    frame = await codec.getNextFrame();
+    if (frame.image.width <= 0 || frame.image.height <= 0) {
+      return 'This receipt image appears invalid or corrupted. '
+          'Please choose a clear JPG, PNG, or PDF.';
+    }
+    return null;
+  } catch (error) {
+    debugPrint('Receipt image decode failed: $error');
+    return 'This receipt image appears invalid or corrupted. '
+        'Please choose a clear JPG, PNG, or PDF.';
+  } finally {
+    frame?.image.dispose();
+    codec?.dispose();
+  }
+}
+
+bool _hasTrailingBytes(Uint8List bytes, List<int> marker, int window) {
+  if (bytes.length < marker.length) return false;
+  final start = bytes.length > window ? bytes.length - window : 0;
+  for (var i = bytes.length - marker.length; i >= start; i--) {
+    var match = true;
+    for (var j = 0; j < marker.length; j++) {
+      if (bytes[i + j] != marker[j]) {
+        match = false;
+        break;
+      }
+    }
+    if (match) return true;
+  }
+  return false;
 }
 
 String? detectCustomerReceiptType(
@@ -183,8 +296,7 @@ class _CustomerReceiptPreviewDialogState
       );
     }
 
-    final storagePath =
-        payment.receiptStoragePath ?? _derivedReceiptStoragePath(payment);
+    final storagePath = payment.receiptStoragePath;
     if (storagePath == null || storagePath.isEmpty) {
       throw StateError('Receipt data is unavailable.');
     }
@@ -205,22 +317,6 @@ class _CustomerReceiptPreviewDialogState
       bytes: bytes,
       contentType: metadata.contentType,
       fileName: payment.receiptFileName ?? storagePath,
-    );
-  }
-
-  String? _derivedReceiptStoragePath(PaymentReview payment) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    final extension = _receiptExtension(payment.receiptFileName);
-    if (uid == null ||
-        extension == null ||
-        !const {'pdf', 'png', 'jpg', 'jpeg'}.contains(extension)) {
-      return null;
-    }
-    return FirestoreStudioSync.receiptStoragePath(
-      customerUid: uid,
-      bookingRef: payment.bookingRef,
-      stage: payment.stage,
-      extension: extension,
     );
   }
 
@@ -479,7 +575,7 @@ class PaymentChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 14),
+        style: TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 13),
       ),
     );
   }
@@ -577,10 +673,10 @@ class CustomerBottomBar extends StatelessWidget {
                     Text(label ?? '', style: const TextStyle(color: mutedText)),
                     Text(
                       value!,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      style: const TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 32,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 28,
                       ),
                     ),
                   ],
@@ -598,32 +694,29 @@ class CustomerBottomBar extends StatelessWidget {
                     disabledForegroundColor: const Color(0xFF8A8A8A),
                   ),
                   child: isLoading
-                      ? Row(
+                      ? const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const SizedBox.square(
+                            SizedBox.square(
                               dimension: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                            const SizedBox(width: 10),
+                            SizedBox(width: 10),
                             Text(
                               'Processing...',
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(
-                                    color:
-                                        buttonTextColor ?? DesignTokens.cardText,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 17,
+                              ),
                             ),
                           ],
                         )
                       : Text(
                           buttonLabel,
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                color: buttonTextColor ?? DesignTokens.cardText,
-                                fontWeight: FontWeight.bold,
-                              ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                          ),
                         ),
                 ),
               ),
@@ -718,7 +811,7 @@ class KeyValueRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(color: mutedText, fontSize: big ? 16 : 16),
+              style: TextStyle(color: mutedText, fontSize: big ? 18 : 16),
             ),
           ),
           const SizedBox(width: 8),
@@ -729,7 +822,7 @@ class KeyValueRow extends StatelessWidget {
               style: TextStyle(
                 color: DesignTokens.cardText,
                 fontWeight: FontWeight.bold,
-                fontSize: big ? 24 : 16,
+                fontSize: big ? 26 : 16,
               ),
             ),
           ),
@@ -763,7 +856,7 @@ class DateBadge extends StatelessWidget {
             '${date.day}',
             style: const TextStyle(
               color: DesignTokens.cardText,
-              fontSize: 24,
+              fontSize: 28,
               fontWeight: FontWeight.bold,
               height: 1,
             ),
@@ -947,8 +1040,10 @@ class _MethodCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               title,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              style: const TextStyle(
                 color: DesignTokens.cardText,
+                fontWeight: FontWeight.w900,
+                fontSize: 22,
               ),
             ),
             Text(subtitle, style: const TextStyle(color: mutedText)),
@@ -1055,7 +1150,7 @@ class CashInstructions extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(color: DesignTokens.cardText, fontSize: 16),
+            style: const TextStyle(color: DesignTokens.cardText, fontSize: 17),
           ),
         ),
       ],
@@ -1105,8 +1200,10 @@ class CashInstructions extends StatelessWidget {
                   children: [
                     Text(
                       heading,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      style: const TextStyle(
                         color: DesignTokens.cardText,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 21,
                       ),
                     ),
                     const Text(
@@ -1182,7 +1279,11 @@ class ReceiptUploadBox extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     'Tap to upload receipt',
-                    style: Theme.of(context).textTheme.titleLarge,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
+                    ),
                   ),
                   Text(
                     _acceptedReceiptFormats,
@@ -1226,8 +1327,10 @@ class ReceiptUploadBox extends StatelessWidget {
                   children: [
                     Text(
                       fileName!,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      style: const TextStyle(
                         color: DesignTokens.cardText,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 19,
                       ),
                     ),
                     const Text(

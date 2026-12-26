@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 
+import 'dart:typed_data';
+
 import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
@@ -60,7 +62,9 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     bool allowReuploadRequest = false,
   }) async {
     if (_isSaving) return;
-    final booking = studioRepository.customerBookings.studioBookingByRef(next.bookingRef);
+    final booking = studioRepository.customerBookings.studioBookingByRef(
+      next.bookingRef,
+    );
     final reservationId = 'admin:${next.bookingRef}';
     if (next.status == PaymentStatus.paid &&
         booking != null &&
@@ -117,9 +121,10 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
           (updated?.isConfirmed ?? false)
               ? 'Booking confirmed'
               : 'Deposit paid · balance due ${updated?.balanceDue ?? '1 week before shoot'}',
-        PaymentStatus.rejected => next.method == PaymentMethod.cash
-            ? 'Cash payment rejected · calendar slot released'
-            : 'Receipt rejected · customer has 24 hours to update',
+        PaymentStatus.rejected =>
+          next.method == PaymentMethod.cash
+              ? 'Cash payment rejected · calendar slot released'
+              : 'Receipt rejected · customer has 24 hours to update',
         PaymentStatus.cancelled => 'Booking cancelled & calendar slot freed',
         PaymentStatus.unpaid => 'Requested a new receipt from customer',
         PaymentStatus.pendingVerification =>
@@ -148,7 +153,9 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
 
   Future<bool> _confirmSlotConflict(PaymentReview payment) async {
     if (payment.stage != PaymentStage.deposit) return true;
-    final booking = studioRepository.customerBookings.studioBookingByRef(payment.bookingRef);
+    final booking = studioRepository.customerBookings.studioBookingByRef(
+      payment.bookingRef,
+    );
     if (booking == null ||
         studioRepository.isSlotAvailable(
           booking.when,
@@ -302,30 +309,11 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
       builder: (_) => Dialog(
         backgroundColor: Colors.black,
         child: InteractiveViewer(
-          child: p.receiptBytes != null
-              ? Image.memory(
-                  p.receiptBytes!,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const AspectRatio(
-                    aspectRatio: 1,
-                    child: Center(
-                      child: Icon(
-                        Icons.picture_as_pdf_outlined,
-                        color: Colors.white70,
-                        size: 56,
-                      ),
-                    ),
-                  ),
-                )
-              : const AspectRatio(
-                  aspectRatio: 1,
-                  child: Center(
-                    child: Icon(
-                      Icons.photo_camera_outlined,
-                      color: Colors.white54,
-                    ),
-                  ),
-                ),
+          child: _ReceiptPreview(
+            bytes: p.receiptBytes,
+            fit: BoxFit.contain,
+            expanded: true,
+          ),
         ),
       ),
     );
@@ -890,25 +878,10 @@ class _PaymentCard extends StatelessWidget {
                   color: const Color(0xFF4A4640),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: p.receiptBytes != null
-                    ? Image.memory(
-                        p.receiptBytes!,
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Icon(
-                            Icons.picture_as_pdf_outlined,
-                            color: Colors.white70,
-                            size: 48,
-                          ),
-                        ),
-                      )
-                    : const Center(
-                        child: Icon(
-                          Icons.photo_camera_outlined,
-                          color: Colors.white38,
-                        ),
-                      ),
+                child: _ReceiptPreview(
+                  bytes: p.receiptBytes,
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
           ],
@@ -1093,6 +1066,121 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
           child: const Text('Cancel booking'),
         ),
       ],
+    );
+  }
+}
+
+bool _isValidPdfBytes(Uint8List bytes) {
+  if (bytes.length < 10) return false;
+  const header = [0x25, 0x50, 0x44, 0x46, 0x2D]; // %PDF-
+  for (var i = 0; i < header.length; i++) {
+    if (bytes[i] != header[i]) return false;
+  }
+  // ISO 32000-1 requires %%EOF near the end of a valid PDF.
+  const eof = [0x25, 0x25, 0x45, 0x4F, 0x46];
+  final start = bytes.length > 2048 ? bytes.length - 2048 : header.length;
+  for (var i = bytes.length - eof.length; i >= start; i--) {
+    var match = true;
+    for (var j = 0; j < eof.length; j++) {
+      if (bytes[i + j] != eof[j]) {
+        match = false;
+        break;
+      }
+    }
+    if (match) return true;
+  }
+  return false;
+}
+
+class _ReceiptPreview extends StatelessWidget {
+  const _ReceiptPreview({
+    required this.bytes,
+    required this.fit,
+    this.expanded = false,
+  });
+
+  final Uint8List? bytes;
+  final BoxFit fit;
+  final bool expanded;
+
+  Widget _wrap(Widget child) =>
+      expanded ? AspectRatio(aspectRatio: 1, child: child) : child;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = bytes;
+    if (data == null) {
+      return _wrap(
+        Center(
+          child: Icon(
+            Icons.photo_camera_outlined,
+            color: expanded ? Colors.white54 : Colors.white38,
+          ),
+        ),
+      );
+    }
+    if (data.isEmpty) {
+      return _wrap(_CorruptedReceiptMessage(expanded: expanded));
+    }
+    if (_isValidPdfBytes(data)) {
+      return _wrap(
+        Center(
+          child: Icon(
+            Icons.picture_as_pdf_outlined,
+            color: Colors.white70,
+            size: expanded ? 56 : 48,
+          ),
+        ),
+      );
+    }
+    return Image.memory(
+      data,
+      fit: fit,
+      width: expanded ? null : double.infinity,
+      errorBuilder: (_, _, _) =>
+          _wrap(_CorruptedReceiptMessage(expanded: expanded)),
+    );
+  }
+}
+
+class _CorruptedReceiptMessage extends StatelessWidget {
+  const _CorruptedReceiptMessage({required this.expanded});
+
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.broken_image_outlined,
+              color: Colors.redAccent,
+              size: expanded ? 52 : 40,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Unable to display receipt.\nThe file may be invalid or corrupted.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (expanded) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'Close this preview and tap "Ask for new receipt" or "Reject".',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

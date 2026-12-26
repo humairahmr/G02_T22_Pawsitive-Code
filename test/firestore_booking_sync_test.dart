@@ -82,6 +82,15 @@ class _Phone {
       );
 }
 
+final _validReceiptPng = img.encodePng(img.Image(width: 1, height: 1));
+
+Uint8List _oversizedValidPdf() {
+  final len = FirestoreReceipts.maxStoredBytes + 10;
+  return Uint8List(len)
+    ..setRange(0, 8, '%PDF-1.4'.codeUnits)
+    ..setRange(len - 5, len, '%%EOF'.codeUnits);
+}
+
 void main() {
   // A Monday at 10:00, inside the default working hours.
   final slot = DateTime(2027, 1, 4, 10);
@@ -235,7 +244,7 @@ void main() {
       ref,
       PaymentStage.deposit,
       PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([1, 2, 3]),
+      receiptBytes: _validReceiptPng,
       receiptFileName: 'receipt.jpg',
     );
     await _settle();
@@ -283,47 +292,66 @@ void main() {
     expect(remoteDeposit.containsKey('receiptBytes'), isFalse);
   });
 
-  test('cash rejection reaches customer and releases slot without cancelling', () async {
-    const ref = 'BBS-270104-101';
-    await alice.book(ref, slot);
-    await _settle();
-    await admin.repo.transitionPaymentStatus(
-      bookingRef: ref, stage: PaymentStage.deposit,
-      nextStatus: PaymentStatus.rejected, actor: 'Admin', note: 'Cash not received',
-    );
-    await _settle();
-    final booking = alice.mine.paymentsOf(ref)!;
-    expect(customerStatus(booking), CustomerStatus.rejected);
-    expect(booking.current.rejectionNote, 'Cash not received');
-    expect((await bob.book('BBS-270104-102', slot)).success, isTrue);
-  });
+  test(
+    'cash rejection reaches customer and releases slot without cancelling',
+    () async {
+      const ref = 'BBS-270104-101';
+      await alice.book(ref, slot);
+      await _settle();
+      await admin.repo.transitionPaymentStatus(
+        bookingRef: ref,
+        stage: PaymentStage.deposit,
+        nextStatus: PaymentStatus.rejected,
+        actor: 'Admin',
+        note: 'Cash not received',
+      );
+      await _settle();
+      final booking = alice.mine.paymentsOf(ref)!;
+      expect(customerStatus(booking), CustomerStatus.rejected);
+      expect(booking.current.rejectionNote, 'Cash not received');
+      expect((await bob.book('BBS-270104-102', slot)).success, isTrue);
+    },
+  );
 
-  test('QR rejection keeps the slot and replacement receipt reaches admin', () async {
-    const ref = 'BBS-270104-101';
-    await alice.repo.createBookingAtomic(
-      draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
-      method: PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([0xff, 0xd8, 0xff, 1]),
-      receiptFileName: 'first.jpg',
-    );
-    await _settle();
-    await admin.repo.transitionPaymentStatus(
-      bookingRef: ref, stage: PaymentStage.deposit,
-      nextStatus: PaymentStatus.rejected, actor: 'Admin', note: 'Wrong amount',
-    );
-    await _settle();
-    expect(alice.mine.paymentsOf(ref)!.current.rejectionNote, 'Wrong amount');
-    expect(admin.repo.bookingsOnDate(slot).single.ref, ref);
-    expect(bob.repo.isSlotAvailable(slot, '10:00 AM'), isFalse);
-    alice.mine.submitPayment(ref, PaymentStage.deposit, PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([0xff, 0xd8, 0xff, 2]),
-      receiptFileName: 'correct.jpg',
-    );
-    await _settle();
-    final payment = admin.bookings.byRef(ref)!.current;
-    expect(payment.status, PaymentStatus.pendingVerification);
-    expect(payment.receiptFileName, 'correct.jpg');
-  });
+  test(
+    'QR rejection keeps the slot and replacement receipt reaches admin',
+    () async {
+      const ref = 'BBS-270104-101';
+      await alice.repo.createBookingAtomic(
+        draft: BookingDraft(
+          ref: ref,
+          package: samplePackages.first,
+          when: slot,
+        ),
+        method: PaymentMethod.qrCode,
+        receiptBytes: _validReceiptPng,
+        receiptFileName: 'first.jpg',
+      );
+      await _settle();
+      await admin.repo.transitionPaymentStatus(
+        bookingRef: ref,
+        stage: PaymentStage.deposit,
+        nextStatus: PaymentStatus.rejected,
+        actor: 'Admin',
+        note: 'Wrong amount',
+      );
+      await _settle();
+      expect(alice.mine.paymentsOf(ref)!.current.rejectionNote, 'Wrong amount');
+      expect(admin.repo.bookingsOnDate(slot).single.ref, ref);
+      expect(bob.repo.isSlotAvailable(slot, '10:00 AM'), isFalse);
+      alice.mine.submitPayment(
+        ref,
+        PaymentStage.deposit,
+        PaymentMethod.qrCode,
+        receiptBytes: _validReceiptPng,
+        receiptFileName: 'correct.jpg',
+      );
+      await _settle();
+      final payment = admin.bookings.byRef(ref)!.current;
+      expect(payment.status, PaymentStatus.pendingVerification);
+      expect(payment.receiptFileName, 'correct.jpg');
+    },
+  );
 
   test('cancelling a booking frees the time for others', () async {
     final ref = 'BBS-270104-101';
@@ -398,7 +426,7 @@ void main() {
 
   test('a QR booking saves its receipt and the admin can open it', () async {
     final ref = 'BBS-270104-103';
-    final receipt = Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+    final receipt = _validReceiptPng;
     final result = await alice.repo.createBookingAtomic(
       draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
       method: PaymentMethod.qrCode,
@@ -422,7 +450,7 @@ void main() {
       ref,
       PaymentStage.deposit,
       PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 9]),
+      receiptBytes: _validReceiptPng,
       receiptFileName: 'deposit.jpg',
     );
     await _settle();
@@ -451,8 +479,7 @@ void main() {
   });
 
   test('a large PDF receipt is refused with a clear message', () async {
-    final pdf = Uint8List(FirestoreReceipts.maxStoredBytes + 1)
-      ..setAll(0, '%PDF-1.4'.codeUnits);
+    final pdf = _oversizedValidPdf();
     final result = await alice.repo.createBookingAtomic(
       draft: BookingDraft(
         ref: 'BBS-270104-104',

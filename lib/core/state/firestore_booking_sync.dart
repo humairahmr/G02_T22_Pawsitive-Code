@@ -407,6 +407,8 @@ class FirestoreBookingSync {
         );
       } on ReceiptTooLargeException catch (error) {
         return error.message;
+      } on InvalidReceiptException catch (error) {
+        return error.message;
       }
     }
 
