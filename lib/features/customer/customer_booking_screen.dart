@@ -140,11 +140,9 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
 
   String _resolveSessionType(String? raw) {
     if (raw == null) return _sessionTypes.first;
-    if (_sessionTypes.contains(raw)) return raw;
-    return switch (raw) {
-      'Graduation' => 'Convocation',
-      _ => _sessionTypes.first,
-    };
+    final shoot = Shoot.fromLabel(raw);
+    if (shoot == Shoot.preWedding) return 'Pre-Wed';
+    return shoot?.title ?? raw;
   }
 
   @override
@@ -202,7 +200,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                       ])
                         _BookingChoiceChip(
                           label: service.title,
-                          selected: false,
+                          selected: _sessionType == service.title,
                           onSelected: () => showShoot(context, service),
                         ),
                     ],
@@ -702,12 +700,13 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       return;
     }
 
-    final service = switch (_sessionType) {
-      'Pre-Wed' => Shoot.preWedding,
-      'Convocation' => Shoot.convocation,
-      'Wedding' => Shoot.wedding,
-      _ => Shoot.maternity,
-    };
+    final service = Shoot.fromLabel(_sessionType);
+    if (service == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose an available photoshoot type.')),
+      );
+      return;
+    }
     final options = service.packages;
     final packageId =
         _activePackageId ?? (options.length == 1 ? options.single.id : null);

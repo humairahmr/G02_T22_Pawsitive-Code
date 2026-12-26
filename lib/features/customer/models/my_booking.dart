@@ -6,6 +6,7 @@ import '../../../core/domain/studio_rules.dart';
 import '../../admin/models/admin_booking.dart';
 import '../../admin/models/payment_review.dart';
 import '../../admin/models/studio_package.dart';
+import '../shoot.dart' show Shoot;
 
 const _months = [
   'Jan',
@@ -79,26 +80,25 @@ String moneyWithCents(double amount) {
   return '${formatRm(whole)}.$cents';
 }
 
-/// Finds a visible package matching the requested id or category, then falls
-/// back to a visible package when that category is not configured in the
-/// studio. Returns `null` when no visible packages exist.
+/// Only a general offer can select an arbitrary visible package.
 StudioPackage? resolvePackage(
   PackageStore store, {
   String? id,
   String? category,
 }) {
-  final byId = id == null ? null : store.byId(id);
-  if (byId != null && byId.visible) return byId;
-  final requested = (category ?? '').toLowerCase();
-  final visible = store.packages.where((package) => package.visible).toList();
-  if (visible.isEmpty) return null;
-  final matching = visible.where((package) {
-    final label = package.category.label.toLowerCase();
-    return label == requested ||
-        (requested == 'convocation' &&
-            package.category == PackageCategory.graduation);
-  }).toList();
-  return matching.isNotEmpty ? matching.first : visible.first;
+  final label = category?.trim() ?? '';
+  final general = label.toLowerCase() == 'all packages';
+  final requested = Shoot.fromLabel(label);
+  if (requested == null && !general && (label.isNotEmpty || id == null)) {
+    return null;
+  }
+  for (final package in store.packages) {
+    if (!package.visible || (id != null && package.id != id)) continue;
+    if (requested == null || Shoot.forPackage(package) == requested) {
+      return package;
+    }
+  }
+  return null;
 }
 
 @immutable
