@@ -75,16 +75,29 @@ class WorkingHoursStore extends ChangeNotifier {
   List<DaySchedule> get days => List.unmodifiable(_days);
   Set<DateTime> get blockedDates => Set.unmodifiable(_blockedDates);
 
-  /// Returns true when [dateTime] falls inside any configured slot on that weekday.
-  bool isWithinWorkingHours(DateTime dateTime) {
+  /// Checks that the start and entire duration fit within one working period.
+  bool isWithinWorkingHours(
+    DateTime dateTime, {
+    Duration duration = Duration.zero,
+  }) {
     final schedule = _days[dateTime.weekday - 1];
-    if (schedule.closed || schedule.slots.isEmpty) return false;
+    if (duration.isNegative || schedule.closed || schedule.slots.isEmpty) {
+      return false;
+    }
     final minutes = dateTime.hour * 60 + dateTime.minute;
+    final sessionEnd = dateTime.add(duration);
     for (final slot in schedule.slots) {
       final start = _parseMinutes(slot.start);
       final end = _parseMinutes(slot.end);
       if (start != null && end != null && minutes >= start && minutes < end) {
-        return true;
+        final closesAt = dateTime.copyWith(
+          hour: end ~/ 60,
+          minute: end % 60,
+          second: 0,
+          millisecond: 0,
+          microsecond: 0,
+        );
+        if (!sessionEnd.isAfter(closesAt)) return true;
       }
     }
     return false;

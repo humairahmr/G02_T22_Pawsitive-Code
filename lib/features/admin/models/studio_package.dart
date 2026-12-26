@@ -44,6 +44,9 @@ class StudioPackage {
   final List<Uint8List> photos;
   final bool visible;
 
+  Duration get bookingDuration =>
+      Duration(minutes: (durationHours * 60).round().clamp(30, 480));
+
   StudioPackage copyWith({
     String? name,
     PackageCategory? category,

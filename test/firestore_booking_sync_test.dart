@@ -117,13 +117,60 @@ void main() {
     expect(doc.data()!['session']['when'], slot.toIso8601String());
     expect(doc.data()!['total'], samplePackages.first.price);
     final keys = (doc.data()!['slotKeys'] as List).cast<String>();
-    // Wedding Classic lasts 2 hours, so two hourly locks.
-    expect(keys.length, 2);
+    // Wedding Classic lasts 2 hours, so four half-hour locks.
+    expect(keys.length, 4);
     for (final k in keys) {
       final lock = await db.collection('slotLocks').doc(k).get();
       expect(lock.data()!['active'], isTrue);
     }
   });
+
+  for (final legacy in [false, true]) {
+    test('11:30 checkout works after a ${legacy ? 'legacy' : 'new'} booking', () async {
+      const firstRef = 'BBS-270104-101';
+      final boundary = slot.add(const Duration(minutes: 90));
+      if (legacy) {
+        final hourlyKey = boundary.toUtc().toIso8601String().substring(0, 13);
+        await db.collection('slotLocks').doc(hourlyKey).set({
+          'active': true,
+          'bookingRef': firstRef,
+          'startUtc': Timestamp.fromDate(slot),
+          'endUtc': Timestamp.fromDate(boundary),
+        });
+      } else {
+        final first = await alice.repo.createBookingAtomic(
+          draft: BookingDraft(
+            ref: firstRef,
+            package: samplePackages.first.copyWith(durationHours: 1.5),
+            when: slot,
+          ),
+          method: PaymentMethod.cash,
+        );
+        expect(first.success, isTrue);
+      }
+      await _settle();
+
+      expect(bob.repo.isSlotAvailable(boundary, '11:30 AM'), isTrue);
+      expect(bob.repo.isSlotAvailable(boundary, '11:00 AM'), isFalse);
+
+      // Simulate a stale client so the transaction itself must detect overlap.
+      bob.repo.setRemoteSlotLocks([]);
+      final overlap = await bob.book(
+        'BBS-270104-102',
+        boundary.subtract(const Duration(minutes: 30)),
+      );
+      expect(overlap.errorMessage, 'That time was just taken.');
+      expect(bob.bookings.byRef('BBS-270104-102'), isNull);
+
+      final next = await bob.book('BBS-270104-103', boundary);
+      expect(next.success, isTrue);
+      final doc = await db.collection('bookings').doc('BBS-270104-103').get();
+      expect(
+        doc.data()!['slotKeys'],
+        slotKeysFor(boundary, boundary.add(const Duration(hours: 2))),
+      );
+    });
+  }
 
   test('a second customer cannot take the same time', () async {
     expect((await alice.book('BBS-270104-101', slot)).success, isTrue);
@@ -551,11 +598,12 @@ void main() {
     expect(doc.data()!['deposit']['status'], 'unpaid');
   });
 
-  test('slot keys cover every hour the session touches', () {
+  test('slot keys cover half-hours up to, but excluding, the end', () {
     final start = DateTime.utc(2027, 1, 4, 2, 30);
     expect(slotKeysFor(start, start.add(const Duration(minutes: 90))), [
-      '2027-01-04T02',
-      '2027-01-04T03',
+      '2027-01-04T02:30',
+      '2027-01-04T03:00',
+      '2027-01-04T03:30',
     ]);
   });
 }

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pbs_pawsitivecode/core/auth/customer_session.dart';
 import 'package:pbs_pawsitivecode/core/domain/studio_rules.dart';
 import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
+import 'package:pbs_pawsitivecode/features/admin/admin_working_hours_screen.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/studio_package.dart';
@@ -467,6 +468,55 @@ void main() {
 
     repository.dispose();
     customerBookings.dispose();
+  });
+
+  test('checkout requires the entire session to fit working hours', () async {
+    final workingHours = WorkingHoursStore.instance;
+    final originalDays = workingHours.days;
+    final originalBlocked = workingHours.blockedDates;
+    final payments = BookingStore([]);
+    final mine = MyBookingStore(payments: payments, initial: []);
+    final repository = StudioRepository(
+      bookings: payments,
+      customerBookings: mine,
+      initialSchedule: [],
+      blockedDays: [],
+      busyDays: [],
+    );
+    addTearDown(() {
+      repository.dispose();
+      payments.dispose();
+      mine.dispose();
+      workingHours.replaceAll(originalDays, originalBlocked);
+    });
+    final date = DateTime(2027, 3, 5);
+    final days = originalDays.toList();
+    days[date.weekday - 1] = DaySchedule(
+      slots: [
+        TimeSlot(start: '09:00 AM', end: '02:00 PM'),
+        TimeSlot(start: '04:00 PM', end: '06:00 PM'),
+      ],
+    );
+    repository.updateWorkingHours(days, {});
+    final package = samplePackages.first;
+
+    for (final (hour, available) in [(13, false), (17, false), (16, true)]) {
+      final when = DateTime(date.year, date.month, date.day, hour);
+      expect(
+        repository.isSlotAvailable(
+          when,
+          timeLabel(when),
+          duration: package.bookingDuration,
+        ),
+        available,
+      );
+      final result = await repository.createBookingAtomic(
+        draft: BookingDraft(ref: 'hours-$hour', package: package, when: when),
+        method: PaymentMethod.cash,
+      );
+      expect(result.success, available);
+    }
+    expect(payments.bookings.single.ref, 'hours-16');
   });
 
   group('duplicate booking submissions', () {

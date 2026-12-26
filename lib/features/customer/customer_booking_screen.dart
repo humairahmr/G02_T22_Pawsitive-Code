@@ -541,14 +541,24 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
         _ => const [1080, 1140, 1200],
       };
     }
-    final pkg = _activePackageId == null
-        ? null
-        : studioRepository.packages.byId(_activePackageId!);
-    final durationMins = ((pkg?.durationHours ?? 1) * 60).round();
+    final duration = _sessionDuration;
+    if (duration == null) return const [];
     return WorkingHoursStore.instance
-        .openSlotMinutes(date, durationMinutes: durationMins)
+        .openSlotMinutes(date, durationMinutes: duration.inMinutes)
         .where((m) => _periodForMinutes(m) == timeOfDay)
         .toList();
+  }
+
+  Duration? get _sessionDuration {
+    final options = Shoot.fromLabel(_sessionType)?.packages ?? const [];
+    // Before a package is selected, offer times that fit at least one option.
+    Duration? shortest;
+    for (final package in options) {
+      if (_activePackageId != null && package.id != _activePackageId) continue;
+      final duration = package.bookingDuration;
+      if (shortest == null || duration < shortest) shortest = duration;
+    }
+    return shortest;
   }
 
   String _periodForMinutes(int minutes) {
@@ -568,6 +578,8 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
   }
 
   bool _isSlotAvailableOn(DateTime date, int minutes) {
+    final duration = _sessionDuration;
+    if (duration == null) return false;
     final when = DateTime(
       date.year,
       date.month,
@@ -575,8 +587,11 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       minutes ~/ 60,
       minutes % 60,
     );
-    return WorkingHoursStore.instance.isWithinWorkingHours(when) &&
-        studioRepository.isSlotAvailable(when, timeLabel(when));
+    return studioRepository.isSlotAvailable(
+      when,
+      timeLabel(when),
+      duration: duration,
+    );
   }
 
   bool _isTimeAvailable(int minutes) {
@@ -688,8 +703,7 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
       selectedMinutes ~/ 60,
       selectedMinutes % 60,
     );
-    if (!WorkingHoursStore.instance.isWithinWorkingHours(when) ||
-        !studioRepository.isSlotAvailable(when, timeLabel(when))) {
+    if (!_isSlotAvailableOn(date, selectedMinutes)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
