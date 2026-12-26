@@ -5,6 +5,7 @@ import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter/foundation.dart';
 
 import '../domain/ai_day_finder.dart';
+import 'ai_quota.dart';
 
 /// Sends a prompt to Gemini and returns its text reply (JSON here).
 typedef GeminiCall = Future<String?> Function(String prompt);
@@ -34,13 +35,14 @@ class DayFinderResult {
 /// days that really are open; Gemini only picks the ones that best match
 /// what the customer typed and explains why. Anything Gemini returns that
 /// is not on that list is ignored. If Gemini is unreachable, slower than
-/// [timeout], or over its free limit, the built-in suggestions are shown
-/// instead with a short notice.
+/// [timeout], or the customer has used up their [quota], the built-in
+/// suggestions are shown instead with a short notice.
 class GeminiDayFinder {
   GeminiDayFinder({
     required this.fallback,
     GeminiCall? callGemini,
     this.timeout = defaultTimeout,
+    this.quota,
   }) : _callGemini = callGemini ?? _firebaseGemini;
 
   /// SRS AI06: when Gemini hasn't answered within 5 seconds, the customer
@@ -64,6 +66,9 @@ class GeminiDayFinder {
   final AiDayFinderService fallback;
   final GeminiCall _callGemini;
   final Duration timeout;
+
+  /// Daily and per-minute limit on Gemini requests. Null means no limit.
+  final Future<AiQuotaRefusal?> Function()? quota;
 
   Future<DayFinderResult> suggest({
     required String sessionType,
@@ -111,6 +116,14 @@ class GeminiDayFinder {
     }
 
     try {
+      final refusal = await quota?.call();
+      if (refusal != null) {
+        return DayFinderResult(
+          days: basic,
+          usedGemini: false,
+          notice: '${refusal.message} Here are the nearest open days.',
+        );
+      }
       final reply = await _callGemini(
         buildPrompt(
           sessionType: sessionType,

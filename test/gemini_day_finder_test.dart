@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pbs_pawsitivecode/core/ai/ai_quota.dart';
 import 'package:pbs_pawsitivecode/core/ai/gemini_day_finder.dart';
 import 'package:pbs_pawsitivecode/core/domain/ai_day_finder.dart';
 
@@ -202,6 +203,52 @@ void main() {
       // Let Gemini's late answer finish; it is ignored.
       await tester.pump(const Duration(seconds: 3));
       expect(results, hasLength(1));
+    });
+  });
+
+  group('daily AI limit (SRS NFR-AI-03)', () {
+    test('a refused request shows the nearest open days', () async {
+      var called = false;
+      final result =
+          await GeminiDayFinder(
+            fallback: _OpenDays(),
+            quota: () async => AiQuotaRefusal.daily,
+            callGemini: (_) async {
+              called = true;
+              return null;
+            },
+          ).suggest(
+            sessionType: 'Graduation',
+            timeOfDay: 'Morning',
+            fromDate: today,
+            wish: 'any Friday',
+          );
+      expect(called, isFalse);
+      expect(result.usedGemini, isFalse);
+      expect(result.days, hasLength(3));
+      expect(result.notice, contains("today's AI suggestions"));
+    });
+
+    test('an allowed request goes to Gemini', () async {
+      var used = 0;
+      final result =
+          await GeminiDayFinder(
+            fallback: _OpenDays(),
+            quota: () async {
+              used++;
+              return null;
+            },
+            callGemini: (_) async => picks([
+              {'date': '2026-12-24', 'timeOfDay': 'Morning', 'reason': 'Soon'},
+            ]),
+          ).suggest(
+            sessionType: 'Graduation',
+            timeOfDay: 'Morning',
+            fromDate: today,
+            wish: 'any Thursday',
+          );
+      expect(used, 1);
+      expect(result.usedGemini, isTrue);
     });
   });
 }
