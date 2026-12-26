@@ -212,6 +212,7 @@ class StudioRepository extends ChangeNotifier
   final Set<String> _savedOfferIds = {};
   final Map<String, _SlotReservation> _reservations = {};
   final Map<String, int> _bookingDurationMinutes = {};
+  final Set<String> _pendingBookingRefs = {};
 
   /// Saves a new booking to Firestore. Returns null when it worked, or a
   /// message when the slot was taken on another phone. Set by
@@ -797,6 +798,15 @@ class StudioRepository extends ChangeNotifier
     Uint8List? receiptBytes,
     String? receiptFileName,
   }) async {
+    if (_pendingBookingRefs.contains(draft.ref) ||
+        bookings.byRef(draft.ref) != null ||
+        customerBookings.studioBookingByRef(draft.ref) != null) {
+      return const BookingCreationResult.conflict(
+        message: 'This booking reference has already been submitted.',
+        alternatives: [],
+      );
+    }
+
     final slotTime = timeLabel(draft.when);
     final duration = Duration(
       minutes: (draft.package.durationHours * 60).round().clamp(30, 480),
@@ -820,8 +830,10 @@ class StudioRepository extends ChangeNotifier
       );
     }
 
-    tryReserveSlot(draft.ref, draft.when, slotTime, duration: duration);
+    // Sync can replace the local stores while a submission is still pending.
+    _pendingBookingRefs.add(draft.ref);
     try {
+      tryReserveSlot(draft.ref, draft.when, slotTime, duration: duration);
       final profile = customerSession.currentUser;
       _bookingDurationMinutes[draft.ref] = duration.inMinutes;
       customerBookings.create(
@@ -855,6 +867,7 @@ class StudioRepository extends ChangeNotifier
       await flush();
       return BookingCreationResult.ok(draft.ref);
     } finally {
+      _pendingBookingRefs.remove(draft.ref);
       if (bookings.byRef(draft.ref) == null) {
         _bookingDurationMinutes.remove(draft.ref);
       }
