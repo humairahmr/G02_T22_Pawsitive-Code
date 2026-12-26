@@ -50,6 +50,7 @@ dependencies:
   image: ^4.13.0
   firebase_ai: ^5.3.0
   firebase_app_check: ^0.5.3
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

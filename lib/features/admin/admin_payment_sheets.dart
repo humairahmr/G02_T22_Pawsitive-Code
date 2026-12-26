@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/domain/studio_payment_details.dart';
 import '../../core/domain/studio_rules.dart';
 import '../../theme/design_tokens.dart';
 import 'models/admin_booking.dart';
@@ -399,7 +400,7 @@ class _ApprovePaymentSheetState extends State<_ApprovePaymentSheet> {
             (v) => setState(() => _refOk = v ?? false),
           ),
           check(
-            'Paid to Blackbox Studio (Maybank)',
+            'Paid to ${studioPayment.payeeLabel}',
             _payeeOk,
             (v) => setState(() => _payeeOk = v ?? false),
           ),
@@ -469,7 +470,7 @@ class _RejectSheetState extends State<_RejectSheet> {
         return 'The receipt is unclear. Please upload a clearer photo.';
       case 'Wrong account':
         return 'The payment was sent to a different account. '
-            'Please pay to Blackbox Studio (Maybank).';
+            'Please pay to ${studioPayment.payeeLabel}.';
       default:
         return '';
     }
