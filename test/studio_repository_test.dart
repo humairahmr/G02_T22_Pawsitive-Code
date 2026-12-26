@@ -36,31 +36,145 @@ AdminBooking _booking(String ref, PaymentStatus status) {
 }
 
 void main() {
-  test('admin can reject an unpaid cash deposit and record the reason', () async {
-    final booking = _booking('cash-1', PaymentStatus.unpaid);
-    final payments = BookingStore([booking]);
-    final repository = StudioRepository(
-      bookings: payments,
-      packages: PackageStore([]),
-      customerBookings: MyBookingStore(payments: payments, initial: []),
-      initialSchedule: [],
-      blockedDays: [],
-      promotions: [],
-    );
-    addTearDown(repository.dispose);
+  test(
+    'BR-06 isolates bookings and drafts across sign-out and account switches',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final session = CustomerSession();
+      final payments = BookingStore([]);
+      final mine = MyBookingStore(payments: payments);
+      final repo = StudioRepository(
+        bookings: payments,
+        customerBookings: mine,
+        customerSession: session,
+        initialSchedule: [],
+        blockedDays: [],
+      );
+      addTearDown(mine.dispose);
+      addTearDown(repo.dispose);
+      await repo.load();
+      void login(String email) {
+        session.updateFromAuth(
+          email: email,
+          name: 'Test',
+          phone: '',
+          isSignUp: false,
+        );
+        session.isAuthenticated = true;
+      }
 
-    await repository.transitionPaymentStatus(
-      bookingRef: booking.ref,
-      stage: PaymentStage.deposit,
-      nextStatus: PaymentStatus.rejected,
-      actor: 'Admin',
-      note: 'Cash not received',
-    );
-    final updated = payments.byRef(booking.ref)!;
-    expect(updated.deposit.status, PaymentStatus.rejected);
-    expect(updated.deposit.rejectionNote, 'Cash not received');
-    expect(updated.balance.status, PaymentStatus.unpaid);
-  });
+      final day = DateTime.now().add(const Duration(days: 30));
+      BookingDraft draft(String ref, int hour) => BookingDraft(
+        ref: ref,
+        package: samplePackages.first,
+        when: DateTime(day.year, day.month, day.day, hour),
+      );
+      login('a@example.com');
+      mine.create(
+        draft('A', 9),
+        PaymentMethod.cash,
+        customerEmailOverride: session.loginEmail,
+      );
+      repo.setActiveBookingDraft(draft('unfinished', 11));
+      expect(mine.upcoming.single.ref, 'A');
+      repo.signOutAll();
+      expect(repo.activeBookingDraft, isNull);
+      expect(mine.bookings, isEmpty);
+      login('b@example.com');
+      expect(mine.upcoming, isEmpty);
+      expect(mine.on(day), isEmpty);
+      expect(mine.byRef('A'), isNull);
+      expect(mine.paymentsOf('A'), isNull);
+      expect(repo.activeBookingDraft, isNull);
+      expect(repo.bookingsOnDate(day).single.ref, 'A');
+      mine.create(
+        draft('B', 15),
+        PaymentMethod.cash,
+        customerEmailOverride: session.loginEmail,
+      );
+      repo.setActiveBookingDraft(draft('other', 16));
+      session.updateProfile(email: 'a@example.com', name: 'Test', phone: '');
+      expect(mine.bookings.single.ref, 'B');
+      login('A@example.com');
+      expect(repo.activeBookingDraft, isNull);
+      expect(mine.upcoming.single.ref, 'A');
+      expect(mine.paymentsOf('B'), isNull);
+      expect(mine.paymentsOf('A'), isNotNull);
+      repo.signOutAll();
+      await repo.flush();
+
+      final restoredPayments = BookingStore([]);
+      final restored = MyBookingStore(payments: restoredPayments);
+      final nextSession = CustomerSession();
+      final reopened = StudioRepository(
+        bookings: restoredPayments,
+        customerBookings: restored,
+        customerSession: nextSession,
+      );
+      addTearDown(restored.dispose);
+      addTearDown(reopened.dispose);
+      await reopened.load();
+      expect(restored.bookings, isEmpty);
+      nextSession.updateFromAuth(
+        email: 'a@example.com',
+        name: 'Test',
+        phone: '',
+        isSignUp: false,
+      );
+      nextSession.isAuthenticated = true;
+      expect(restored.upcoming.single.ref, 'A');
+      expect(restored.paymentsOf('B'), isNull);
+      expect(reopened.activeBookingDraft, isNull);
+
+      nextSession.authenticateUid('first');
+      restored.create(
+        draft('uid-booking', 17),
+        PaymentMethod.cash,
+        customerEmailOverride: 'a@example.com',
+        customerUid: 'first',
+      );
+      expect(restored.bookings.single.ref, 'uid-booking');
+      nextSession.authenticateUid('second');
+      nextSession.updateFromAuth(
+        email: 'a@example.com',
+        name: 'Test',
+        phone: '',
+        isSignUp: false,
+      );
+      expect(restored.bookings, isEmpty);
+      expect(restored.paymentsOf('uid-booking'), isNull);
+      await reopened.flush();
+    },
+  );
+
+  test(
+    'admin can reject an unpaid cash deposit and record the reason',
+    () async {
+      final booking = _booking('cash-1', PaymentStatus.unpaid);
+      final payments = BookingStore([booking]);
+      final repository = StudioRepository(
+        bookings: payments,
+        packages: PackageStore([]),
+        customerBookings: MyBookingStore(payments: payments, initial: []),
+        initialSchedule: [],
+        blockedDays: [],
+        promotions: [],
+      );
+      addTearDown(repository.dispose);
+
+      await repository.transitionPaymentStatus(
+        bookingRef: booking.ref,
+        stage: PaymentStage.deposit,
+        nextStatus: PaymentStatus.rejected,
+        actor: 'Admin',
+        note: 'Cash not received',
+      );
+      final updated = payments.byRef(booking.ref)!;
+      expect(updated.deposit.status, PaymentStatus.rejected);
+      expect(updated.deposit.rejectionNote, 'Cash not received');
+      expect(updated.balance.status, PaymentStatus.unpaid);
+    },
+  );
 
   test('booking history includes only past shoots and cancellations', () {
     final now = DateTime(2026, 12, 1, 12);
@@ -280,7 +394,8 @@ void main() {
         restoredPayments.byRef('saved-booking')?.deposit.status,
         PaymentStatus.pendingVerification,
       );
-      final restored = restoredBookings.byRef('saved-booking')!;
+      expect(restoredBookings.byRef('saved-booking'), isNull);
+      final restored = restoredBookings.studioBookingByRef('saved-booking')!;
       expect(restored.when, date);
       expect(restored.location, 'Bintulu Waterfront');
       expect(restored.locationLatitude, 3.171324);

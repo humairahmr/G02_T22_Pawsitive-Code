@@ -179,12 +179,26 @@ class MyBookingStore extends ChangeNotifier {
   final String email;
   final List<MyBooking> _mine;
 
+  // Studio scheduling and persistence need all records, including occupied
+  // slots belonging to other customers. Customer reads use the scoped view.
+  List<MyBooking> get studioBookings => List.unmodifiable(_mine);
+  bool Function(AdminBooking)? ownerFilter;
+
   List<MyBooking> get bookings {
-    final result = [..._mine]..sort((a, b) => a.when.compareTo(b.when));
+    final result =
+        _mine
+            .where((b) => ownerFilter == null || paymentsOf(b.ref) != null)
+            .toList()
+          ..sort((a, b) => a.when.compareTo(b.when));
     return result;
   }
 
   MyBooking? byRef(String ref) {
+    if (ownerFilter != null && paymentsOf(ref) == null) return null;
+    return studioBookingByRef(ref);
+  }
+
+  MyBooking? studioBookingByRef(String ref) {
     for (final booking in _mine) {
       if (booking.ref == ref) return booking;
     }
@@ -198,7 +212,11 @@ class MyBookingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  AdminBooking? paymentsOf(String ref) => payments.byRef(ref);
+  AdminBooking? paymentsOf(String ref) {
+    final booking = payments.byRef(ref);
+    if (booking == null || ownerFilter?.call(booking) == false) return null;
+    return booking;
+  }
 
   /// Removes a booking that could not be saved, from both stores.
   void remove(String ref) {
@@ -257,6 +275,7 @@ class MyBookingStore extends ChangeNotifier {
     String? customerNameOverride,
     String? customerPhone,
     String? customerEmailOverride,
+    String? customerUid,
   }) {
     final name = customerNameOverride ?? customerName;
     final mail = customerEmailOverride ?? email;
@@ -308,6 +327,7 @@ class MyBookingStore extends ChangeNotifier {
       AdminBooking(
         ref: draft.ref,
         customerPhone: customerPhone,
+        customerUid: customerUid,
         sessionAt: draft.when,
         customerName: name,
         packageName: draft.package.name,
@@ -342,7 +362,7 @@ class MyBookingStore extends ChangeNotifier {
     Uint8List? receiptBytes,
     String? receiptFileName,
   }) {
-    final booking = payments.byRef(ref);
+    final booking = paymentsOf(ref);
     if (booking == null) return;
     if (stage == PaymentStage.balance) {
       final canSubmitBalance =

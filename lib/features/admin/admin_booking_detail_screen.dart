@@ -60,7 +60,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     bool allowReuploadRequest = false,
   }) async {
     if (_isSaving) return;
-    final booking = studioRepository.customerBookings.byRef(next.bookingRef);
+    final booking = studioRepository.customerBookings.studioBookingByRef(next.bookingRef);
     final reservationId = 'admin:${next.bookingRef}';
     if (next.status == PaymentStatus.paid &&
         booking != null &&
@@ -148,7 +148,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
 
   Future<bool> _confirmSlotConflict(PaymentReview payment) async {
     if (payment.stage != PaymentStage.deposit) return true;
-    final booking = studioRepository.customerBookings.byRef(payment.bookingRef);
+    final booking = studioRepository.customerBookings.studioBookingByRef(payment.bookingRef);
     if (booking == null ||
         studioRepository.isSlotAvailable(
           booking.when,

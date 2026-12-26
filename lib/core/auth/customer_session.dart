@@ -23,6 +23,20 @@ class CustomerSession extends ChangeNotifier {
 
   CustomerProfileData? _currentUser;
   bool _isAuthenticated = false;
+  String? _uid;
+  String? _loginEmail;
+  String? get uid => _uid;
+  String? get loginEmail => _loginEmail;
+
+  void authenticateUid(String uid) {
+    if (_uid != uid) {
+      _currentUser = null;
+      _loginEmail = null;
+    }
+    _uid = uid;
+    _isAuthenticated = true;
+    notifyListeners();
+  }
 
   CustomerProfileData? get currentUser => _currentUser;
 
@@ -32,6 +46,10 @@ class CustomerSession extends ChangeNotifier {
 
   set isAuthenticated(bool value) {
     if (_isAuthenticated == value) return;
+    if (!value) {
+      _uid = null;
+      _loginEmail = null;
+    }
     _isAuthenticated = value;
     notifyListeners();
   }
@@ -43,6 +61,7 @@ class CustomerSession extends ChangeNotifier {
     required bool isSignUp,
   }) {
     final normalizedEmail = email.trim();
+    _loginEmail = _nonEmpty(normalizedEmail)?.toLowerCase();
     final previous = _currentUser;
 
     if (isSignUp) {
