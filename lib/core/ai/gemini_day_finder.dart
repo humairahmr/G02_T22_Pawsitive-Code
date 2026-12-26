@@ -33,14 +33,19 @@ class DayFinderResult {
 /// Gemini never decides what is free. The built-in [fallback] finder lists
 /// days that really are open; Gemini only picks the ones that best match
 /// what the customer typed and explains why. Anything Gemini returns that
-/// is not on that list is ignored. If Gemini is unreachable, slow, or over
-/// its free limit, the built-in suggestions are shown instead.
+/// is not on that list is ignored. If Gemini is unreachable, slower than
+/// [timeout], or over its free limit, the built-in suggestions are shown
+/// instead with a short notice.
 class GeminiDayFinder {
   GeminiDayFinder({
     required this.fallback,
     GeminiCall? callGemini,
-    this.timeout = const Duration(seconds: 15),
+    this.timeout = defaultTimeout,
   }) : _callGemini = callGemini ?? _firebaseGemini;
+
+  /// SRS AI06: when Gemini hasn't answered within 5 seconds, the customer
+  /// gets the built-in suggestions instead.
+  static const defaultTimeout = Duration(seconds: 5);
 
   /// Model used through Firebase AI Logic.
   static const model = 'gemini-3.5-flash-lite';
