@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -465,6 +467,98 @@ void main() {
 
     repository.dispose();
     customerBookings.dispose();
+  });
+
+  group('duplicate booking submissions', () {
+    final draft = BookingDraft(
+      ref: 'duplicate-ref',
+      package: samplePackages.first,
+      when: DateTime(2026, 12, 14, 10),
+    );
+    late StudioRepository repository;
+
+    setUp(() {
+      final payments = BookingStore([]);
+      final customerBookings = MyBookingStore(payments: payments, initial: []);
+      final packages = PackageStore([draft.package]);
+      repository = StudioRepository(
+        bookings: payments,
+        customerBookings: customerBookings,
+        packages: packages,
+        initialSchedule: [],
+        blockedDays: [],
+        busyDays: [],
+      );
+      addTearDown(() {
+        repository.dispose();
+        customerBookings.dispose();
+        payments.dispose();
+        packages.dispose();
+      });
+    });
+
+    test('a repeat leaves one customer and one admin record', () async {
+      final first = await repository.createBookingAtomic(
+        draft: draft,
+        method: PaymentMethod.cash,
+      );
+      expect(first.success, isTrue);
+
+      final repeat = await repository.createBookingAtomic(
+        draft: draft,
+        method: PaymentMethod.cash,
+      );
+      expect(repeat.success, isFalse);
+      expect(repeat.suggestedAlternatives, isEmpty);
+      expect(repository.bookings.bookings.single.ref, draft.ref);
+      expect(repository.customerBookings.studioBookings.single.ref, draft.ref);
+    });
+
+    test(
+      'sync cannot admit a repeat while the first submit awaits a reply',
+      () async {
+        final reply = Completer<String?>();
+        var remoteCalls = 0;
+        repository.remoteCreateBooking = (ref, duration) {
+          remoteCalls++;
+          return reply.future;
+        };
+        final pending = repository.createBookingAtomic(
+          draft: draft,
+          method: PaymentMethod.cash,
+        );
+
+        // Simulate a sync snapshot received before the new record is confirmed.
+        repository.customerBookings.replaceAll([]);
+        repository.bookings.replaceAll([]);
+        final repeat = repository.createBookingAtomic(
+          draft: draft,
+          method: PaymentMethod.cash,
+        );
+        reply.complete('Could not save your booking.');
+
+        expect(
+          (await repeat).errorMessage,
+          'This booking reference has already been submitted.',
+        );
+        expect((await pending).success, isFalse);
+        expect(remoteCalls, 1);
+        expect(repository.bookings.bookings, isEmpty);
+        expect(repository.customerBookings.studioBookings, isEmpty);
+
+        repository.remoteCreateBooking = null;
+        final retry = await repository.createBookingAtomic(
+          draft: draft,
+          method: PaymentMethod.cash,
+        );
+        expect(retry.success, isTrue);
+        expect(repository.bookings.bookings.single.ref, draft.ref);
+        expect(
+          repository.customerBookings.studioBookings.single.ref,
+          draft.ref,
+        );
+      },
+    );
   });
 
   testWidgets('customer promotion banner updates from the shared repository', (
