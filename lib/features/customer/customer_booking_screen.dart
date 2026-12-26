@@ -320,6 +320,10 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
                           const SizedBox(width: 6),
                           IconButton.filled(
                             tooltip: 'Search Sarawak',
+                            constraints: const BoxConstraints(
+                              minWidth: 49,
+                              minHeight: 49,
+                            ),
                             onPressed: _searchingLocation
                                 ? null
                                 : _searchSarawakLocations,
@@ -1138,8 +1142,8 @@ class _BookingChoiceChip extends StatelessWidget {
       backgroundColor: const Color(0xFF48453F),
       side: BorderSide.none,
       shape: const StadiumBorder(),
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(vertical: 1),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     );
   }
@@ -1247,6 +1251,10 @@ class _AiDayFinderCard extends StatelessWidget {
                 if (onClearDueDate != null)
                   IconButton(
                     tooltip: 'Clear due date',
+                    constraints: const BoxConstraints(
+                      minWidth: 49,
+                      minHeight: 49,
+                    ),
                     onPressed: onClearDueDate,
                     icon: const Icon(Icons.close, color: Colors.white70),
                   ),
@@ -1291,6 +1299,10 @@ class _AiDayFinderCard extends StatelessWidget {
                     )
                   : IconButton(
                       tooltip: 'Ask AI',
+                      constraints: const BoxConstraints(
+                        minWidth: 49,
+                        minHeight: 49,
+                      ),
                       onPressed: onAsk,
                       icon: const Icon(
                         Icons.auto_awesome,
@@ -1325,6 +1337,8 @@ class _AiDayFinderCard extends StatelessWidget {
                         selectedDate != null &&
                         DateUtils.isSameDay(selectedDate, s.date);
                     return ChoiceChip(
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      visualDensity: const VisualDensity(vertical: 1),
                       selected: isSelected,
                       showCheckmark: false,
                       selectedColor: DesignTokens.studioYellow,
