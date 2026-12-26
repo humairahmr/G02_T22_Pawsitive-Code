@@ -418,6 +418,51 @@ void main() {
     },
   );
 
+  test('a booked town and map pin are unchanged after reload', () async {
+    SharedPreferences.setMockInitialValues({});
+
+    StudioRepository openRepository() {
+      final payments = BookingStore([]);
+      final mine = MyBookingStore(payments: payments, initial: []);
+      final repository = StudioRepository(
+        bookings: payments,
+        customerBookings: mine,
+        initialSchedule: [],
+        blockedDays: [],
+        busyDays: [],
+      );
+      addTearDown(() {
+        repository.dispose();
+        mine.dispose();
+        payments.dispose();
+      });
+      return repository;
+    }
+
+    final repository = openRepository();
+    await repository.load();
+    final draft = BookingDraft(
+      ref: 'BR-09-town',
+      package: samplePackages.first,
+      when: DateTime(2027, 3, 5, 10),
+      location: 'Kuching, Sarawak',
+      locationLatitude: 1.5533,
+      locationLongitude: 110.3592,
+    );
+    final result = await repository.createBookingAtomic(
+      draft: draft,
+      method: PaymentMethod.cash,
+    );
+    expect(result.success, isTrue);
+
+    final reopened = openRepository();
+    await reopened.load();
+    final booking = reopened.customerBookings.studioBookingByRef(draft.ref)!;
+    expect(booking.location, draft.location);
+    expect(booking.locationLatitude, draft.locationLatitude);
+    expect(booking.locationLongitude, draft.locationLongitude);
+  });
+
   test('slot validation prevents overlap and reservations race', () {
     final bookingDate = DateTime(2026, 12, 12, 10);
     final booking = _booking(
