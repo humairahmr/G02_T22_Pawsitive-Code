@@ -4,7 +4,9 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../core/domain/studio_payment_details.dart';
 import '../../core/domain/validators.dart';
 import '../../core/state/firestore_studio_sync.dart';
 import '../../core/widgets/back_navigation.dart';
@@ -1007,16 +1009,28 @@ class QrPaymentCard extends StatelessWidget {
     return WhiteCard(
       child: Column(
         children: [
-          // TODO: replace with the studio's real QR image (Assets/Image/...)
-          const Icon(Icons.qr_code_2, size: 200, color: Colors.black),
+          QrImageView(
+            data: studioPayment.qrPayload(reference),
+            size: 200,
+            backgroundColor: Colors.white,
+            semanticsLabel: 'Payment QR code for ${studioPayment.payeeLabel}',
+          ),
           const Text(
             'Scan with your banking app or e-wallet',
             style: TextStyle(color: mutedText),
           ),
+          if (studioPayment.isSample)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Sample payment details for testing',
+                style: TextStyle(color: mutedText, fontSize: 12),
+              ),
+            ),
           const Divider(height: 28, color: Color(0xFFE0E0E0)),
-          _row(context, 'Account name', 'Blackbox Studio'),
-          _row(context, 'Bank', 'Maybank'),
-          _row(context, 'Account no.', '5123 4567 8901', copy: true),
+          _row(context, 'Account name', studioPayment.accountName),
+          _row(context, 'Bank', studioPayment.bank),
+          _row(context, 'Account no.', studioPayment.accountNumber, copy: true),
           _row(context, 'Reference note', reference, copy: true),
         ],
       ),
