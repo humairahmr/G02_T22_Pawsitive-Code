@@ -9,9 +9,11 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../../core/ai/ai_quota.dart';
 import '../../core/ai/gemini_day_finder.dart';
 import '../../core/domain/ai_day_finder.dart';
 import '../../core/domain/validators.dart';
+import '../../core/router/app_router.dart' show authState;
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
@@ -73,7 +75,10 @@ class _CustomerBookingScreenState extends State<CustomerBookingScreen> {
     scheduleRepository: studioRepository,
     bookingRepository: studioRepository,
   );
-  late final GeminiDayFinder _gemini = GeminiDayFinder(fallback: _dayFinder);
+  late final GeminiDayFinder _gemini = GeminiDayFinder(
+    fallback: _dayFinder,
+    quota: aiQuotaFor(authState.uid)?.tryUse,
+  );
   final _wishController = TextEditingController();
   bool _askingGemini = false;
   DayFinderResult? _geminiResult;
