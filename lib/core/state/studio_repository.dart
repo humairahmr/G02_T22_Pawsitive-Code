@@ -712,7 +712,8 @@ class StudioRepository extends ChangeNotifier
     if (isBlocked(date) || _busyDays.contains(_dayOnly(date))) return false;
     final start = _slotStart(date, timeSlot);
     if (start == null || duration <= Duration.zero) return false;
-    if (enforceWorkingHours && !_workingHours.isWithinWorkingHours(start)) {
+    if (enforceWorkingHours &&
+        !_workingHours.isWithinWorkingHours(start, duration: duration)) {
       return false;
     }
     final end = start.add(duration);
@@ -808,9 +809,7 @@ class StudioRepository extends ChangeNotifier
     }
 
     final slotTime = timeLabel(draft.when);
-    final duration = Duration(
-      minutes: (draft.package.durationHours * 60).round().clamp(30, 480),
-    );
+    final duration = draft.package.bookingDuration;
     // Ignore the hold the payment screen placed on this slot for this same
     // booking, otherwise the booking blocks itself.
     final available = isSlotAvailable(
