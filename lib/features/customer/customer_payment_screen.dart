@@ -417,6 +417,9 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         _heading('Payment method'),
         PaymentMethodCards(
           selected: _method,
+          cashSubtitle: _isBalance
+              ? '7 days before shoot.'
+              : 'Pay within 24 hours.',
           onChanged: (m) => setState(() {
             _method = m;
             _inputError = null;

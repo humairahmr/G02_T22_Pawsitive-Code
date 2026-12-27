@@ -575,6 +575,7 @@ GoRouter createAppRouter(
           final amount = payments.requiredSen(PaymentStage.balance) / 100;
           return CustomerPaymentScreen(
             title: 'Balance payment',
+            dueDate: payments.balanceDueAt,
             reference: ref,
             amount: amount,
             total: amount,

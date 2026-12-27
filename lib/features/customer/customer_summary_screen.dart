@@ -190,7 +190,9 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
                 ),
               const Divider(height: 20, color: Color(0xFFE0E0E0)),
               Text(
-                hasPromo ? 'Promo bookings are paid in full when you book.' : 'Deposit is due 7 days before your shoot to hold your slot.',
+                hasPromo
+                    ? 'Promo bookings are paid in full when you book.'
+                    : standardPaymentTerms,
                 style: const TextStyle(color: mutedText, fontSize: 12),
               ),
               KeyValueRow(

@@ -19,6 +19,11 @@ import 'models/my_booking.dart';
 
 const customerRed = Color(0xFFC0392B);
 const mutedText = Color(0xFF858585);
+
+const standardPaymentTerms =
+    'Standard bookings require a 50% deposit. If paying cash, pay the deposit '
+    'within 24 hours of booking. The balance is due 7 days before your shoot.';
+
 const _acceptedReceiptFormats =
     'Accepted payment receipt formats: PDF, PNG and JPG/JPEG.';
 
