@@ -7,14 +7,21 @@
 | Android | 7.0, API 24 | `minSdk` in `android/app/build.gradle.kts` |
 | iOS | 15.0 | `IPHONEOS_DEPLOYMENT_TARGET` in `ios/Runner.xcodeproj/project.pbxproj` |
 
-The first SRS draft listed Android API 21 and iOS 12. Those can't be met: the
-Firebase plugins the app depends on (Auth, Firestore, Storage, AI Logic,
-App Check) need at least API 24 and iOS 15.
+The SRS (NFR-05 and Table 7) still lists Android API 21 and iOS 12. Those
+can't be met: the Firebase plugins the app depends on (Auth, Firestore,
+Storage, AI Logic, App Check) need at least API 24 and iOS 15.
 
-The SRS is already submitted and can't be changed, so this is recorded as an
-approved deviation from NF05: the app supports Android 7.0 (API 24) or newer
-and iOS 15.0 or newer, because older versions can't run the Firebase services
-the app is built on.
+## SRS change status
+
+| Step (SRS section 4.4) | Status |
+|---|---|
+| Change request raised with the `change-request` label | Pending (link the issue here) |
+| Approved by the Product Owner | Pending |
+| Approved by the client | Pending |
+| SRS updated: NFR-05, Table 7 and Revision History (v3.1) | Pending |
+
+Until all four are done, API 24 / iOS 15 is a proposed change to NFR-05,
+not an approved one.
 
 `test/platform_minimums_test.dart` fails if the build settings or the README
 stop matching these values.
@@ -31,6 +38,6 @@ Steps on each device:
 
 | Device | OS version | Date | Installed | Booking flow | Notes / evidence |
 |---|---|---|---|---|---|
-| Android emulator (Pixel, API 24) | Android 7.0 | | | | |
-| iOS simulator (iPhone, iOS 15) | iOS 15.0 | | | | |
+| Android emulator (Pixel, API 24) | Android 7.0 | | Pending | Pending | |
+| iOS simulator (iPhone, iOS 15) | iOS 15.0 | | Pending | Pending | Needs a Mac |
 | Physical phone (R5CX31G8G1F) | | | | | |
