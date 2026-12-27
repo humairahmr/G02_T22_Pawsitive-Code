@@ -187,12 +187,23 @@ class CustomerBookingDetailScreen extends StatelessWidget {
 
         final status = customerStatus(admin);
         final payment = customerPayment(admin);
+        final stageQuery = payment.stage == PaymentStage.balance
+            ? '?stage=balance'
+            : '';
         if (status == CustomerStatus.rejected) {
           return RejectedBookingDetails(
             booking: admin,
             mine: mine,
-            onReupload: onReupload,
-            onSwitchToCash: onSwitchToCash,
+            onReupload:
+                onReupload ??
+                () => context.push(
+                  '/customer/bookings/${mine.ref}/reupload$stageQuery',
+                ),
+            onSwitchToCash:
+                onSwitchToCash ??
+                () => context.push(
+                  '/customer/bookings/${mine.ref}/cash$stageQuery',
+                ),
             onCancel: () => _confirmAndCancel(context, bookings, mine, admin),
             receiptPdfDocumentLoader: receiptPdfDocumentLoader,
           );
@@ -208,6 +219,11 @@ class CustomerBookingDetailScreen extends StatelessWidget {
             admin.deposit.method == PaymentMethod.cash &&
             admin.deposit.status == PaymentStatus.unpaid &&
             status == CustomerStatus.paymentDue;
+        final isQrUnpaid =
+            !isCancelled &&
+            !isConfirmed &&
+            payment.method == PaymentMethod.qrCode &&
+            payment.status == PaymentStatus.unpaid;
 
         return CustomerPage(
           title: 'Booking details',
@@ -521,35 +537,40 @@ class CustomerBookingDetailScreen extends StatelessWidget {
             const SizedBox(height: 16),
 
             // Primary actions
-            if (isRejected) ...[
-              if (onReupload != null)
-                _FullWidthButton(
-                  label: 'Re-upload receipt',
-                  backgroundColor: DesignTokens.studioYellow,
-                  foregroundColor: DesignTokens.cardText,
-                  onPressed: onReupload!,
-                ),
-              if (onSwitchToCash != null) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: OutlinedButton(
-                    onPressed: onSwitchToCash,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Colors.white38),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+            if (isRejected || isQrUnpaid) ...[
+              _FullWidthButton(
+                label: 'Re-upload receipt',
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: DesignTokens.cardText,
+                onPressed:
+                    onReupload ??
+                    () => context.push(
+                      '/customer/bookings/${mine.ref}/reupload$stageQuery',
                     ),
-                    child: const Text(
-                      'Switch to cash payment',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton(
+                  onPressed:
+                      onSwitchToCash ??
+                      () => context.push(
+                        '/customer/bookings/${mine.ref}/cash$stageQuery',
+                      ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white38),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
+                  child: const Text(
+                    'Switch to cash payment',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
-              ],
+              ),
             ] else if (admin.canPayBalance ||
                 (admin.deposit.status == PaymentStatus.paid &&
                     admin.balance.status == PaymentStatus.unpaid &&
