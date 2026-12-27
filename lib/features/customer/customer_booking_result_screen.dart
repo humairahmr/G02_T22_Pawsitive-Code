@@ -219,6 +219,14 @@ class CustomerBookingResultScreen extends StatelessWidget {
     );
   }
 
+  String _balanceDeadline(AdminBooking booking) {
+    final due = booking.balanceDueAt;
+
+    return due == null
+        ? '7 days before your shoot'
+        : 'by ${dayLabel(due)} ${due.year}';
+  }
+
   String _confirmationMessage(AdminBooking booking, PaymentReview payment) {
     if (booking.isConfirmed) {
       return 'Your booking is fully paid. No further payment is due.';
@@ -243,14 +251,19 @@ class CustomerBookingResultScreen extends StatelessWidget {
       if (booking.balance.amount > 0) {
         return 'Your ${payment.stageWord} payment is approved. '
             'The remaining balance of ${moneyWithCents(booking.balance.amount)} '
-            'is still due.';
+            'is due ${_balanceDeadline(booking)}.';
       }
       return 'Your ${payment.stageWord} payment is approved.';
     }
     if (payment.status == PaymentStatus.unpaid &&
         payment.method == PaymentMethod.cash) {
-      return 'Your slot is held. Pay ${moneyWithCents(payment.amount)} in person '
-          'when you arrive. We’ll email and SMS a reminder.';
+      final due = booking.depositCashDueAt;
+      final deadline = payment.stage == PaymentStage.balance
+          ? _balanceDeadline(booking)
+          : due == null
+          ? 'within 24 hours of booking'
+          : 'by ${formatDateTime(due)}';
+      return 'Pay ${moneyWithCents(payment.amount)} at the studio $deadline.';
     }
     if (payment.status == PaymentStatus.rejected) {
       return 'Your ${payment.stageWord} payment was rejected. '
