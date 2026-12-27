@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../features/admin/models/payment_review.dart';
+import 'ringgit.dart';
 
 /// Thrown when a domain rule or state transition is violated.
 class DomainRuleException implements Exception {
@@ -90,24 +91,12 @@ abstract final class StudioRules {
   }
 
   /// Converts RM [double] to integer sen (`100 sen = RM 1`).
-  static int toSen(double rm) => (rm * 100).round();
+  static int toSen(double rm) => ringgitToSen(rm);
 
   /// Converts integer sen to RM [double].
   static double fromSen(int sen) => sen / 100.0;
 
-  /// Formats integer sen as `RM 1,200` (or `RM 1,200.50` when non-zero cents).
-  static String formatSen(int sen) {
-    final whole = sen ~/ 100;
-    final cents = (sen.abs() % 100);
-    final str = whole.toString();
-    final buf = StringBuffer();
-    for (var i = 0; i < str.length; i++) {
-      if (i > 0 && (str.length - i) % 3 == 0) buf.write(',');
-      buf.write(str[i]);
-    }
-    if (cents == 0) return 'RM $buf';
-    return 'RM $buf.${cents.toString().padLeft(2, '0')}';
-  }
+  static String formatSen(int sen) => formatRinggitSen(sen);
 
   /// Unpaid cash deposits are due within 24 hours of booking creation.
   static DateTime depositDueDate(DateTime createdAt) =>
