@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
@@ -30,7 +30,6 @@ import '../../features/customer/customer_booking_result_screen.dart';
 import '../../features/customer/customer_calendar_screen.dart';
 import '../../features/customer/customer_legal_screen.dart';
 import '../../features/customer/customer_package_detail_screen.dart';
-import '../../features/customer/customer_payment_fix_screen.dart';
 import '../../features/customer/customer_payment_screen.dart';
 import '../../features/customer/customer_review_screen.dart';
 import '../../features/customer/customer_saved_screen.dart';
@@ -444,9 +443,7 @@ GoRouter createAppRouter(
             total: d.total,
             slotDate: d.when,
             timeSlot: timeLabel(d.when),
-            slotDuration: Duration(
-              minutes: (d.package.durationHours * 60).round(),
-            ),
+            slotDuration: d.package.bookingDuration,
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
             onComplete: (method, {receiptBytes, receiptFileName}) async {
               if (!identical(d, studioRepository.activeBookingDraft)) {
@@ -518,9 +515,9 @@ GoRouter createAppRouter(
           return CustomerBookingDetailScreen(
             bookingRef: ref,
             onReupload: () =>
-                context.go('/customer/bookings/$ref/reupload${stageQuery()}'),
+                context.push('/customer/bookings/$ref/reupload${stageQuery()}'),
             onSwitchToCash: () =>
-                context.go('/customer/bookings/$ref/cash${stageQuery()}'),
+                context.push('/customer/bookings/$ref/cash${stageQuery()}'),
             onPayBalance: () => context.push('/customer/bookings/$ref/balance'),
           );
         },
@@ -528,34 +525,20 @@ GoRouter createAppRouter(
       GoRoute(
         path: '/customer/bookings/:ref/reupload',
         redirect: guardCustomerBooking,
-        builder: (context, state) {
-          final ref = state.pathParameters['ref']!;
-          final stageParam = state.uri.queryParameters['stage'] == 'balance'
-              ? '&stage=balance'
-              : '';
-          return CustomerPaymentFixScreen(
-            bookingRef: ref,
-            mode: PaymentFixMode.reupload,
-            onDone: () =>
-                context.go('/customer/checkout/done?ref=$ref$stageParam'),
-          );
-        },
+        builder: (context, state) => _buildRetryPaymentScreen(
+          context,
+          state,
+          initialMethod: PaymentMethod.qrCode,
+        ),
       ),
       GoRoute(
         path: '/customer/bookings/:ref/cash',
         redirect: guardCustomerBooking,
-        builder: (context, state) {
-          final ref = state.pathParameters['ref']!;
-          final stageParam = state.uri.queryParameters['stage'] == 'balance'
-              ? '&stage=balance'
-              : '';
-          return CustomerPaymentFixScreen(
-            bookingRef: ref,
-            mode: PaymentFixMode.cash,
-            onDone: () =>
-                context.go('/customer/checkout/done?ref=$ref$stageParam'),
-          );
-        },
+        builder: (context, state) => _buildRetryPaymentScreen(
+          context,
+          state,
+          initialMethod: PaymentMethod.cash,
+        ),
       ),
       GoRoute(
         redirect: (_, state) {
@@ -688,5 +671,48 @@ Widget _unavailablePackage(BuildContext context) {
         ),
       ),
     ),
+  );
+}
+
+Widget _buildRetryPaymentScreen(
+  BuildContext context,
+  GoRouterState state, {
+  required PaymentMethod initialMethod,
+}) {
+  final ref = state.pathParameters['ref']!;
+  final booking = studioRepository.customerBookings.paymentsOf(ref);
+  if (booking == null) {
+    return const Scaffold(body: Center(child: Text('Booking not found')));
+  }
+  final stage = state.uri.queryParameters['stage'] == 'balance'
+      ? PaymentStage.balance
+      : customerPayment(booking).stage;
+  final isBalance = stage == PaymentStage.balance;
+  final payment = booking.paymentFor(stage);
+  final stageParam = isBalance ? '&stage=balance' : '';
+
+  return CustomerPaymentScreen(
+    title: 'Payment',
+    reference: ref,
+    amount: payment.amount,
+    total: booking.total,
+    isBalance: isBalance,
+    initialMethod: initialMethod,
+    completeLabel: 'Confirm payment',
+    fallbackLocation: '/customer/bookings/$ref',
+    dueDate: isBalance ? booking.balanceDueAt : null,
+    onComplete: (method, {receiptBytes, receiptFileName}) async {
+      studioRepository.customerBookings.submitPayment(
+        ref,
+        stage,
+        method,
+        receiptBytes: receiptBytes,
+        receiptFileName: receiptFileName,
+      );
+      if (context.mounted) {
+        context.go('/customer/checkout/done?ref=$ref$stageParam');
+      }
+      return null;
+    },
   );
 }

@@ -18,6 +18,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<void> _settle() =>
     Future<void>.delayed(const Duration(milliseconds: 50));
 
+Future<void> _waitUntil(
+  Future<bool> Function() condition, {
+  Duration timeout = const Duration(seconds: 3),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    if (await condition()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+  }
+}
+
+Uint8List _sampleJpeg([int shade = 128]) {
+  final image = img.Image(width: 2, height: 2);
+  for (final pixel in image) {
+    pixel
+      ..r = shade
+      ..g = shade
+      ..b = shade;
+  }
+  return Uint8List.fromList(img.encodeJpg(image));
+}
+
 /// Who is signed in on a pretend phone.
 class _Auth extends ChangeNotifier {
   _Auth(this.uid, {this.admin = false});
@@ -117,13 +139,60 @@ void main() {
     expect(doc.data()!['session']['when'], slot.toIso8601String());
     expect(doc.data()!['total'], samplePackages.first.price);
     final keys = (doc.data()!['slotKeys'] as List).cast<String>();
-    // Wedding Classic lasts 2 hours, so two hourly locks.
-    expect(keys.length, 2);
+    // Wedding Classic lasts 2 hours, so four half-hour locks.
+    expect(keys.length, 4);
     for (final k in keys) {
       final lock = await db.collection('slotLocks').doc(k).get();
       expect(lock.data()!['active'], isTrue);
     }
   });
+
+  for (final legacy in [false, true]) {
+    test('11:30 checkout works after a ${legacy ? 'legacy' : 'new'} booking', () async {
+      const firstRef = 'BBS-270104-101';
+      final boundary = slot.add(const Duration(minutes: 90));
+      if (legacy) {
+        final hourlyKey = boundary.toUtc().toIso8601String().substring(0, 13);
+        await db.collection('slotLocks').doc(hourlyKey).set({
+          'active': true,
+          'bookingRef': firstRef,
+          'startUtc': Timestamp.fromDate(slot),
+          'endUtc': Timestamp.fromDate(boundary),
+        });
+      } else {
+        final first = await alice.repo.createBookingAtomic(
+          draft: BookingDraft(
+            ref: firstRef,
+            package: samplePackages.first.copyWith(durationHours: 1.5),
+            when: slot,
+          ),
+          method: PaymentMethod.cash,
+        );
+        expect(first.success, isTrue);
+      }
+      await _settle();
+
+      expect(bob.repo.isSlotAvailable(boundary, '11:30 AM'), isTrue);
+      expect(bob.repo.isSlotAvailable(boundary, '11:00 AM'), isFalse);
+
+      // Simulate a stale client so the transaction itself must detect overlap.
+      bob.repo.setRemoteSlotLocks([]);
+      final overlap = await bob.book(
+        'BBS-270104-102',
+        boundary.subtract(const Duration(minutes: 30)),
+      );
+      expect(overlap.errorMessage, 'That time was just taken.');
+      expect(bob.bookings.byRef('BBS-270104-102'), isNull);
+
+      final next = await bob.book('BBS-270104-103', boundary);
+      expect(next.success, isTrue);
+      final doc = await db.collection('bookings').doc('BBS-270104-103').get();
+      expect(
+        doc.data()!['slotKeys'],
+        slotKeysFor(boundary, boundary.add(const Duration(hours: 2))),
+      );
+    });
+  }
 
   test('a second customer cannot take the same time', () async {
     expect((await alice.book('BBS-270104-101', slot)).success, isTrue);
@@ -188,9 +257,13 @@ void main() {
       ref,
       PaymentStage.deposit,
       PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([1, 2, 3]),
+      receiptBytes: _sampleJpeg(),
       receiptFileName: 'receipt.jpg',
     );
+    await _waitUntil(() async {
+      final snap = await db.collection('bookings').doc(ref).get();
+      return snap.data()?['deposit']?['status'] == 'pendingVerification';
+    });
     await _settle();
 
     final doc = await db.collection('bookings').doc(ref).get();
@@ -236,47 +309,66 @@ void main() {
     expect(remoteDeposit.containsKey('receiptBytes'), isFalse);
   });
 
-  test('cash rejection reaches customer and releases slot without cancelling', () async {
-    const ref = 'BBS-270104-101';
-    await alice.book(ref, slot);
-    await _settle();
-    await admin.repo.transitionPaymentStatus(
-      bookingRef: ref, stage: PaymentStage.deposit,
-      nextStatus: PaymentStatus.rejected, actor: 'Admin', note: 'Cash not received',
-    );
-    await _settle();
-    final booking = alice.mine.paymentsOf(ref)!;
-    expect(customerStatus(booking), CustomerStatus.rejected);
-    expect(booking.current.rejectionNote, 'Cash not received');
-    expect((await bob.book('BBS-270104-102', slot)).success, isTrue);
-  });
+  test(
+    'cash rejection reaches customer and releases slot without cancelling',
+    () async {
+      const ref = 'BBS-270104-101';
+      await alice.book(ref, slot);
+      await _settle();
+      await admin.repo.transitionPaymentStatus(
+        bookingRef: ref,
+        stage: PaymentStage.deposit,
+        nextStatus: PaymentStatus.rejected,
+        actor: 'Admin',
+        note: 'Cash not received',
+      );
+      await _settle();
+      final booking = alice.mine.paymentsOf(ref)!;
+      expect(customerStatus(booking), CustomerStatus.rejected);
+      expect(booking.current.rejectionNote, 'Cash not received');
+      expect((await bob.book('BBS-270104-102', slot)).success, isTrue);
+    },
+  );
 
-  test('QR rejection keeps the slot and replacement receipt reaches admin', () async {
-    const ref = 'BBS-270104-101';
-    await alice.repo.createBookingAtomic(
-      draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
-      method: PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([0xff, 0xd8, 0xff, 1]),
-      receiptFileName: 'first.jpg',
-    );
-    await _settle();
-    await admin.repo.transitionPaymentStatus(
-      bookingRef: ref, stage: PaymentStage.deposit,
-      nextStatus: PaymentStatus.rejected, actor: 'Admin', note: 'Wrong amount',
-    );
-    await _settle();
-    expect(alice.mine.paymentsOf(ref)!.current.rejectionNote, 'Wrong amount');
-    expect(admin.repo.bookingsOnDate(slot).single.ref, ref);
-    expect(bob.repo.isSlotAvailable(slot, '10:00 AM'), isFalse);
-    alice.mine.submitPayment(ref, PaymentStage.deposit, PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([0xff, 0xd8, 0xff, 2]),
-      receiptFileName: 'correct.jpg',
-    );
-    await _settle();
-    final payment = admin.bookings.byRef(ref)!.current;
-    expect(payment.status, PaymentStatus.pendingVerification);
-    expect(payment.receiptFileName, 'correct.jpg');
-  });
+  test(
+    'QR rejection keeps the slot and replacement receipt reaches admin',
+    () async {
+      const ref = 'BBS-270104-101';
+      await alice.repo.createBookingAtomic(
+        draft: BookingDraft(
+          ref: ref,
+          package: samplePackages.first,
+          when: slot,
+        ),
+        method: PaymentMethod.qrCode,
+        receiptBytes: _sampleJpeg(40),
+        receiptFileName: 'first.jpg',
+      );
+      await _settle();
+      await admin.repo.transitionPaymentStatus(
+        bookingRef: ref,
+        stage: PaymentStage.deposit,
+        nextStatus: PaymentStatus.rejected,
+        actor: 'Admin',
+        note: 'Wrong amount',
+      );
+      await _settle();
+      expect(alice.mine.paymentsOf(ref)!.current.rejectionNote, 'Wrong amount');
+      expect(admin.repo.bookingsOnDate(slot).single.ref, ref);
+      expect(bob.repo.isSlotAvailable(slot, '10:00 AM'), isFalse);
+      alice.mine.submitPayment(
+        ref,
+        PaymentStage.deposit,
+        PaymentMethod.qrCode,
+        receiptBytes: _sampleJpeg(200),
+        receiptFileName: 'correct.jpg',
+      );
+      await _settle();
+      final payment = admin.bookings.byRef(ref)!.current;
+      expect(payment.status, PaymentStatus.pendingVerification);
+      expect(payment.receiptFileName, 'correct.jpg');
+    },
+  );
 
   test('cancelling a booking frees the time for others', () async {
     final ref = 'BBS-270104-101';
@@ -351,7 +443,7 @@ void main() {
 
   test('a QR booking saves its receipt and the admin can open it', () async {
     final ref = 'BBS-270104-103';
-    final receipt = Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+    final receipt = _sampleJpeg();
     final result = await alice.repo.createBookingAtomic(
       draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
       method: PaymentMethod.qrCode,
@@ -375,7 +467,7 @@ void main() {
       ref,
       PaymentStage.deposit,
       PaymentMethod.qrCode,
-      receiptBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 9]),
+      receiptBytes: _sampleJpeg(),
       receiptFileName: 'deposit.jpg',
     );
     await _settle();
@@ -421,7 +513,41 @@ void main() {
     expect(alice.bookings.byRef('BBS-270104-104'), isNull);
   });
 
-  Future<Map<String, dynamic>> copyOf(String ref) async =>
+  test('a corrupted image receipt is refused with a clear message', () async {
+    final broken = Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+    final result = await alice.repo.createBookingAtomic(
+      draft: BookingDraft(
+        ref: 'BBS-270104-105',
+        package: samplePackages.first,
+        when: slot,
+      ),
+      method: PaymentMethod.qrCode,
+      receiptBytes: broken,
+      receiptFileName: 'broken.jpg',
+    );
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('broken or corrupted'));
+    expect(alice.bookings.byRef('BBS-270104-105'), isNull);
+  });
+
+  test('a cash booking ignores any stray receipt bytes', () async {
+    final ref = 'BBS-270104-106';
+    final result = await alice.repo.createBookingAtomic(
+      draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
+      method: PaymentMethod.cash,
+      receiptBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]),
+      receiptFileName: 'broken.jpg',
+    );
+    expect(result.success, isTrue);
+    await _settle();
+    expect(alice.bookings.byRef(ref)!.deposit.receiptBytes, isNull);
+    expect(
+      (await db.doc('bookings/$ref/receipts/deposit').get()).exists,
+      isFalse,
+    );
+  });
+
+  Future<ReceiptDocData> copyOf(String ref) async =>
       (await db.collection('bookings').doc(ref).get()).data()!;
 
   Future<void> addOld(
@@ -551,11 +677,12 @@ void main() {
     expect(doc.data()!['deposit']['status'], 'unpaid');
   });
 
-  test('slot keys cover every hour the session touches', () {
+  test('slot keys cover half-hours up to, but excluding, the end', () {
     final start = DateTime.utc(2027, 1, 4, 2, 30);
     expect(slotKeysFor(start, start.add(const Duration(minutes: 90))), [
-      '2027-01-04T02',
-      '2027-01-04T03',
+      '2027-01-04T02:30',
+      '2027-01-04T03:00',
+      '2027-01-04T03:30',
     ]);
   });
 }
