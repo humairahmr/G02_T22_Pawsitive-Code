@@ -395,17 +395,20 @@ class FirestoreBookingSync {
     final keys = slotKeysFor(start, end);
     final legacyKeys = keys.map((key) => key.substring(0, 13)).toSet();
 
-    // Shrink the receipt first, so a file that can't fit is explained to
-    // the customer before anything is saved.
+    // Validate and shrink the receipt first, so a broken or oversized file
+    // is explained to the customer before anything is saved.
     Map<String, Object?>? receipt;
     final deposit = booking.paymentFor(PaymentStage.deposit);
-    if (deposit.receiptBytes != null) {
+    if (deposit.method == PaymentMethod.qrCode &&
+        deposit.receiptBytes != null) {
       try {
         receipt = await FirestoreReceipts.prepare(
           deposit.receiptBytes!,
           deposit.receiptFileName,
         );
       } on ReceiptTooLargeException catch (error) {
+        return error.message;
+      } on InvalidReceiptException catch (error) {
         return error.message;
       }
     }
@@ -481,7 +484,8 @@ class FirestoreBookingSync {
       for (final stage in PaymentStage.values) {
         final previous = before.paymentFor(stage);
         final current = after.paymentFor(stage);
-        if (current.receiptBytes != null &&
+        if (current.method == PaymentMethod.qrCode &&
+            current.receiptBytes != null &&
             (previous.receiptFileName != current.receiptFileName ||
                 previous.receiptUploadedAt != current.receiptUploadedAt ||
                 !listEquals(previous.receiptBytes, current.receiptBytes))) {

@@ -94,7 +94,7 @@ class RejectedBookingDetails extends StatelessWidget {
         : deadline == null
         ? 'Upload a new receipt or switch to cash within 24 hours.'
         : 'Upload a new receipt or switch to cash by ${formatDateTime(deadline.toLocal())}.';
-    final action = FilledButton.icon(
+    final cashAction = FilledButton.icon(
       style: FilledButton.styleFrom(
         backgroundColor: DesignTokens.studioYellow,
         foregroundColor: _ink,
@@ -102,14 +102,54 @@ class RejectedBookingDetails extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
       ),
-      icon: Icon(
-        cash ? Icons.calendar_month_outlined : Icons.file_upload_outlined,
-      ),
-      label: Text(
-        cash ? 'Make new booking' : 'Upload new receipt',
-        textAlign: TextAlign.center,
-      ),
-      onPressed: cash ? () => context.go('/customer/booking') : onReupload,
+      icon: const Icon(Icons.calendar_month_outlined),
+      label: const Text('Make new booking', textAlign: TextAlign.center),
+      onPressed: () => context.go('/customer/booking'),
+    );
+    final noticeRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const CircleAvatar(
+          radius: 24,
+          backgroundColor: Color(0xFFFFE6E3),
+          child: Icon(Icons.error_outline, color: customerRed, size: 30),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                cash
+                    ? overdue
+                          ? 'Cash payment overdue'
+                          : 'Cash payment rejected'
+                    : 'Receipt rejected',
+                style: const TextStyle(
+                  color: Color(0xFFA31612),
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(reason, style: const TextStyle(color: _ink, fontSize: 16)),
+              if (cash &&
+                  note.isNotEmpty &&
+                  note != 'The studio did not receive your cash payment.' &&
+                  !note.toLowerCase().contains('upload'))
+                Text(
+                  'Studio note: $note',
+                  style: const TextStyle(color: _grey),
+                ),
+              const SizedBox(height: 4),
+              Text(
+                instructions,
+                style: const TextStyle(color: _grey, fontSize: 14),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
     final location = mine.location.trim();
     final hasPin =
@@ -118,62 +158,9 @@ class RejectedBookingDetails extends StatelessWidget {
       title: 'Booking details',
       children: [
         WhiteCard(
-          child: _AdaptivePair(
-            first: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Color(0xFFFFE6E3),
-                  child: Icon(
-                    Icons.error_outline,
-                    color: customerRed,
-                    size: 30,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        cash
-                            ? overdue
-                                  ? 'Cash payment overdue'
-                                  : 'Cash payment rejected'
-                            : 'Receipt rejected',
-                        style: const TextStyle(
-                          color: Color(0xFFA31612),
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        reason,
-                        style: const TextStyle(color: _ink, fontSize: 16),
-                      ),
-                      if (cash &&
-                          note.isNotEmpty &&
-                          note !=
-                              'The studio did not receive your cash payment.' &&
-                          !note.toLowerCase().contains('upload'))
-                        Text(
-                          'Studio note: $note',
-                          style: const TextStyle(color: _grey),
-                        ),
-                      const SizedBox(height: 4),
-                      Text(
-                        instructions,
-                        style: const TextStyle(color: _grey, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            second: action,
-          ),
+          child: cash
+              ? _AdaptivePair(first: noticeRow, second: cashAction)
+              : noticeRow,
         ),
         const SizedBox(height: 16),
         WhiteCard(
@@ -257,35 +244,70 @@ class RejectedBookingDetails extends StatelessWidget {
                           : 'View deposit receipt',
                     ),
                   ),
-              if (!cash) ...[
-                _rule,
-                _AdaptivePair(
-                  first: Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: onSwitchToCash,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _ink,
-                        side: const BorderSide(color: _ink),
-                        minimumSize: const Size(0, 48),
-                      ),
-                      icon: const Icon(Icons.payments_outlined),
-                      label: const Text('Switch to cash'),
-                    ),
-                  ),
-                  second: TextButton(
-                    onPressed: onCancel,
-                    style: TextButton.styleFrom(foregroundColor: customerRed),
-                    child: const Text(
-                      'Cancel booking',
-                      style: TextStyle(decoration: TextDecoration.underline),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
+        if (!cash) ...[
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: onReupload,
+              style: FilledButton.styleFrom(
+                backgroundColor: DesignTokens.studioYellow,
+                foregroundColor: _ink,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.file_upload_outlined),
+              label: const Text(
+                'Re-upload receipt',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: onSwitchToCash,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white38),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.payments_outlined),
+              label: const Text(
+                'Switch to cash',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton(
+              onPressed: onCancel,
+              style: FilledButton.styleFrom(
+                backgroundColor: customerRed,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: const Text(
+                'Cancel booking',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
