@@ -5,7 +5,12 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../core/domain/studio_payment_details.dart';
+import 'dart:ui' as ui;
+
+import '../../core/state/firestore_receipts.dart';
 import '../../core/domain/validators.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
@@ -33,6 +38,21 @@ class SelectedReceiptImage {
   final Uint8List bytes;
 }
 
+Future<bool> _canFlutterDecodeImage(Uint8List bytes) async {
+  ui.Codec? codec;
+  ui.FrameInfo? frame;
+  try {
+    codec = await ui.instantiateImageCodec(bytes);
+    frame = await codec.getNextFrame();
+    return frame.image.width > 0 && frame.image.height > 0;
+  } catch (_) {
+    return false;
+  } finally {
+    frame?.image.dispose();
+    codec?.dispose();
+  }
+}
+
 Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
   try {
     final file = await FilePicker.pickFile(
@@ -44,9 +64,11 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
 
     final size = await file.length();
     if (!context.mounted) return null;
-    if (size == null) {
+    if (size == null || size <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not read the selected receipt.')),
+        const SnackBar(
+          content: Text('Selected receipt file is empty or unreadable.'),
+        ),
       );
       return null;
     }
@@ -69,14 +91,25 @@ Future<SelectedReceiptImage?> selectReceiptImage(BuildContext context) async {
       return null;
     }
 
-    final contentError = await _validateReceiptContent(
-      bytes,
-      validation.detectedType,
-    );
+    final contentError = await validateReceiptContent(bytes);
     if (!context.mounted) return null;
     if (contentError != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(contentError)));
+      return null;
+    }
+
+    if (validation.detectedType != 'pdf' &&
+        !await _canFlutterDecodeImage(bytes)) {
+      if (!context.mounted) return null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'This receipt image is broken or corrupted and cannot be displayed. '
+            'Please upload a valid PNG, JPG, or PDF receipt.',
+          ),
+        ),
+      );
       return null;
     }
 
@@ -704,10 +737,13 @@ class CustomerBottomBar extends StatelessWidget {
                             SizedBox(width: 10),
                             Text(
                               'Processing...',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 17,
-                              ),
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    color:
+                                        buttonTextColor ??
+                                        DesignTokens.cardText,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                             ),
                           ],
                         )
@@ -1040,11 +1076,8 @@ class _MethodCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               title,
-              style: const TextStyle(
-                color: DesignTokens.cardText,
-                fontWeight: FontWeight.w900,
-                fontSize: 22,
-              ),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(color: DesignTokens.cardText),
             ),
             Text(subtitle, style: const TextStyle(color: mutedText)),
           ],
@@ -1075,23 +1108,36 @@ class QrPaymentCard extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
+            flex: 2,
             child: Text(label, style: const TextStyle(color: mutedText)),
           ),
-          Text(
-            value,
-            style: const TextStyle(
-              color: DesignTokens.cardText,
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      color: DesignTokens.cardText,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                if (copy)
+                  IconButton(
+                    tooltip: 'Copy',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _copy(context, value),
+                    icon: const Icon(Icons.copy, size: 18, color: mutedText),
+                  ),
+              ],
             ),
           ),
-          if (copy)
-            IconButton(
-              tooltip: 'Copy',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _copy(context, value),
-              icon: const Icon(Icons.copy, size: 18, color: mutedText),
-            ),
         ],
       ),
     );
@@ -1102,16 +1148,28 @@ class QrPaymentCard extends StatelessWidget {
     return WhiteCard(
       child: Column(
         children: [
-          // TODO: replace with the studio's real QR image (Assets/Image/...)
-          const Icon(Icons.qr_code_2, size: 200, color: Colors.black),
+          QrImageView(
+            data: studioPayment.qrPayload(reference),
+            size: 200,
+            backgroundColor: Colors.white,
+            semanticsLabel: 'Payment QR code for ${studioPayment.payeeLabel}',
+          ),
           const Text(
             'Scan with your banking app or e-wallet',
             style: TextStyle(color: mutedText),
           ),
+          if (studioPayment.isSample)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Sample payment details for testing',
+                style: TextStyle(color: mutedText, fontSize: 12),
+              ),
+            ),
           const Divider(height: 28, color: Color(0xFFE0E0E0)),
-          _row(context, 'Account name', 'Blackbox Studio'),
-          _row(context, 'Bank', 'Maybank'),
-          _row(context, 'Account no.', '5123 4567 8901', copy: true),
+          _row(context, 'Account name', studioPayment.accountName),
+          _row(context, 'Bank', studioPayment.bank),
+          _row(context, 'Account no.', studioPayment.accountNumber, copy: true),
           _row(context, 'Reference note', reference, copy: true),
         ],
       ),
@@ -1200,11 +1258,8 @@ class CashInstructions extends StatelessWidget {
                   children: [
                     Text(
                       heading,
-                      style: const TextStyle(
-                        color: DesignTokens.cardText,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 21,
-                      ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(color: DesignTokens.cardText),
                     ),
                     const Text(
                       'No payment proof required',
@@ -1251,46 +1306,51 @@ class ReceiptUploadBox extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         child: CustomPaint(
           painter: _DashedPainter(),
-          child: SizedBox(
-            height: height,
-            width: double.infinity,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (isLoading) ...[
-                  const SizedBox.square(
-                    dimension: 32,
-                    child: CircularProgressIndicator(strokeWidth: 3),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Attaching receipt...',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: height,
+              minWidth: double.infinity,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (isLoading) ...[
+                    const SizedBox.square(
+                      dimension: 32,
+                      child: CircularProgressIndicator(strokeWidth: 3),
                     ),
-                  ),
-                ] else ...[
-                  const Icon(
-                    Icons.upload_outlined,
-                    color: DesignTokens.studioYellow,
-                    size: 40,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap to upload receipt',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Attaching receipt...',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  Text(
-                    _acceptedReceiptFormats,
-                    style: TextStyle(color: mutedText),
-                  ),
+                  ] else ...[
+                    const Icon(
+                      Icons.upload_outlined,
+                      color: DesignTokens.studioYellow,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Tap to upload receipt',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    Text(
+                      _acceptedReceiptFormats,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: mutedText),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1327,11 +1387,8 @@ class ReceiptUploadBox extends StatelessWidget {
                   children: [
                     Text(
                       fileName!,
-                      style: const TextStyle(
-                        color: DesignTokens.cardText,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 19,
-                      ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(color: DesignTokens.cardText),
                     ),
                     const Text(
                       _acceptedReceiptFormats,

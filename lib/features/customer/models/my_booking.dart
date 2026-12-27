@@ -281,6 +281,7 @@ class MyBookingStore extends ChangeNotifier {
     final mail = customerEmailOverride ?? email;
     final now = DateTime.now();
     final due = StudioRules.balanceDueDate(draft.when);
+    final hasReceipt = method == PaymentMethod.qrCode && receiptBytes != null;
     final deposit = PaymentReview(
       bookingRef: draft.ref,
       customerName: name,
@@ -288,13 +289,14 @@ class MyBookingStore extends ChangeNotifier {
       method: method,
       stage: PaymentStage.deposit,
       amount: draft.deposit,
-      status: method == PaymentMethod.qrCode && receiptBytes != null
+      status: hasReceipt
           ? PaymentStatus.pendingVerification
           : PaymentStatus.unpaid,
-      receiptUploadedAt: receiptBytes == null ? null : now,
-      receiptFileName: receiptFileName,
-      receiptBytes: receiptBytes,
+      receiptUploadedAt: hasReceipt ? now : null,
+      receiptFileName: hasReceipt ? receiptFileName : null,
+      receiptBytes: hasReceipt ? receiptBytes : null,
     );
+
     final balance = PaymentReview(
       bookingRef: draft.ref,
       customerName: name,
@@ -380,6 +382,7 @@ class MyBookingStore extends ChangeNotifier {
 
     final previous = booking.paymentFor(stage);
     final now = DateTime.now();
+    final hasReceipt = method == PaymentMethod.qrCode && receiptBytes != null;
     final updated = PaymentReview(
       bookingRef: ref,
       customerName: previous.customerName,
@@ -387,12 +390,12 @@ class MyBookingStore extends ChangeNotifier {
       method: method,
       stage: stage,
       amount: previous.amount,
-      status: method == PaymentMethod.qrCode && receiptBytes != null
+      status: hasReceipt
           ? PaymentStatus.pendingVerification
           : PaymentStatus.unpaid,
-      receiptUploadedAt: receiptBytes == null ? null : now,
-      receiptFileName: receiptFileName,
-      receiptBytes: receiptBytes,
+      receiptUploadedAt: hasReceipt ? now : null,
+      receiptFileName: hasReceipt ? receiptFileName : null,
+      receiptBytes: hasReceipt ? receiptBytes : null,
     );
     payments.replaceBooking(
       booking.withPayment(

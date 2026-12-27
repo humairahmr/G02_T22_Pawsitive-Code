@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:pdfx/pdfx.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 
@@ -304,16 +307,51 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
   }
 
   void _expandReceipt(PaymentReview p) {
+    final bytes = p.receiptBytes;
+    if (bytes != null && _hasPdfHeader(bytes) && _hasPdfEof(bytes)) {
+      showDialog<void>(
+        context: context,
+        builder: (_) =>
+            _AdminPdfDialog(bytes: bytes, fileName: p.receiptFileName),
+      );
+      return;
+    }
+
     showDialog<void>(
       context: context,
       builder: (_) => Dialog(
         backgroundColor: Colors.black,
         child: InteractiveViewer(
-          child: _ReceiptPreview(
-            bytes: p.receiptBytes,
-            fit: BoxFit.contain,
-            expanded: true,
-          ),
+          child: bytes == null
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: _BrokenReceiptNotice(
+                    title: 'Receipt file unavailable',
+                    message:
+                        'The receipt image could not be loaded. '
+                        'Ask the customer to re-upload their receipt.',
+                    darkSurface: true,
+                  ),
+                )
+              : _hasPdfHeader(bytes)
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: _BrokenReceiptNotice(
+                    title: 'PDF receipt is broken',
+                    message:
+                        'This PDF file is corrupted or incomplete. '
+                        'Reject this payment or ask the customer for a new receipt.',
+                    darkSurface: true,
+                  ),
+                )
+              : Image.memory(
+                  bytes,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: _BrokenReceiptNotice(darkSurface: true),
+                  ),
+                ),
         ),
       ),
     );
@@ -759,6 +797,70 @@ class _PaymentCard extends StatelessWidget {
     ),
   );
 
+  Widget _buildReceiptPreview(PaymentReview p) {
+    final bytes = p.receiptBytes;
+    if (bytes == null) {
+      return const _BrokenReceiptNotice(
+        title: 'Receipt image unavailable',
+        message:
+            'The receipt file is missing or could not be loaded. '
+            'Ask the customer to upload a new receipt.',
+      );
+    }
+    if (_hasPdfHeader(bytes)) {
+      if (!_hasPdfEof(bytes)) {
+        return const _BrokenReceiptNotice(
+          title: 'PDF receipt is broken',
+          message:
+              'This PDF file is corrupted or incomplete. '
+              'Reject this payment or ask the customer for a new receipt.',
+        );
+      }
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+        decoration: BoxDecoration(
+          color: const Color(0xFF4A4640),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.picture_as_pdf_outlined,
+              color: Colors.white70,
+              size: 48,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              p.receiptFileName ?? 'PDF receipt',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Tap to open PDF',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Image.memory(
+        bytes,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: 240,
+        errorBuilder: (_, _, _) => const _BrokenReceiptNotice(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = payment;
@@ -871,18 +973,7 @@ class _PaymentCard extends StatelessWidget {
             const SizedBox(height: 8),
             GestureDetector(
               onTap: onExpandReceipt,
-              child: Container(
-                height: 240,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF4A4640),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: _ReceiptPreview(
-                  bytes: p.receiptBytes,
-                  fit: BoxFit.cover,
-                ),
-              ),
+              child: _buildReceiptPreview(p),
             ),
           ],
           if (note != null) ...[const SizedBox(height: 14), note],
@@ -1070,19 +1161,21 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
   }
 }
 
-bool _isValidPdfBytes(Uint8List bytes) {
-  if (bytes.length < 10) return false;
-  const header = [0x25, 0x50, 0x44, 0x46, 0x2D]; // %PDF-
-  for (var i = 0; i < header.length; i++) {
-    if (bytes[i] != header[i]) return false;
-  }
-  // ISO 32000-1 requires %%EOF near the end of a valid PDF.
-  const eof = [0x25, 0x25, 0x45, 0x4F, 0x46];
-  final start = bytes.length > 2048 ? bytes.length - 2048 : header.length;
-  for (var i = bytes.length - eof.length; i >= start; i--) {
+bool _hasPdfHeader(Uint8List bytes) =>
+    bytes.length >= 5 &&
+    bytes[0] == 0x25 &&
+    bytes[1] == 0x50 &&
+    bytes[2] == 0x44 &&
+    bytes[3] == 0x46 &&
+    bytes[4] == 0x2D;
+
+bool _hasPdfEof(Uint8List bytes) {
+  const marker = [0x25, 0x25, 0x45, 0x4F, 0x46]; // %%EOF
+  final start = bytes.length > 1024 ? bytes.length - 1024 : 0;
+  for (var i = bytes.length - marker.length; i >= start; i--) {
     var match = true;
-    for (var j = 0; j < eof.length; j++) {
-      if (bytes[i + j] != eof[j]) {
+    for (var j = 0; j < marker.length; j++) {
+      if (bytes[i + j] != marker[j]) {
         match = false;
         break;
       }
@@ -1092,92 +1185,131 @@ bool _isValidPdfBytes(Uint8List bytes) {
   return false;
 }
 
-class _ReceiptPreview extends StatelessWidget {
-  const _ReceiptPreview({
-    required this.bytes,
-    required this.fit,
-    this.expanded = false,
+class _BrokenReceiptNotice extends StatelessWidget {
+  const _BrokenReceiptNotice({
+    this.title = 'Receipt image is broken',
+    this.message =
+        'This uploaded receipt is corrupted or unreadable. '
+        'Reject this payment or ask the customer for a new receipt.',
+    this.darkSurface = false,
   });
 
-  final Uint8List? bytes;
-  final BoxFit fit;
-  final bool expanded;
-
-  Widget _wrap(Widget child) =>
-      expanded ? AspectRatio(aspectRatio: 1, child: child) : child;
+  final String title;
+  final String message;
+  final bool darkSurface;
 
   @override
   Widget build(BuildContext context) {
-    final data = bytes;
-    if (data == null) {
-      return _wrap(
-        Center(
-          child: Icon(
-            Icons.photo_camera_outlined,
-            color: expanded ? Colors.white54 : Colors.white38,
+    final bg = darkSurface ? const Color(0xFF3A1D1B) : const Color(0xFFFDE8E6);
+    final fg = darkSurface ? const Color(0xFFFFB4AE) : paymentRed;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: paymentRed.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.broken_image_outlined, color: fg, size: 44),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: fg,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
           ),
-        ),
-      );
-    }
-    if (data.isEmpty) {
-      return _wrap(_CorruptedReceiptMessage(expanded: expanded));
-    }
-    if (_isValidPdfBytes(data)) {
-      return _wrap(
-        Center(
-          child: Icon(
-            Icons.picture_as_pdf_outlined,
-            color: Colors.white70,
-            size: expanded ? 56 : 48,
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: darkSurface ? Colors.white70 : Colors.black87,
+              fontSize: 13,
+            ),
           ),
-        ),
-      );
-    }
-    return Image.memory(
-      data,
-      fit: fit,
-      width: expanded ? null : double.infinity,
-      errorBuilder: (_, _, _) =>
-          _wrap(_CorruptedReceiptMessage(expanded: expanded)),
+        ],
+      ),
     );
   }
 }
 
-class _CorruptedReceiptMessage extends StatelessWidget {
-  const _CorruptedReceiptMessage({required this.expanded});
+class _AdminPdfDialog extends StatefulWidget {
+  const _AdminPdfDialog({required this.bytes, this.fileName});
 
-  final bool expanded;
+  final Uint8List bytes;
+  final String? fileName;
+
+  @override
+  State<_AdminPdfDialog> createState() => _AdminPdfDialogState();
+}
+
+class _AdminPdfDialogState extends State<_AdminPdfDialog> {
+  late final PdfController _controller = PdfController(
+    document: PdfDocument.openData(widget.bytes),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return Dialog(
+      backgroundColor: DesignTokens.background,
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.75,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.broken_image_outlined,
-              color: Colors.redAccent,
-              size: expanded ? 52 : 40,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Unable to display receipt.\nThe file may be invalid or corrupted.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.fileName ?? 'Receipt PDF',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                ],
               ),
             ),
-            if (expanded) ...[
-              const SizedBox(height: 6),
-              const Text(
-                'Close this preview and tap "Ask for new receipt" or "Reject".',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 12),
+            Expanded(
+              child: PdfView(
+                controller: _controller,
+                builders: PdfViewBuilders<DefaultBuilderOptions>(
+                  options: const DefaultBuilderOptions(),
+                  documentLoaderBuilder: (_) =>
+                      const Center(child: CircularProgressIndicator()),
+                  errorBuilder: (_, _) => const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(20),
+                      child: _BrokenReceiptNotice(
+                        title: 'PDF receipt is broken',
+                        message:
+                            'This PDF file is corrupted and could not be opened. '
+                            'Reject this payment or ask the customer for a new receipt.',
+                        darkSurface: true,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ],
+            ),
           ],
         ),
       ),

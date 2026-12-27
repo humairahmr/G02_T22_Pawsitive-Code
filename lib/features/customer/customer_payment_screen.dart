@@ -22,6 +22,11 @@ class CustomerPaymentScreen extends StatefulWidget {
     this.title = 'Payment',
     this.firstStepLabel,
     this.completeLabel = 'Complete booking',
+    this.initialMethod = PaymentMethod.qrCode,
+    this.isBalance,
+    this.fallbackLocation = '/customer/booking',
+    this.dueDate,
+    this.pickReceipt,
     this.slotDate,
     this.timeSlot,
     this.slotDuration = const Duration(hours: 1),
@@ -36,9 +41,14 @@ class CustomerPaymentScreen extends StatefulWidget {
   final double total;
   final String title;
 
-  /// null = no stepper (used for the balance payment).
+  /// null = no stepper (used for balance and retry payments).
   final String? firstStepLabel;
   final String completeLabel;
+  final PaymentMethod initialMethod;
+  final bool? isBalance;
+  final String fallbackLocation;
+  final DateTime? dueDate;
+  final Future<SelectedReceiptImage?> Function(BuildContext)? pickReceipt;
   final DateTime? slotDate;
   final String? timeSlot;
   final Duration slotDuration;
@@ -54,14 +64,20 @@ class CustomerPaymentScreen extends StatefulWidget {
 }
 
 class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
-  PaymentMethod _method = PaymentMethod.qrCode;
+  late PaymentMethod _method;
   SelectedReceiptImage? _receipt;
   bool _isPickingReceipt = false;
   bool _isSubmitting = false;
   String? _inputError;
 
+  @override
+  void initState() {
+    super.initState();
+    _method = widget.initialMethod;
+  }
+
   bool get _isQr => _method == PaymentMethod.qrCode;
-  bool get _isBalance => widget.firstStepLabel == null;
+  bool get _isBalance => widget.isBalance ?? widget.firstStepLabel == null;
   String get _displayReference =>
       _isBalance ? '${widget.reference}-BAL' : widget.reference;
   bool get _canComplete => !_isQr || _receipt != null;
@@ -73,7 +89,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
       _inputError = null;
     });
     try {
-      final receipt = await selectReceiptImage(context);
+      final receipt = await (widget.pickReceipt ?? selectReceiptImage)(context);
       if (receipt != null && mounted) {
         setState(() => _receipt = receipt);
       }
@@ -167,15 +183,14 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
       }
       await studioRepository.flush();
       if (messenger.mounted) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              _isBalance
+        final message = _isQr
+            ? (_isBalance
                   ? 'Balance payment submitted! Awaiting verification.'
-                  : 'Booking submitted! Awaiting verification.',
-            ),
-          ),
-        );
+                  : 'Booking submitted! Awaiting verification.')
+            : (_isBalance
+                  ? 'Cash payment selected. Balance is due at the studio.'
+                  : 'Booking reserved! Cash payment due within 24 hours.');
+        messenger.showSnackBar(SnackBar(content: Text(message)));
       }
     } on DomainRuleException catch (error) {
       if (messenger.mounted) {
@@ -304,7 +319,7 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
   Widget build(BuildContext context) {
     return CustomerPage(
       title: widget.title,
-      fallbackLocation: '/customer/booking',
+      fallbackLocation: widget.fallbackLocation,
       stepper: widget.firstStepLabel == null
           ? null
           : CheckoutStepper(current: 3, firstLabel: widget.firstStepLabel!),
@@ -346,35 +361,39 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
 
       children: [
         Container(
+          width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: DesignTokens.studioYellow,
             borderRadius: BorderRadius.circular(28),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 16,
+            runSpacing: 12,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Amount to pay',
-                      style: TextStyle(color: DesignTokens.cardText),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Amount to pay',
+                    style: TextStyle(color: DesignTokens.cardText),
+                  ),
+                  Text(
+                    moneyWithCents(widget.amount),
+                    style: const TextStyle(
+                      color: DesignTokens.cardText,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 32,
                     ),
-                    Text(
-                      moneyWithCents(widget.amount),
-                      style: const TextStyle(
-                        color: DesignTokens.cardText,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 32,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
                     'Reference',
@@ -398,7 +417,10 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
         _heading('Payment method'),
         PaymentMethodCards(
           selected: _method,
-          onChanged: (m) => setState(() => _method = m),
+          onChanged: (m) => setState(() {
+            _method = m;
+            _inputError = null;
+          }),
         ),
         const SizedBox(height: 16),
         if (_isQr) ...[
@@ -443,20 +465,38 @@ class _CustomerPaymentScreenState extends State<CustomerPaymentScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          const Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
             children: [
-              const Text(
+              Text(
                 'Status after submit:',
                 style: TextStyle(color: Colors.white60),
               ),
-              const SizedBox(width: 10),
-              const CustomerStatusPill(
-                status: CustomerStatus.pendingVerification,
-              ),
+              CustomerStatusPill(status: CustomerStatus.pendingVerification),
             ],
           ),
-        ] else
-          CashInstructions(amount: widget.amount),
+        ] else ...[
+          CashInstructions(
+            amount: widget.amount,
+            isBalance: _isBalance,
+            dueDate: widget.dueDate,
+          ),
+          const SizedBox(height: 12),
+          const Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              Text(
+                'Status after submit:',
+                style: TextStyle(color: Colors.white60),
+              ),
+              CustomerStatusPill(status: CustomerStatus.paymentDue),
+            ],
+          ),
+        ],
       ],
     );
   }

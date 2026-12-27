@@ -18,6 +18,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<void> _settle() =>
     Future<void>.delayed(const Duration(milliseconds: 50));
 
+Future<void> _waitUntil(
+  Future<bool> Function() condition, {
+  Duration timeout = const Duration(seconds: 3),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    if (await condition()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+  }
+}
+
+Uint8List _sampleJpeg([int shade = 128]) {
+  final image = img.Image(width: 2, height: 2);
+  for (final pixel in image) {
+    pixel
+      ..r = shade
+      ..g = shade
+      ..b = shade;
+  }
+  return Uint8List.fromList(img.encodeJpg(image));
+}
+
 /// Who is signed in on a pretend phone.
 class _Auth extends ChangeNotifier {
   _Auth(this.uid, {this.admin = false});
@@ -244,9 +266,13 @@ void main() {
       ref,
       PaymentStage.deposit,
       PaymentMethod.qrCode,
-      receiptBytes: _validReceiptPng,
+      receiptBytes: _sampleJpeg(),
       receiptFileName: 'receipt.jpg',
     );
+    await _waitUntil(() async {
+      final snap = await db.collection('bookings').doc(ref).get();
+      return snap.data()?['deposit']?['status'] == 'pendingVerification';
+    });
     await _settle();
 
     final doc = await db.collection('bookings').doc(ref).get();
@@ -324,7 +350,7 @@ void main() {
           when: slot,
         ),
         method: PaymentMethod.qrCode,
-        receiptBytes: _validReceiptPng,
+        receiptBytes: _sampleJpeg(40),
         receiptFileName: 'first.jpg',
       );
       await _settle();
@@ -343,7 +369,7 @@ void main() {
         ref,
         PaymentStage.deposit,
         PaymentMethod.qrCode,
-        receiptBytes: _validReceiptPng,
+        receiptBytes: _sampleJpeg(200),
         receiptFileName: 'correct.jpg',
       );
       await _settle();
@@ -426,7 +452,7 @@ void main() {
 
   test('a QR booking saves its receipt and the admin can open it', () async {
     final ref = 'BBS-270104-103';
-    final receipt = _validReceiptPng;
+    final receipt = _sampleJpeg();
     final result = await alice.repo.createBookingAtomic(
       draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
       method: PaymentMethod.qrCode,
@@ -450,7 +476,7 @@ void main() {
       ref,
       PaymentStage.deposit,
       PaymentMethod.qrCode,
-      receiptBytes: _validReceiptPng,
+      receiptBytes: _sampleJpeg(),
       receiptFileName: 'deposit.jpg',
     );
     await _settle();
@@ -495,7 +521,41 @@ void main() {
     expect(alice.bookings.byRef('BBS-270104-104'), isNull);
   });
 
-  Future<Map<String, dynamic>> copyOf(String ref) async =>
+  test('a corrupted image receipt is refused with a clear message', () async {
+    final broken = Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]);
+    final result = await alice.repo.createBookingAtomic(
+      draft: BookingDraft(
+        ref: 'BBS-270104-105',
+        package: samplePackages.first,
+        when: slot,
+      ),
+      method: PaymentMethod.qrCode,
+      receiptBytes: broken,
+      receiptFileName: 'broken.jpg',
+    );
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('broken or corrupted'));
+    expect(alice.bookings.byRef('BBS-270104-105'), isNull);
+  });
+
+  test('a cash booking ignores any stray receipt bytes', () async {
+    final ref = 'BBS-270104-106';
+    final result = await alice.repo.createBookingAtomic(
+      draft: BookingDraft(ref: ref, package: samplePackages.first, when: slot),
+      method: PaymentMethod.cash,
+      receiptBytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 1, 2, 3]),
+      receiptFileName: 'broken.jpg',
+    );
+    expect(result.success, isTrue);
+    await _settle();
+    expect(alice.bookings.byRef(ref)!.deposit.receiptBytes, isNull);
+    expect(
+      (await db.doc('bookings/$ref/receipts/deposit').get()).exists,
+      isFalse,
+    );
+  });
+
+  Future<ReceiptDocData> copyOf(String ref) async =>
       (await db.collection('bookings').doc(ref).get()).data()!;
 
   Future<void> addOld(
