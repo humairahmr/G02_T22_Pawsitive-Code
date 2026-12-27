@@ -104,8 +104,6 @@ class _Phone {
       );
 }
 
-final _validReceiptPng = img.encodePng(img.Image(width: 1, height: 1));
-
 Uint8List _oversizedValidPdf() {
   final len = FirestoreReceipts.maxStoredBytes + 10;
   return Uint8List(len)

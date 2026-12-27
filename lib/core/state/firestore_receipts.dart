@@ -160,27 +160,12 @@ Future<({Uint8List bytes, String contentType})> shrinkReceipt(
     return (bytes: bytes, contentType: type);
   }
   final result = await compute(_shrinkImage, bytes);
-  if (result.invalid) {
-    throw const InvalidReceiptException(
-      'This receipt image appears invalid or corrupted. '
-      'Please upload a clear JPG or PNG screenshot instead.',
-    );
-  }
-  final shrunkBytes = result.bytes;
-  if (shrunkBytes == null) {
+  if (result == null) {
     throw const ReceiptTooLargeException(
       'This receipt image is too large. Please upload a smaller screenshot.',
     );
   }
-  return (bytes: shrunkBytes, contentType: 'image/jpeg');
-}
-
-bool _isValidImage(Uint8List bytes) {
-  try {
-    return img.decodeImage(bytes) != null;
-  } catch (_) {
-    return false;
-  }
+  return (bytes: result, contentType: 'image/jpeg');
 }
 
 bool _canDecodeImage(Uint8List bytes) {
@@ -209,36 +194,11 @@ Uint8List? _shrinkImage(Uint8List bytes) {
   }
   for (final quality in const [80, 70, 60, 50, 40]) {
     final jpg = img.encodeJpg(image, quality: quality);
-    if (jpg.lengthInBytes <= FirestoreReceipts.maxStoredBytes) {
-      return (bytes: jpg, invalid: false);
-    }
+    if (jpg.lengthInBytes <= FirestoreReceipts.maxStoredBytes) return jpg;
   }
   final smaller = img.copyResize(image, width: image.width ~/ 2);
   final jpg = img.encodeJpg(smaller, quality: 60);
-  return jpg.lengthInBytes <= FirestoreReceipts.maxStoredBytes
-      ? (bytes: jpg, invalid: false)
-      : (bytes: null, invalid: false);
-}
-
-bool _hasValidPdfStructure(Uint8List b) {
-  if (b.length < 10) return false;
-  const header = [0x25, 0x50, 0x44, 0x46, 0x2D]; // %PDF-
-  for (var i = 0; i < header.length; i++) {
-    if (b[i] != header[i]) return false;
-  }
-  const eof = [0x25, 0x25, 0x45, 0x4F, 0x46]; // %%EOF
-  final start = b.length > 2048 ? b.length - 2048 : header.length;
-  for (var i = b.length - eof.length; i >= start; i--) {
-    var match = true;
-    for (var j = 0; j < eof.length; j++) {
-      if (b[i + j] != eof[j]) {
-        match = false;
-        break;
-      }
-    }
-    if (match) return true;
-  }
-  return false;
+  return jpg.lengthInBytes <= FirestoreReceipts.maxStoredBytes ? jpg : null;
 }
 
 String? _sniffType(Uint8List b) {
