@@ -6,48 +6,224 @@ A Flutter app for Blackbox Studio, a photography studio in Bintulu, Sarawak. Cus
 
 ## Prerequisites
 
-- Flutter SDK (Dart 3.x)
-- Node.js 20+ (for Firebase Cloud Functions)
+- Git
+- Flutter SDK compatible with Dart ^3.13.5
+- Android Studio with Android SDK or Google Chrome
+- Visual Studio Code with Flutter and Dart extensions
+- Node.js and npm
 - Firebase CLI (`npm install -g firebase-tools`)
 - FlutterFire CLI (`dart pub global activate flutterfire_cli`)
+- Authorised Firebase project access
+
+Verify the development environment using the following commands.
+
+```sh
+flutter --version
+flutter doctor -v
+flutter devices
+```
+
+## Installation
+
+Clone the repository and install the required dependencies.
+
+```sh
+git clone https://github.com/humairahmr/G02_T22_Pawsitive-Code.git
+cd G02_T22_Pawsitive-Code
+flutter pub get
+```
 
 ## Firebase Setup
 
-1. Create or select a Firebase project in the Firebase Console (`<YOUR_FIREBASE_PROJECT_ID>`).
-2. Enable **Authentication** (Email/Password), **Cloud Firestore**, and **Cloud Storage**.
-3. Configure FlutterFire from the repository root:
-   ```sh
-   flutterfire configure --project=<YOUR_FIREBASE_PROJECT_ID>
-   ```
-   This generates `lib/firebase_options.dart` and platform config files (`android/app/google-services.json`, `ios/Runner/GoogleServiceInfo.plist`).
-4. Deploy Firestore rules and indexes if needed:
-   ```sh
-   firebase deploy --only firestore:rules,firestore:indexes,storage
-   ```
+The application uses Firebase Authentication, Cloud Firestore,
+Firebase Storage, Firebase AI Logic and Firebase App Check.
+
+### 1. Authenticate Firebase CLI
+
+Log in using an authorised Firebase account.
+
+```sh
+firebase login
+firebase projects:list
+```
+
+### 2. Configure Firebase Services
+
+1. Open the [Firebase Console](https://console.firebase.google.com/).
+2. Select the authorised Firebase development or testing project.
+3. Enable Email/Password authentication.
+4. Configure Cloud Firestore and Firebase Storage.
+5. Ensure the required security rules and indexes are configured.
+
+### 3. Configure FlutterFire
+
+Run the following command from the project root.
+
+```sh
+flutterfire configure --project=TEST_PROJECT_ID
+```
+
+Replace `TEST_PROJECT_ID` with the authorised Firebase project ID
+and select the required platforms.
+
+Verify the following configuration files.
+
+| Platform | Configuration File |
+|----------|-------------------|
+| Flutter | `lib/firebase_options.dart` |
+| Android | `android/app/google-services.json` |
+| iOS | `ios/Runner/GoogleService-Info.plist` |
+
+The repository already contains Firebase configuration files.
+Ensure they reference the correct test project before running
+the application.
+
+### 4. Verify Firebase Integration
+
+- Launch the application.
+- Sign in using a test customer account.
+- Verify that authentication succeeds.
+- Confirm that photography packages are retrieved from Cloud Firestore.
+- Check the debug console for Firebase initialisation errors.
+
+Never commit private credentials, debug tokens or service account keys.
 
 ## AI (Gemini) Setup
 
-1. **Client-side AI Day Finder (`firebase_ai`):**
-   - In the Firebase Console, enable **Firebase AI Logic** (Gemini Developer API) for `<YOUR_FIREBASE_PROJECT_ID>`.
-   - If the AI service is unreachable or times out, the app automatically falls back to deterministic local availability rules.
-2. **Cloud Functions AI Proxy (`functions/`):**
-   ```sh
-   cd functions
-   npm install
-   firebase functions:secrets:set GEMINI_API_KEY
-   ```
-   When prompted, paste your Gemini API key (`<YOUR_GEMINI_API_KEY>`). Never commit real API keys, tokens, or service account credentials.
-   ```sh
-   npm run build
-   firebase deploy --only functions
-   ```
+The application uses Firebase AI Logic to provide AI-assisted
+photography session date recommendations.
+
+### 1. Client-Side AI Day Finder
+
+1. Open the Firebase Console.
+2. Select the authorised Firebase project.
+3. Navigate to Firebase AI Logic.
+4. Select Get Started.
+5. Configure the Gemini Developer API provider.
+6. Verify that the configured Gemini model is available.
+
+The AI implementation is located in
+`lib/core/ai/gemini_day_finder.dart`.
+
+The Flutter application accesses Gemini through Firebase AI Logic.
+Do not hardcode Gemini API keys in the Flutter source code.
+
+### 2. Firebase App Check
+
+For Android debug builds with App Check enforcement enabled,
+obtain an authorised debug token from the project administrator.
+
+Create a local `.env` file in the project root containing:
+
+```text
+APP_CHECK_DEBUG_TOKEN=YOUR_REGISTERED_DEBUG_TOKEN
+```
+
+Replace the placeholder with the registered debug token.
+Never commit the `.env` file.
+
+### 3. Cloud Functions AI Proxy (Optional)
+
+The optional server-side AI proxy is located in `functions/`.
+
+The authorised backend maintainer can configure it using:
+
+```sh
+cd functions
+npm install
+npm run build
+firebase functions:secrets:set GEMINI_API_KEY --project TEST_PROJECT_ID
+```
+
+Enter the Gemini API key through the secure prompt.
+Store credentials using Firebase Secret Manager.
+
+Return to the project root.
+
+```sh
+cd ..
+```
+
+### 4. Verify Gemini AI Integration
+
+1. Sign in using a test customer account.
+2. Select a photography package.
+3. Open the booking screen.
+4. Navigate to the AI day finder.
+5. Enter a preference such as "weekday morning".
+6. Select Ask AI.
+7. Verify that Gemini-generated recommendations are displayed.
+
+Expected confirmation:
+
+"Suggested by Gemini from the studio's open days"
+
+If the AI service is unavailable or times out, the application
+automatically falls back to local availability rules.
+
+Local fallback suggestions alone do not confirm successful
+Gemini integration.
 
 ## Run
 
-    flutter pub get
-    flutter run -d chrome
+Check the available devices.
+
+```sh
+flutter devices
+```
+
+### Run on Web
+
+```sh
+flutter run -d chrome
+```
+
+### Run on Android
+
+Replace `DEVICE_ID` with the selected Android device ID.
+
+```sh
+flutter run -d DEVICE_ID
+```
+
+For Android debug builds requiring Firebase App Check:
+
+```sh
+flutter run -d DEVICE_ID --dart-define-from-file=.env
+```
+
+Use Android for service verification when App Check enforcement
+is enabled.
 
 ## Test
 
     flutter analyze
     flutter test --coverage
+
+## Troubleshooting
+
+| Problem | Recommended Action |
+|---------|--------------------|
+| Flutter command unavailable | Verify the Flutter SDK PATH. |
+| Firebase authentication fails | Check authentication settings and account access. |
+| Firestore data unavailable | Verify project configuration and permissions. |
+| Gemini recommendations unavailable | Check AI Logic configuration, quota and App Check. |
+| FlutterFire command unavailable | Verify the Dart pub cache bin directory in PATH. |
+| Device unavailable | Start an emulator or connect a test device. |
+
+## Independent Setup Verification
+
+An independent tester outside the development team should
+follow this README using a clean development environment.
+
+The setup is considered successful when:
+
+- The application launches successfully.
+- Firebase Authentication works.
+- Cloud Firestore retrieves the expected test data.
+- Gemini AI generates verified recommendations.
+- The complete setup takes less than 60 minutes.
+
+Record the setup duration, environment, verification results
+and any difficulties encountered using the
+[Independent Setup Checklist](docs/setup-checklist.md).
