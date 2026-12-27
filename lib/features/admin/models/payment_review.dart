@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../../../core/domain/ringgit.dart';
+
 enum PaymentMethod { cash, qrCode }
 
 enum PaymentStage { deposit, balance }
@@ -27,15 +29,8 @@ String formatDateTime(DateTime d) {
   return '${d.day} ${months[d.month - 1]} ${d.year}, $hour:$minute $period';
 }
 
-String formatRm(double amount) {
-  final whole = amount.round().toString();
-  final buffer = StringBuffer();
-  for (var i = 0; i < whole.length; i++) {
-    if (i > 0 && (whole.length - i) % 3 == 0) buffer.write(',');
-    buffer.write(whole[i]);
-  }
-  return 'RM $buffer';
-}
+String formatRm(double amount, {bool alwaysShowSen = false}) =>
+    formatRinggitSen(ringgitToSen(amount), alwaysShowSen: alwaysShowSen);
 
 /// One payment (the deposit OR the balance) of a booking.
 class PaymentReview {

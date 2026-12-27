@@ -94,7 +94,7 @@ class _CustomerSummaryScreenState extends State<CustomerSummaryScreen> {
       hasPromo: hasPromo,
     );
     final deposit = breakdown.dueNow;
-    final balanceToPay = effectiveTotal - deposit;
+    final balanceToPay = breakdown.balance;
     final extra = p.included.length > 1 ? ' · ${p.included[1]}' : '';
     const border = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(16)),

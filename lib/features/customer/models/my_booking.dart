@@ -74,11 +74,7 @@ CustomerStatus customerStatus(AdminBooking booking) {
   };
 }
 
-String moneyWithCents(double amount) {
-  final whole = amount.floorToDouble();
-  final cents = ((amount - whole) * 100).round().toString().padLeft(2, '0');
-  return '${formatRm(whole)}.$cents';
-}
+String moneyWithCents(double amount) => formatRm(amount, alwaysShowSen: true);
 
 /// Only a general offer can select an arbitrary visible package.
 StudioPackage? resolvePackage(
