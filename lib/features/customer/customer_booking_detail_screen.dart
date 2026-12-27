@@ -429,7 +429,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     _PaymentLineRow(
                       label: admin.deposit.stageLabel,
-                      amount: formatRm(admin.deposit.amount),
+                      amount: formatRm(admin.deposit.displayAmount),
                       color: isRejected
                           ? customerRed
                           : admin.deposit.status == PaymentStatus.paid
@@ -470,7 +470,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
                         admin.deposit.status != PaymentStatus.cancelled) ...[
                       _PaymentLineRow(
                         label: admin.balance.stageLabel,
-                        amount: formatRm(admin.balance.amount),
+                        amount: formatRm(admin.balance.displayAmount),
                         color: admin.balance.status == PaymentStatus.paid
                             ? DesignTokens.confirmedGreen
                             : isPending || isRejected

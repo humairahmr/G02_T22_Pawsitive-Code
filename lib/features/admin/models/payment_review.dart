@@ -71,6 +71,10 @@ class PaymentReview {
   final DateTime? receivedAt;
   final String? rejectionNote;
 
+  /// Displays the actual amount received for approved payments.
+  double get displayAmount =>
+      status == PaymentStatus.paid ? receivedAmount ?? amount : amount;
+
   String get stageLabel =>
       stage == PaymentStage.deposit ? 'Deposit' : 'Balance';
   String get stageWord => stageLabel.toLowerCase();

@@ -149,7 +149,7 @@ class CustomerBookingResultScreen extends StatelessWidget {
                             const Divider(height: 24, color: Color(0xFFE0E0E0)),
                             KeyValueRow(
                               label: amountLabel,
-                              value: moneyWithCents(p.amount),
+                              value: moneyWithCents(p.displayAmount),
                               big: true,
                             ),
                             if (p.receiptBytes != null ||

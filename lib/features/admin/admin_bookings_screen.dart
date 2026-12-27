@@ -468,9 +468,8 @@ class _BookingCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     booking.customerName,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: DesignTokens.cardText,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(color: DesignTokens.cardText),
                   ),
                 ),
                 Text(
@@ -567,7 +566,7 @@ class _PaymentRow extends StatelessWidget {
                       color: DesignTokens.cardText,
                     ),
                   Text(
-                    '${payment.stageLabel} ${StudioRules.formatSen(StudioRules.toSen(payment.amount))}',
+                    '${payment.stageLabel} ${StudioRules.formatSen(StudioRules.toSen(payment.displayAmount))}',
                     style: const TextStyle(
                       color: DesignTokens.cardText,
                       fontWeight: FontWeight.bold,
