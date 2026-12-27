@@ -104,6 +104,13 @@ class _Phone {
       );
 }
 
+Uint8List _oversizedValidPdf() {
+  final len = FirestoreReceipts.maxStoredBytes + 10;
+  return Uint8List(len)
+    ..setRange(0, 8, '%PDF-1.4'.codeUnits)
+    ..setRange(len - 5, len, '%%EOF'.codeUnits);
+}
+
 void main() {
   // A Monday at 10:00, inside the default working hours.
   final slot = DateTime(2027, 1, 4, 10);
@@ -496,8 +503,7 @@ void main() {
   });
 
   test('a large PDF receipt is refused with a clear message', () async {
-    final pdf = Uint8List(FirestoreReceipts.maxStoredBytes + 1)
-      ..setAll(0, '%PDF-1.4'.codeUnits);
+    final pdf = _oversizedValidPdf();
     final result = await alice.repo.createBookingAtomic(
       draft: BookingDraft(
         ref: 'BBS-270104-104',
