@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,9 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final booking = sampleAdminBookings.first;
         final data = broken ? receipt.split('%%EOF').first : receipt;
+        // Keep native rendering out of widget tests on Linux CI.
+        final document = Completer<PdfDocument>();
+        final requests = <Uint8List>[];
         final store = BookingStore([
           booking.withPayment(
             booking.deposit.copyWith(
@@ -31,6 +35,10 @@ void main() {
             home: AdminBookingDetailScreen(
               bookingRef: booking.ref,
               store: store,
+              pdfLoader: (bytes) {
+                requests.add(bytes);
+                return document.future;
+              },
             ),
           ),
         );
@@ -40,7 +48,18 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         expect(find.byType(PdfView), broken ? findsNothing : findsOneWidget);
-        if (broken) expect(find.text('PDF receipt is broken'), findsWidgets);
+        if (broken) {
+          expect(requests, isEmpty);
+          expect(
+            find.descendant(
+              of: find.byType(Dialog),
+              matching: find.text('PDF receipt is broken'),
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(requests.single, orderedEquals(receipt.codeUnits));
+        }
       },
     );
   }

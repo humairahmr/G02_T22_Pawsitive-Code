@@ -23,6 +23,7 @@ class AdminBookingDetailScreen extends StatefulWidget {
     required this.bookingRef,
     this.stage = PaymentStage.deposit,
     this.store,
+    this.pdfLoader = PdfDocument.openData,
     this.backLocation = '/admin/bookings',
   });
 
@@ -30,6 +31,7 @@ class AdminBookingDetailScreen extends StatefulWidget {
   final PaymentStage stage;
   final BookingStore? store;
   final String backLocation;
+  final Future<PdfDocument> Function(Uint8List) pdfLoader;
 
   @override
   State<AdminBookingDetailScreen> createState() =>
@@ -309,8 +311,11 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
     if (bytes != null && _hasPdfHeader(bytes) && _hasPdfEof(bytes)) {
       showDialog<void>(
         context: context,
-        builder: (_) =>
-            _AdminPdfDialog(bytes: bytes, fileName: p.receiptFileName),
+        builder: (_) => _AdminPdfDialog(
+          bytes: bytes,
+          fileName: p.receiptFileName,
+          pdfLoader: widget.pdfLoader,
+        ),
       );
       return;
     }
@@ -1238,7 +1243,13 @@ class _BrokenReceiptNotice extends StatelessWidget {
 }
 
 class _AdminPdfDialog extends StatefulWidget {
-  const _AdminPdfDialog({required this.bytes, this.fileName});
+  const _AdminPdfDialog({
+    required this.bytes,
+    this.fileName,
+    required this.pdfLoader,
+  });
+
+  final Future<PdfDocument> Function(Uint8List) pdfLoader;
 
   final Uint8List bytes;
   final String? fileName;
@@ -1249,7 +1260,7 @@ class _AdminPdfDialog extends StatefulWidget {
 
 class _AdminPdfDialogState extends State<_AdminPdfDialog> {
   late final PdfController _controller = PdfController(
-    document: PdfDocument.openData(widget.bytes),
+    document: widget.pdfLoader(widget.bytes),
   );
 
   @override
