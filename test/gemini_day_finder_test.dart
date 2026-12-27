@@ -207,6 +207,59 @@ void main() {
     });
   });
 
+  group('one 5-second deadline for the quota check and Gemini', () {
+    /// The quota check takes [quotaDelay], then Gemini takes [geminiDelay].
+    List<DayFinderResult> askSlowly(Duration quotaDelay, Duration geminiDelay) {
+      final results = <DayFinderResult>[];
+      GeminiDayFinder(
+            fallback: _OpenDays(),
+            quota: () => Future.delayed(quotaDelay, () => null),
+            callGemini: (_) => Future.delayed(
+              geminiDelay,
+              () => picks([
+                {'date': '2026-12-26', 'timeOfDay': 'Morning', 'reason': 'x'},
+              ]),
+            ),
+          )
+          .suggest(
+            sessionType: 'Graduation',
+            timeOfDay: 'Morning',
+            fromDate: today,
+            wish: 'a weekend after Christmas',
+          )
+          .then(results.add);
+      return results;
+    }
+
+    testWidgets('a 3-second quota check plus a slow reply falls back at 5 s', (
+      tester,
+    ) async {
+      final results = askSlowly(
+        const Duration(seconds: 3),
+        const Duration(seconds: 5),
+      );
+      await tester.pump(const Duration(milliseconds: 4900));
+      expect(results, isEmpty, reason: 'still waiting at 4.9 seconds');
+
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(results.single.usedGemini, isFalse);
+      expect(results.single.notice, contains('unavailable'));
+      await tester.pump(const Duration(seconds: 4));
+      expect(results, hasLength(1));
+    });
+
+    testWidgets('a 3-second quota check plus a 1-second reply is used', (
+      tester,
+    ) async {
+      final results = askSlowly(
+        const Duration(seconds: 3),
+        const Duration(seconds: 1),
+      );
+      await tester.pump(const Duration(milliseconds: 4100));
+      expect(results.single.usedGemini, isTrue);
+    });
+  });
+
   group('daily AI limit (SRS NFR-AI-03)', () {
     test('a refused request shows the nearest open days', () async {
       var called = false;

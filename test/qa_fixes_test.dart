@@ -438,7 +438,8 @@ void main() {
 
       for (var trial = 0; trial < 10; trial++) {
         final repo = StudioRepository();
-        final baseDate = DateTime(2027, 1, 1);
+        // 7-day booking rule: the first bookable day is 1 Jan.
+        final baseDate = DateTime(2026, 12, 25);
         final sameTownDate = eligibleDates[trial];
         final ref = 'BBS-270105-00$trial';
 

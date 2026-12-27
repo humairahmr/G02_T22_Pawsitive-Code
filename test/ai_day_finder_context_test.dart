@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pbs_pawsitivecode/core/ai/gemini_day_finder.dart';
 import 'package:pbs_pawsitivecode/core/domain/ai_day_finder.dart';
+import 'package:pbs_pawsitivecode/core/domain/validators.dart';
 import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
@@ -53,7 +56,8 @@ String _iso(DateTime d) =>
 void main() {
   // QA-34 (#93): a fixture with a fully booked morning and a package that
   // only fits on some days.
-  final today = DateTime(2027, 1, 3); // Sunday
+  // The first bookable day is a week ahead (2027-01-03), before both fixture days.
+  final today = DateTime(2026, 12, 27);
   final fullDay = DateTime(2027, 1, 5); // Tuesday, booked 9 AM to 6 PM
   final shortGapDay = DateTime(2027, 1, 6); // Wednesday, booked from 11 AM
 
@@ -125,5 +129,39 @@ void main() {
     // The booked day Gemini picked is thrown away.
     expect(result.usedGemini, isFalse);
     expect(result.days.map((d) => d.date), isNot(contains(fullDay)));
+  });
+
+  test('fallback days start at the first bookable date and can be booked', () async {
+    // PR #116 review: on 3 Jan the booking screen only accepts 10 Jan onwards.
+    final now = DateTime(2027, 1, 3);
+    final result =
+        await GeminiDayFinder(
+          fallback: finder,
+          callGemini: (_) async => throw TimeoutException('slow'),
+        ).suggest(
+          sessionType: 'Wedding',
+          timeOfDay: 'Morning',
+          fromDate: now,
+          wish: 'any weekday morning',
+        );
+
+    expect(result.usedGemini, isFalse);
+    expect(result.days, isNotEmpty);
+    // Before the fix this was 4 Jan. 10 Jan is a Sunday, so 11 Jan is first.
+    expect(result.days.first.date.isBefore(DateTime(2027, 1, 10)), isFalse);
+    // Selecting any fallback option passes the booking screen's checks.
+    for (final option in result.days) {
+      expect(
+        StudioValidators.validateBookingDate(option.date, now: now),
+        isNull,
+      );
+      final start = DateTime(
+        option.date.year,
+        option.date.month,
+        option.date.day,
+        9,
+      );
+      expect(repo.isSlotAvailable(start, '09:00 AM'), isTrue);
+    }
   });
 }

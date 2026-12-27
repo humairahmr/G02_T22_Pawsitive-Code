@@ -117,8 +117,24 @@ class GeminiDayFinder {
       return DayFinderResult(days: basic, usedGemini: false);
     }
 
+    final prompt = buildPrompt(
+      sessionType: sessionType,
+      timeOfDay: timeOfDay,
+      today: fromDate,
+      wish: wish.trim(),
+      openByTime: openByTime,
+      maternityDueDate: maternityDueDate,
+      location: location,
+      bookingsContext: bookingsContext,
+      packagesContext: packagesContext,
+      rulesContext: rulesContext,
+      limit: limit,
+    );
+
     try {
-      final refusal = await quota?.call();
+      // One deadline covers both the quota check and Gemini's answer, so a
+      // slow quota lookup can't push the fallback past [timeout].
+      final (refusal, reply) = await _askGemini(prompt).timeout(timeout);
       if (refusal != null) {
         return DayFinderResult(
           days: basic,
@@ -126,21 +142,6 @@ class GeminiDayFinder {
           notice: '${refusal.message} Here are the nearest open days.',
         );
       }
-      final reply = await _callGemini(
-        buildPrompt(
-          sessionType: sessionType,
-          timeOfDay: timeOfDay,
-          today: fromDate,
-          wish: wish.trim(),
-          openByTime: openByTime,
-          maternityDueDate: maternityDueDate,
-          location: location,
-          bookingsContext: bookingsContext,
-          packagesContext: packagesContext,
-          rulesContext: rulesContext,
-          limit: limit,
-        ),
-      ).timeout(timeout);
       final picks = parseReply(reply, openByTime, limit: limit);
       if (picks.isEmpty) {
         return DayFinderResult(
@@ -160,6 +161,13 @@ class GeminiDayFinder {
             'nearest open days.',
       );
     }
+  }
+
+  /// Checks the quota, then asks Gemini only if the request is allowed.
+  Future<(AiQuotaRefusal?, String?)> _askGemini(String prompt) async {
+    final refusal = await quota?.call();
+    if (refusal != null) return (refusal, null);
+    return (null, await _callGemini(prompt));
   }
 
   @visibleForTesting

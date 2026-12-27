@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../state/studio_repositories.dart';
+import 'validators.dart';
 
 @immutable
 class SuggestedDay {
@@ -61,8 +62,8 @@ class DeterministicAiDayFinder implements AiDayFinderService {
       _ => '09:00 AM',
     };
 
-    final today = DateTime(fromDate.year, fromDate.month, fromDate.day);
-    var searchStart = today.add(const Duration(days: 1));
+    // Start at the first date the booking screen accepts (7 days ahead).
+    var searchStart = StudioValidators.earliestBookingDate(now: fromDate);
     var searchDays = 45;
 
     DateTime? windowStart;
