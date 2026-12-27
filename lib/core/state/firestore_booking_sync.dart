@@ -14,7 +14,7 @@ import 'studio_repository.dart';
 /// * The admin receives every booking; a customer only their own (the
 ///   security rules enforce this too).
 /// * A new booking is created in one transaction together with a lock for
-///   each hour it covers (`slotLocks`), so two customers can never book the
+///   each half-hour it covers (`slotLocks`), so two customers can never book the
 ///   same time, even at the same moment on different phones.
 /// * Changes to an existing booking (receipt uploaded, approved, rejected,
 ///   reminder sent, cancelled...) are written as they happen. Cancelling a
@@ -25,7 +25,7 @@ import 'studio_repository.dart';
 /// bookings/{ref}     the booking (same fields the app saves on the phone)
 ///                    + customerUid, session {when, location, note, ...},
 ///                      slotKeys, createdAt
-/// slotLocks/{hour}   active, bookingRef, startUtc, endUtc
+/// slotLocks/{utcSlot} active, bookingRef, startUtc, endUtc
 /// ```
 /// Receipt images are stored in `bookings/{ref}/receipts/{stage}` (see
 /// [FirestoreReceipts]); the free Spark plan has no Cloud Storage.
@@ -393,6 +393,7 @@ class FirestoreBookingSync {
     final start = session.when;
     final end = start.add(duration);
     final keys = slotKeysFor(start, end);
+    final legacyKeys = keys.map((key) => key.substring(0, 13)).toSet();
 
     // Shrink the receipt first, so a file that can't fit is explained to
     // the customer before anything is saved.
@@ -419,6 +420,20 @@ class FirestoreBookingSync {
         for (final lockDoc in lockDocs) {
           final lock = await tx.get(lockDoc);
           if (lock.exists && lock.data()?['active'] == true) {
+            throw const _Taken('slot');
+          }
+        }
+        // Older bookings use hourly keys. Check their actual session times so
+        // a booking ending at 11:30 does not block another starting at 11:30.
+        for (final key in legacyKeys) {
+          final lock = (await tx.get(_locks.doc(key))).data();
+          if (lock == null || lock['active'] != true) continue;
+          final lockedStart = lock['startUtc'];
+          final lockedEnd = lock['endUtc'];
+          if (lockedStart is! Timestamp ||
+              lockedEnd is! Timestamp ||
+              (start.isBefore(lockedEnd.toDate()) &&
+                  lockedStart.toDate().isBefore(end))) {
             throw const _Taken('slot');
           }
         }
@@ -546,20 +561,22 @@ Map<String, Object?> _withoutReceiptData(Map<String, Object?> json) => {
         ..remove('receiptStoragePath'),
 };
 
-/// One lock per hour the session touches, e.g. `2026-12-25T01` (UTC).
+/// One lock per half-hour the session touches, e.g. `2026-12-25T01:30` (UTC).
 @visibleForTesting
 List<String> slotKeysFor(DateTime start, DateTime end) {
   final keys = <String>[];
-  var hour = DateTime.utc(
-    start.toUtc().year,
-    start.toUtc().month,
-    start.toUtc().day,
-    start.toUtc().hour,
+  final startUtc = start.toUtc();
+  var slot = DateTime.utc(
+    startUtc.year,
+    startUtc.month,
+    startUtc.day,
+    startUtc.hour,
+    startUtc.minute < 30 ? 0 : 30,
   );
   final endUtc = end.toUtc();
-  while (hour.isBefore(endUtc)) {
-    keys.add(hour.toIso8601String().substring(0, 13));
-    hour = hour.add(const Duration(hours: 1));
+  while (slot.isBefore(endUtc)) {
+    keys.add(slot.toIso8601String().substring(0, 16));
+    slot = slot.add(const Duration(minutes: 30));
   }
   return keys;
 }

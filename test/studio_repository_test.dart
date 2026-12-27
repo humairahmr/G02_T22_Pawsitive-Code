@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pbs_pawsitivecode/core/auth/customer_session.dart';
 import 'package:pbs_pawsitivecode/core/domain/studio_rules.dart';
 import 'package:pbs_pawsitivecode/core/state/studio_repository.dart';
+import 'package:pbs_pawsitivecode/features/admin/admin_working_hours_screen.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/admin_booking.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/payment_review.dart';
 import 'package:pbs_pawsitivecode/features/admin/models/studio_package.dart';
@@ -415,6 +418,51 @@ void main() {
     },
   );
 
+  test('a booked town and map pin are unchanged after reload', () async {
+    SharedPreferences.setMockInitialValues({});
+
+    StudioRepository openRepository() {
+      final payments = BookingStore([]);
+      final mine = MyBookingStore(payments: payments, initial: []);
+      final repository = StudioRepository(
+        bookings: payments,
+        customerBookings: mine,
+        initialSchedule: [],
+        blockedDays: [],
+        busyDays: [],
+      );
+      addTearDown(() {
+        repository.dispose();
+        mine.dispose();
+        payments.dispose();
+      });
+      return repository;
+    }
+
+    final repository = openRepository();
+    await repository.load();
+    final draft = BookingDraft(
+      ref: 'BR-09-town',
+      package: samplePackages.first,
+      when: DateTime(2027, 3, 5, 10),
+      location: 'Kuching, Sarawak',
+      locationLatitude: 1.5533,
+      locationLongitude: 110.3592,
+    );
+    final result = await repository.createBookingAtomic(
+      draft: draft,
+      method: PaymentMethod.cash,
+    );
+    expect(result.success, isTrue);
+
+    final reopened = openRepository();
+    await reopened.load();
+    final booking = reopened.customerBookings.studioBookingByRef(draft.ref)!;
+    expect(booking.location, draft.location);
+    expect(booking.locationLatitude, draft.locationLatitude);
+    expect(booking.locationLongitude, draft.locationLongitude);
+  });
+
   test('slot validation prevents overlap and reservations race', () {
     final bookingDate = DateTime(2026, 12, 12, 10);
     final booking = _booking(
@@ -465,6 +513,147 @@ void main() {
 
     repository.dispose();
     customerBookings.dispose();
+  });
+
+  test('checkout requires the entire session to fit working hours', () async {
+    final workingHours = WorkingHoursStore.instance;
+    final originalDays = workingHours.days;
+    final originalBlocked = workingHours.blockedDates;
+    final payments = BookingStore([]);
+    final mine = MyBookingStore(payments: payments, initial: []);
+    final repository = StudioRepository(
+      bookings: payments,
+      customerBookings: mine,
+      initialSchedule: [],
+      blockedDays: [],
+      busyDays: [],
+    );
+    addTearDown(() {
+      repository.dispose();
+      payments.dispose();
+      mine.dispose();
+      workingHours.replaceAll(originalDays, originalBlocked);
+    });
+    final date = DateTime(2027, 3, 5);
+    final days = originalDays.toList();
+    days[date.weekday - 1] = DaySchedule(
+      slots: [
+        TimeSlot(start: '09:00 AM', end: '02:00 PM'),
+        TimeSlot(start: '04:00 PM', end: '06:00 PM'),
+      ],
+    );
+    repository.updateWorkingHours(days, {});
+    final package = samplePackages.first;
+
+    for (final (hour, available) in [(13, false), (17, false), (16, true)]) {
+      final when = DateTime(date.year, date.month, date.day, hour);
+      expect(
+        repository.isSlotAvailable(
+          when,
+          timeLabel(when),
+          duration: package.bookingDuration,
+        ),
+        available,
+      );
+      final result = await repository.createBookingAtomic(
+        draft: BookingDraft(ref: 'hours-$hour', package: package, when: when),
+        method: PaymentMethod.cash,
+      );
+      expect(result.success, available);
+    }
+    expect(payments.bookings.single.ref, 'hours-16');
+  });
+
+  group('duplicate booking submissions', () {
+    final draft = BookingDraft(
+      ref: 'duplicate-ref',
+      package: samplePackages.first,
+      when: DateTime(2026, 12, 14, 10),
+    );
+    late StudioRepository repository;
+
+    setUp(() {
+      final payments = BookingStore([]);
+      final customerBookings = MyBookingStore(payments: payments, initial: []);
+      final packages = PackageStore([draft.package]);
+      repository = StudioRepository(
+        bookings: payments,
+        customerBookings: customerBookings,
+        packages: packages,
+        initialSchedule: [],
+        blockedDays: [],
+        busyDays: [],
+      );
+      addTearDown(() {
+        repository.dispose();
+        customerBookings.dispose();
+        payments.dispose();
+        packages.dispose();
+      });
+    });
+
+    test('a repeat leaves one customer and one admin record', () async {
+      final first = await repository.createBookingAtomic(
+        draft: draft,
+        method: PaymentMethod.cash,
+      );
+      expect(first.success, isTrue);
+
+      final repeat = await repository.createBookingAtomic(
+        draft: draft,
+        method: PaymentMethod.cash,
+      );
+      expect(repeat.success, isFalse);
+      expect(repeat.suggestedAlternatives, isEmpty);
+      expect(repository.bookings.bookings.single.ref, draft.ref);
+      expect(repository.customerBookings.studioBookings.single.ref, draft.ref);
+    });
+
+    test(
+      'sync cannot admit a repeat while the first submit awaits a reply',
+      () async {
+        final reply = Completer<String?>();
+        var remoteCalls = 0;
+        repository.remoteCreateBooking = (ref, duration) {
+          remoteCalls++;
+          return reply.future;
+        };
+        final pending = repository.createBookingAtomic(
+          draft: draft,
+          method: PaymentMethod.cash,
+        );
+
+        // Simulate a sync snapshot received before the new record is confirmed.
+        repository.customerBookings.replaceAll([]);
+        repository.bookings.replaceAll([]);
+        final repeat = repository.createBookingAtomic(
+          draft: draft,
+          method: PaymentMethod.cash,
+        );
+        reply.complete('Could not save your booking.');
+
+        expect(
+          (await repeat).errorMessage,
+          'This booking reference has already been submitted.',
+        );
+        expect((await pending).success, isFalse);
+        expect(remoteCalls, 1);
+        expect(repository.bookings.bookings, isEmpty);
+        expect(repository.customerBookings.studioBookings, isEmpty);
+
+        repository.remoteCreateBooking = null;
+        final retry = await repository.createBookingAtomic(
+          draft: draft,
+          method: PaymentMethod.cash,
+        );
+        expect(retry.success, isTrue);
+        expect(repository.bookings.bookings.single.ref, draft.ref);
+        expect(
+          repository.customerBookings.studioBookings.single.ref,
+          draft.ref,
+        );
+      },
+    );
   });
 
   testWidgets('customer promotion banner updates from the shared repository', (

@@ -148,9 +148,10 @@ class StudioRepository extends ChangeNotifier
                .toSet(),
        _busyDays = (busyDays ?? const <DateTime>[]).map(_dayOnly).toSet(),
        _promotions = List.of(promotions ?? _defaultPromotions) {
-    this.bookings.addListener(_onChanged);
+    _rememberBookingDurations();
+    this.bookings.addListener(_onBookingDataChanged);
     this.customerBookings.addListener(_onChanged);
-    this.packages.addListener(_onChanged);
+    this.packages.addListener(_onBookingDataChanged);
     this.customerSession.addListener(_onSessionChanged);
     if (customerSession != null ||
         identical(this.customerBookings, myBookingStore)) {
@@ -210,6 +211,8 @@ class StudioRepository extends ChangeNotifier
   final Set<String> _savedPackageIds = {};
   final Set<String> _savedOfferIds = {};
   final Map<String, _SlotReservation> _reservations = {};
+  final Map<String, int> _bookingDurationMinutes = {};
+  final Set<String> _pendingBookingRefs = {};
 
   /// Saves a new booking to Firestore. Returns null when it worked, or a
   /// message when the slot was taken on another phone. Set by
@@ -237,6 +240,7 @@ class StudioRepository extends ChangeNotifier
 
   void setRemoteSlotLocks(List<RemoteSlotLock> locks) {
     _remoteLocks = List.unmodifiable(locks);
+    if (!_isLoading && _rememberBookingDurations()) _queuePersistence();
     notifyListeners();
   }
 
@@ -324,6 +328,18 @@ class StudioRepository extends ChangeNotifier
       packages.replaceAll(
         _readList(root['packages'], 'packages').map(_readPackage).toList(),
       );
+      _bookingDurationMinutes.clear();
+      final savedDurations = root['bookingDurationMinutes'];
+      if (savedDurations is Map) {
+        for (final entry in savedDurations.entries) {
+          final ref = entry.key;
+          final minutes = entry.value;
+          if (ref is String && minutes is int && minutes > 0) {
+            _bookingDurationMinutes[ref] = minutes;
+          }
+        }
+      }
+      _rememberBookingDurations();
       _replaceDays(_blockedDays, root['blockedDays'], 'blockedDays');
       _replaceDays(_busyDays, root['busyDays'], 'busyDays');
       _promotions
@@ -696,7 +712,8 @@ class StudioRepository extends ChangeNotifier
     if (isBlocked(date) || _busyDays.contains(_dayOnly(date))) return false;
     final start = _slotStart(date, timeSlot);
     if (start == null || duration <= Duration.zero) return false;
-    if (enforceWorkingHours && !_workingHours.isWithinWorkingHours(start)) {
+    if (enforceWorkingHours &&
+        !_workingHours.isWithinWorkingHours(start, duration: duration)) {
       return false;
     }
     final end = start.add(duration);
@@ -782,10 +799,17 @@ class StudioRepository extends ChangeNotifier
     Uint8List? receiptBytes,
     String? receiptFileName,
   }) async {
+    if (_pendingBookingRefs.contains(draft.ref) ||
+        bookings.byRef(draft.ref) != null ||
+        customerBookings.studioBookingByRef(draft.ref) != null) {
+      return const BookingCreationResult.conflict(
+        message: 'This booking reference has already been submitted.',
+        alternatives: [],
+      );
+    }
+
     final slotTime = timeLabel(draft.when);
-    final duration = Duration(
-      minutes: (draft.package.durationHours * 60).round().clamp(30, 480),
-    );
+    final duration = draft.package.bookingDuration;
     // Ignore the hold the payment screen placed on this slot for this same
     // booking, otherwise the booking blocks itself.
     final available = isSlotAvailable(
@@ -805,9 +829,12 @@ class StudioRepository extends ChangeNotifier
       );
     }
 
-    tryReserveSlot(draft.ref, draft.when, slotTime, duration: duration);
+    // Sync can replace the local stores while a submission is still pending.
+    _pendingBookingRefs.add(draft.ref);
     try {
+      tryReserveSlot(draft.ref, draft.when, slotTime, duration: duration);
       final profile = customerSession.currentUser;
+      _bookingDurationMinutes[draft.ref] = duration.inMinutes;
       customerBookings.create(
         draft,
         method,
@@ -839,6 +866,10 @@ class StudioRepository extends ChangeNotifier
       await flush();
       return BookingCreationResult.ok(draft.ref);
     } finally {
+      _pendingBookingRefs.remove(draft.ref);
+      if (bookings.byRef(draft.ref) == null) {
+        _bookingDurationMinutes.remove(draft.ref);
+      }
       releaseSlotReservation(draft.ref);
     }
   }
@@ -1129,6 +1160,11 @@ class StudioRepository extends ChangeNotifier
     _onChanged();
   }
 
+  void _onBookingDataChanged() {
+    if (!_isLoading) _rememberBookingDurations();
+    _onChanged();
+  }
+
   void _onChanged() {
     notifyListeners();
     if (!_isLoading && _preferences != null) _queuePersistence();
@@ -1163,6 +1199,7 @@ class StudioRepository extends ChangeNotifier
   Map<String, Object?> _toJson() => {
     'version': 2,
     'bookings': bookings.bookings.map(_adminBookingToJson).toList(),
+    'bookingDurationMinutes': _bookingDurationMinutes,
     'customerBookings': customerBookings.studioBookings
         .map(_customerBookingToJson)
         .toList(),
@@ -1513,14 +1550,48 @@ class StudioRepository extends ChangeNotifier
     return DateTime(date.year, date.month, date.day, hour, minute);
   }
 
-  Duration _bookingDuration(AdminBooking booking) {
+  bool _rememberBookingDurations() {
+    final currentBookings = bookings.bookings;
+    final refs = currentBookings.map((booking) => booking.ref).toSet();
+    final previousCount = _bookingDurationMinutes.length;
+    _bookingDurationMinutes.removeWhere((ref, _) => !refs.contains(ref));
+    var changed = _bookingDurationMinutes.length != previousCount;
+
+    // Firestore's slot locks record the duration used when the booking was made.
+    for (final lock in _remoteLocks) {
+      final ref = lock.bookingRef;
+      final minutes = lock.end.difference(lock.start).inMinutes;
+      if (refs.contains(ref) &&
+          minutes > 0 &&
+          _bookingDurationMinutes[ref] != minutes) {
+        _bookingDurationMinutes[ref] = minutes;
+        changed = true;
+      }
+    }
+
+    // Older local bookings only stored the package name. Snapshot a matching
+    // duration while the original package details are still available.
+    for (final booking in currentBookings) {
+      if (_bookingDurationMinutes.containsKey(booking.ref)) continue;
+      final minutes = _legacyBookingDurationMinutes(booking);
+      if (minutes == null) continue;
+      _bookingDurationMinutes[booking.ref] = minutes;
+      changed = true;
+    }
+    return changed;
+  }
+
+  Duration _bookingDuration(AdminBooking booking) =>
+      Duration(minutes: _bookingDurationMinutes[booking.ref] ?? 60);
+
+  int? _legacyBookingDurationMinutes(AdminBooking booking) {
     for (final package in packages.packages) {
       if (package.name == booking.packageName) {
         final minutes = (package.durationHours * 60).round();
-        return Duration(minutes: minutes > 0 ? minutes : 1);
+        return minutes > 0 ? minutes : 1;
       }
     }
-    return const Duration(hours: 1);
+    return null;
   }
 
   static bool _overlaps(
@@ -1532,9 +1603,9 @@ class StudioRepository extends ChangeNotifier
 
   @override
   void dispose() {
-    bookings.removeListener(_onChanged);
+    bookings.removeListener(_onBookingDataChanged);
     customerBookings.removeListener(_onChanged);
-    packages.removeListener(_onChanged);
+    packages.removeListener(_onBookingDataChanged);
     customerSession.removeListener(_onSessionChanged);
     _workingHours.removeListener(_onWorkingHoursChanged);
     _offerStore.removeListener(_onChanged);

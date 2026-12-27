@@ -444,9 +444,7 @@ GoRouter createAppRouter(
             total: d.total,
             slotDate: d.when,
             timeSlot: timeLabel(d.when),
-            slotDuration: Duration(
-              minutes: (d.package.durationHours * 60).round(),
-            ),
+            slotDuration: d.package.bookingDuration,
             firstStepLabel: d.fromPackage ? 'Details' : 'Booking',
             onComplete: (method, {receiptBytes, receiptFileName}) async {
               if (!identical(d, studioRepository.activeBookingDraft)) {
