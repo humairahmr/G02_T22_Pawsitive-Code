@@ -168,14 +168,32 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Gemini requests per customer per Malaysia day (SRS NFR-AI-03: at
+    // most 50). The app adds one before each request; the count can only go
+    // up by one, starts again at 1 on a new day, and never passes 50.
+    function malaysiaDay() {
+      return math.floor((request.time.toMillis() + 28800000) / 86400000);
+    }
+
+    match /aiUsage/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['day', 'count', 'updatedAt'])
+        && request.resource.data.day == malaysiaDay()
+        && request.resource.data.count is int
+        && request.resource.data.count <= 50
+        && request.resource.data.count == (
+          resource == null || resource.data.day != malaysiaDay()
+            ? 1
+            : resource.data.count + 1
+        );
+      allow delete: if false;
+    }
+
     // One review per booking, stored under the booking number. Only the
     // booking's customer can write it, with a whole-star rating. The admin
     // adds a reply and chooses whether it shows on the public profile.
     match /reviews/{id} {
-      allow read: if true;
-      allow create: if isSignedIn()
-        && request.resource.data.keys()
-            match /reviews/{id} {
       allow read: if true;
       allow create: if isSignedIn()
         && request.resource.data.keys()
@@ -246,16 +264,6 @@ service cloud.firestore {
                == request.auth.uid;
         allow update, delete: if isAdmin();
       }
-    } .hasOnly(['bookingRef', 'packageId', 'rating', 'review', 'createdAt'])
-        && request.resource.data.bookingRef == id
-        && request.resource.data.rating is int
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5
-        && request.resource.data.get('review', '') is string
-        && request.resource.data.get('review', '').size() <= 1000
-        && get(/databases/$(database)/documents/bookings/$(id)).data.customerUid
-             == request.auth.uid;
-      allow update, delete: if isAdmin();
     }
   }
 }

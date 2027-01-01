@@ -7,6 +7,7 @@ import { defineSecret } from "firebase-functions/params";
 admin.initializeApp();
 const db = admin.firestore();
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
+const DAILY_AI_LIMIT = 50;
 
 // 1. Event-driven notifications on booking creation & payment status changes
 export const onBookingCreated = onDocumentCreated(
@@ -94,17 +95,33 @@ export const suggestAvailableDays = onCall(
     }
     const uid = request.auth.uid;
     const rateRef = db.collection("rateLimits").doc(uid);
+    // Same daily counter the app uses (SRS NFR-AI-03: at most 50 Gemini
+    // requests per user per Malaysia day), so both paths share one limit.
+    const usageRef = db.collection("aiUsage").doc(uid);
     const now = Date.now();
+    const today = Math.floor((now + 8 * 60 * 60 * 1000) / 86_400_000);
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(rateRef);
+      const [snap, usage] = await Promise.all([tx.get(rateRef), tx.get(usageRef)]);
       const count = snap.data()?.count ?? 0;
       const windowStart = snap.data()?.windowStart ?? 0;
       if (now - windowStart < 60_000 && count >= 10) {
         throw new HttpsError("resource-exhausted", "Too many AI requests.");
       }
+      const usedToday = usage.data()?.day === today ? usage.data()?.count ?? 0 : 0;
+      if (usedToday >= DAILY_AI_LIMIT) {
+        throw new HttpsError(
+          "resource-exhausted",
+          "Daily AI limit reached. Try again tomorrow."
+        );
+      }
       tx.set(rateRef, {
         windowStart: now - windowStart < 60_000 ? windowStart : now,
         count: now - windowStart < 60_000 ? count + 1 : 1,
+      });
+      tx.set(usageRef, {
+        day: today,
+        count: usedToday + 1,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
     });
 

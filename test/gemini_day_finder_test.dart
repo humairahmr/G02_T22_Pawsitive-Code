@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pbs_pawsitivecode/core/ai/ai_quota.dart';
 import 'package:pbs_pawsitivecode/core/ai/gemini_day_finder.dart';
 import 'package:pbs_pawsitivecode/core/domain/ai_day_finder.dart';
 
@@ -142,5 +143,112 @@ void main() {
     expect(called, isFalse);
     expect(result.days, hasLength(3));
     expect(result.notice, isNull);
+  });
+
+  group('5-second fallback (SRS AI06)', () {
+    test('the normal timeout is 5 seconds', () {
+      expect(GeminiDayFinder.defaultTimeout, const Duration(seconds: 5));
+      expect(
+        GeminiDayFinder(fallback: _OpenDays()).timeout,
+        const Duration(seconds: 5),
+      );
+    });
+
+    /// Asks with the normal 5-second timeout while Gemini takes [delay] to
+    /// answer. The test clock is fake, so no real time passes.
+    List<DayFinderResult> askWithDelay(Duration delay) {
+      final results = <DayFinderResult>[];
+      GeminiDayFinder(
+            fallback: _OpenDays(),
+            callGemini: (_) => Future.delayed(
+              delay,
+              () => picks([
+                {
+                  'date': '2026-12-26',
+                  'timeOfDay': 'Morning',
+                  'reason': 'Weekend after Christmas',
+                },
+              ]),
+            ),
+          )
+          .suggest(
+            sessionType: 'Graduation',
+            timeOfDay: 'Morning',
+            fromDate: today,
+            wish: 'a weekend after Christmas',
+          )
+          .then(results.add);
+      return results;
+    }
+
+    testWidgets('an answer at 4.8 seconds is used', (tester) async {
+      final results = askWithDelay(const Duration(milliseconds: 4800));
+      await tester.pump(const Duration(milliseconds: 4900));
+      expect(results.single.usedGemini, isTrue);
+      expect(results.single.days.single.date, DateTime(2026, 12, 26));
+    });
+
+    testWidgets('no answer by 5 seconds shows the nearest open days', (
+      tester,
+    ) async {
+      final results = askWithDelay(const Duration(seconds: 8));
+      await tester.pump(const Duration(milliseconds: 4900));
+      expect(results, isEmpty, reason: 'still waiting at 4.9 seconds');
+
+      await tester.pump(const Duration(milliseconds: 200));
+      final result = results.single;
+      expect(result.usedGemini, isFalse);
+      expect(result.notice, contains('unavailable'));
+      expect(result.days, hasLength(3), reason: 'local days to pick from');
+      // Let Gemini's late answer finish; it is ignored.
+      await tester.pump(const Duration(seconds: 3));
+      expect(results, hasLength(1));
+    });
+  });
+
+  group('daily AI limit (SRS NFR-AI-03)', () {
+    test('a refused request shows the nearest open days', () async {
+      var called = false;
+      final result =
+          await GeminiDayFinder(
+            fallback: _OpenDays(),
+            quota: () async => AiQuotaRefusal.daily,
+            callGemini: (_) async {
+              called = true;
+              return null;
+            },
+          ).suggest(
+            sessionType: 'Graduation',
+            timeOfDay: 'Morning',
+            fromDate: today,
+            wish: 'any Friday',
+          );
+      expect(called, isFalse);
+      expect(result.usedGemini, isFalse);
+      expect(result.days, hasLength(3));
+      expect(result.notice, contains("today's AI suggestions"));
+    });
+
+    test('an allowed request goes to Gemini', () async {
+      var used = 0;
+      final result =
+          await GeminiDayFinder(
+            fallback: _OpenDays(),
+            quota: () async {
+              used++;
+              return null;
+            },
+            callGemini: (_) async => picks([
+              {'date': '2026-12-24', 'timeOfDay': 'Morning', 'reason': 'Soon'},
+            ]),
+          ).suggest(
+            sessionType: 'Graduation',
+            timeOfDay: 'Morning',
+            fromDate: today,
+            wish: 'any Thursday',
+          );
+      expect(used, 1);
+      expect(result.usedGemini, isTrue);
+    });
   });
 }
