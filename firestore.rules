@@ -2,7 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null
+        && !exists(/databases/$(database)/documents/accountClosures/$(request.auth.uid));
     }
 
     function isAdmin() {
@@ -61,6 +62,7 @@ service cloud.firestore {
       ));
       allow create: if isSignedIn()
         && request.resource.data.customerUid == request.auth.uid
+        && !('settlementResolved' in request.resource.data)
         && request.resource.data.total is number
         && request.resource.data.total > 0
         && request.resource.data.deposit.status in ['unpaid', 'pendingVerification']
