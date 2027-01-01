@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
@@ -208,6 +208,7 @@ GoRouter createAppRouter(
         path: '/admin/customers/:uid',
         builder: (context, state) => AdminClientDetailScreen(
           name: Uri.decodeComponent(state.pathParameters['uid']!),
+          customerUid: state.uri.queryParameters['customerUid'],
           onReply: () => context.push('/admin/reviews'),
         ),
       ),
@@ -270,7 +271,17 @@ GoRouter createAppRouter(
             path: '/admin/customers',
             builder: (context, state) => AdminCustomerScreen(
               onBookingSelected: (booking) => context.go(
-                '/admin/customers/${Uri.encodeComponent(booking.customerName)}',
+                Uri(
+                  pathSegments: [
+                    '',
+                    'admin',
+                    'customers',
+                    booking.customerName,
+                  ],
+                  queryParameters: booking.uid == null
+                      ? null
+                      : {'customerUid': booking.uid!},
+                ).toString(),
               ),
             ),
           ),

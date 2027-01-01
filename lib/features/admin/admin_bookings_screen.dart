@@ -5,6 +5,7 @@ import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'history_controls.dart';
 import 'admin_filter.dart';
 import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
@@ -66,6 +67,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     (PaymentStatus.unpaid, 'Unpaid'),
     (PaymentStatus.paid, 'Paid'),
     (PaymentStatus.rejected, 'Rejected'),
+    (PaymentStatus.cancelled, 'Cancelled'),
   ];
 
   BookingStore get _store => widget.store ?? studioRepository.bookings;
@@ -138,11 +140,16 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
     return ListenableBuilder(
       listenable: widget.store == null ? studioRepository : _store,
       builder: (context, _) {
-        final all = widget.store == null
-            ? studioRepository.adminVisibleBookings
-            : _store.bookings
-                  .where((b) => customerStatus(b) != CustomerStatus.cancelled)
-                  .toList();
+        final includeCancelled =
+            _status == PaymentStatus.cancelled ||
+            _search.text.trim().isNotEmpty;
+        final all = _store.bookings
+            .where(
+              (b) =>
+                  includeCancelled ||
+                  customerStatus(b) != CustomerStatus.cancelled,
+            )
+            .toList();
         final visible = _visible(all);
 
         return Scaffold(
@@ -191,6 +198,7 @@ class _AdminBookingsScreenState extends State<AdminBookingsScreen> {
                   onChanged: (_) => setState(() {}),
                   onClear: () => setState(_search.clear),
                 ),
+                if (widget.store == null) HistoryControls(search: _search.text),
                 const SizedBox(height: 16),
                 SizedBox(
                   height: 40,

@@ -220,6 +220,10 @@ class StudioRepository extends ChangeNotifier
   Future<String?> Function(String bookingRef, Duration duration)?
   remoteCreateBooking;
 
+  /// Only available during an authenticated admin session.
+  Future<bool> Function({String? uid, String? ref})? loadHistory;
+  Future<DateTime?> Function(String uid)? firstBookingDate;
+
   /// Time slots other customers have booked (from Firestore `slotLocks`).
   /// A customer's phone can't read other customers' bookings, so this is how
   /// it knows a slot is taken.
