@@ -1,3 +1,4 @@
+import '../booking_amendment.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -157,6 +158,7 @@ class RejectedBookingDetails extends StatelessWidget {
     return CustomerPage(
       title: 'Booking details',
       children: [
+        BookingAmendment(mine.ref),
         WhiteCard(
           child: cash
               ? _AdaptivePair(first: noticeRow, second: cashAction)

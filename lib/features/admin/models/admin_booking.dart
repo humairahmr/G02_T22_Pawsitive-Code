@@ -20,6 +20,7 @@ class AdminBooking {
     required this.deposit,
     required this.balance,
     this.customerPhone,
+    this.pendingAmendment = false,
     this.sessionAt,
     this.customerUid,
     this.requiresFullPayment = false,
@@ -29,6 +30,7 @@ class AdminBooking {
 
   final String ref;
   final String? customerPhone;
+  final bool pendingAmendment;
   final DateTime? sessionAt;
 
   // Older saved bookings only have a human-readable date.
@@ -325,6 +327,7 @@ class AdminBooking {
       ref: ref,
       customerUid: customerUid,
       customerPhone: customerPhone,
+      pendingAmendment: pendingAmendment,
       sessionAt: sessionAt,
       customerName: customerName,
       packageName: packageName,
@@ -349,6 +352,7 @@ class AdminBooking {
       ref: ref,
       customerUid: customerUid,
       customerPhone: customerPhone,
+      pendingAmendment: pendingAmendment,
       sessionAt: sessionAt,
       customerName: customerName,
       packageName: packageName,

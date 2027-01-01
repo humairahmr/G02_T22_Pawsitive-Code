@@ -483,6 +483,9 @@ class _BookingCard extends StatelessWidget {
               '${booking.packageName} · ${formatRm(booking.total)}',
               style: const TextStyle(color: Color(0xFF858585), fontSize: 14),
             ),
+            if (booking.pendingAmendment)
+              const Text('Change request pending',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
             if (booking.isCompleted)
               const Text(
                 'Completed',

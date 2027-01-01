@@ -34,12 +34,26 @@ export const onBookingUpdated = onDocumentUpdated(
 
     const depChanged = before.deposit?.status !== after.deposit?.status;
     const balChanged = before.balance?.status !== after.balance?.status;
-    if (!depChanged && !balChanged) return;
+    const decision = after.amendment?.status;
+    const decided = before.amendment?.status === "pending" &&
+      (decision === "approved" || decision === "rejected");
+    if (!depChanged && !balChanged && !decided) return;
 
     const userDoc = await db.collection("users").doc(after.customerUid).get();
     const fcmToken = userDoc.data()?.fcmToken as string | undefined;
     if (!fcmToken) return;
 
+    if (decided) {
+      await admin.messaging().send({
+        token: fcmToken,
+        notification: {
+          title: "Booking change " + decision,
+          body: "Open My Bookings to view the decision for " + event.params.bookingRef + ".",
+        },
+        data: {bookingRef: event.params.bookingRef},
+      });
+      if (!depChanged && !balChanged) return;
+    }
     const status = depChanged ? after.deposit?.status : after.balance?.status;
     const note = depChanged
       ? after.deposit?.rejectionNote
@@ -255,3 +269,4 @@ export const suggestAvailableDays = onCall(
     return { raw: json };
   }
 );
+export { amendBooking } from "./amendment";
