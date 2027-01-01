@@ -589,6 +589,82 @@ void main() {
     },
   );
 
+  test('admin pages older sessions by UID, including identical dates, without duplicates', () async {
+    await alice.book('BBS-270104-201', slot);
+    await _settle();
+    final data = await copyOf('BBS-270104-201');
+    for (var i = 0; i <= FirestoreBookingSync.historyPageSize; i++) {
+      await addOld(data, 'ARCHIVE-$i', deposit: 'paid', completed: true);
+    }
+    await addOld(
+      {...data, 'customerUid': 'bob'},
+      'BOB-OLD',
+      deposit: 'cancelled',
+    );
+    expect(alice.repo.loadHistory, isNull);
+    expect(admin.bookings.byRef('ARCHIVE-0'), isNull);
+    final load = admin.repo.loadHistory!;
+    expect(await load(uid: 'alice'), isTrue);
+    await _settle();
+    expect(
+      admin.bookings.bookings.where((b) => b.ref.startsWith('ARCHIVE-')).length,
+      FirestoreBookingSync.historyPageSize,
+    );
+    expect(await load(uid: 'alice'), isFalse);
+    await _settle();
+    expect(admin.bookings.byRef('BOB-OLD'), isNull);
+    expect(
+      admin.bookings.bookings.length,
+      FirestoreBookingSync.historyPageSize + 2,
+    );
+    expect(await load(ref: 'BOB-OLD'), isTrue);
+    await _settle();
+    expect(
+      admin.bookings.byRef('BOB-OLD')!.deposit.status,
+      PaymentStatus.cancelled,
+    );
+    expect(await load(ref: 'MISSING'), isFalse);
+    await db.collection('bookings').doc('BOB-OLD').update({
+      'customerName': 'Updated customer',
+    });
+    await _settle();
+    expect(admin.bookings.byRef('BOB-OLD')!.customerName, 'Updated customer');
+    expect(await load(), isTrue);
+    await _settle();
+    expect(
+      admin.bookings.bookings.length,
+      FirestoreBookingSync.historyPageSize + 3,
+    );
+  });
+
+  test(
+    'first booking date is independent of which pages have loaded',
+    () async {
+      await alice.book('BBS-270104-201', slot);
+      await _settle();
+      final data = await copyOf('BBS-270104-201');
+      final first = DateTime(2023, 2, 1);
+      await addOld(
+        {
+          ...data,
+          'createdAt': Timestamp.fromDate(first),
+          'history': [
+            {
+              'action': 'Booking requested',
+              'timestamp': first.toIso8601String(),
+              'actor': 'Alice',
+            },
+          ],
+        },
+        'OLD-FIRST',
+        deposit: 'paid',
+        completed: true,
+      );
+      expect(await admin.repo.firstBookingDate!('alice'), first);
+      expect(admin.bookings.byRef('OLD-FIRST'), isNull);
+    },
+  );
+
   test('dashboard totals still count bookings the admin phone skips', () async {
     await alice.book('BBS-270104-202', slot);
     await _settle();

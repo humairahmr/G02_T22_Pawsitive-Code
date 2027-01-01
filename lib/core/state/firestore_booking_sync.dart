@@ -12,7 +12,7 @@ import 'studio_repository.dart';
 
 /// Keeps bookings in step with Firestore.
 ///
-/// * The admin receives every booking; a customer only their own (the
+/// * The admin can page through older bookings; a customer only their own (the
 ///   security rules enforce this too).
 /// * A new booking is created in one transaction together with a lock for
 ///   each half-hour it covers (`slotLocks`), so two customers can never book the
@@ -41,7 +41,7 @@ class FirestoreBookingSync {
   }) : _db = firestore,
        _clock = clock ?? DateTime.now;
 
-  /// The admin phone only keeps bookings whose session is at most this long
+  /// At startup the admin phone loads bookings whose session is at most this long
   /// ago (plus any older booking with a receipt waiting for review), so it
   /// doesn't download years of bookings every time it opens.
   static const recentWindow = Duration(days: 60);
@@ -96,6 +96,103 @@ class FirestoreBookingSync {
   CollectionReference<Map<String, dynamic>> get _locks =>
       _db.collection('slotLocks');
 
+  static const historyPageSize = 20;
+  final _archive = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+  final _cursors = <String?, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+  final _finished = <String?>{};
+  final _historySubs = <StreamSubscription<Object?>>[];
+  int _epoch = 0;
+  late String _cutoff;
+
+  void _clearArchive() {
+    _epoch++;
+    repository.loadHistory = null;
+    repository.firstBookingDate = null;
+    for (final sub in _historySubs) {
+      unawaited(sub.cancel());
+    }
+    _historySubs.clear();
+    _archive.clear();
+    _cursors.clear();
+    _finished.clear();
+  }
+
+  Future<DateTime?> _firstBookingDate(String uid) async {
+    if (_listeningAs != 'admin' || !isAdmin()) {
+      throw StateError('Admin required');
+    }
+    final epoch = _epoch;
+    final result = await _bookings
+        .where('customerUid', isEqualTo: uid)
+        .orderBy('createdAt')
+        .limit(1)
+        .get(const GetOptions(source: Source.server));
+    if (epoch != _epoch || result.docs.isEmpty) return null;
+    final data = result.docs.first.data();
+    final created = data['createdAt'];
+    return StudioRepository.bookingFromJson({
+          ...data,
+          "ref": result.docs.first.id,
+        }).bookedAt ??
+        (created is Timestamp ? created.toDate() : null);
+  }
+
+  // Exact references bypass pagination. Keep only requested pages live so
+  // subsequent recent/receipt snapshots cannot drop or revert older records.
+  Future<bool> _loadHistory({String? uid, String? ref}) async {
+    if (_listeningAs != 'admin' || !isAdmin()) {
+      throw StateError('Admin required');
+    }
+    final epoch = _epoch;
+    Query<Map<String, dynamic>> query = _bookings;
+    if (ref != null) {
+      if (ref.isEmpty || ref.contains('/')) return false;
+      if (_store.byRef(ref) != null) return true;
+      query = query.where(FieldPath.documentId, isEqualTo: ref).limit(1);
+    } else {
+      if (_finished.contains(uid)) return false;
+      if (uid != null) query = query.where('customerUid', isEqualTo: uid);
+      query = query
+          .where('session.when', isLessThan: _cutoff)
+          .orderBy('session.when', descending: true);
+      final cursor = _cursors[uid];
+      if (cursor != null) {
+        // The SDK adds the document ID tie-breaker for equal session dates.
+        query = query.startAfterDocument(cursor);
+      }
+      query = query.limit(historyPageSize);
+    }
+    final page = await query.get(const GetOptions(source: Source.server));
+    if (epoch != _epoch) return false;
+    if (ref == null) {
+      if (page.docs.length < historyPageSize) _finished.add(uid);
+      if (page.docs.isNotEmpty) _cursors[uid] = page.docs.last;
+    }
+    final ids = <String>[];
+    for (final doc in page.docs) {
+      if (!_archive.containsKey(doc.id)) ids.add(doc.id);
+      _archive[doc.id] = doc;
+    }
+    if (ids.isNotEmpty) {
+      _historySubs.add(
+        _bookings.where(FieldPath.documentId, whereIn: ids).snapshots().listen((
+          snap,
+        ) {
+          if (epoch != _epoch || snap.metadata.isFromCache) return;
+          for (final id in ids) {
+            _archive.remove(id);
+          }
+          for (final doc in snap.docs) {
+            _archive[doc.id] = doc;
+          }
+          unawaited(_apply(_merged()));
+        }, onError: _onError),
+      );
+    }
+    if (page.docs.isNotEmpty) await _apply(_merged());
+    return ref != null ? page.docs.isNotEmpty : !_finished.contains(uid);
+  }
+
   void start() {
     repository.remoteCreateBooking = _create;
     _store.onUpdated = _update;
@@ -104,6 +201,9 @@ class FirestoreBookingSync {
   }
 
   Future<void> dispose() async {
+    _clearArchive();
+    _listeningAs = null;
+    _applyGeneration++;
     authChanges?.removeListener(_onAuthChanged);
     await _bookingsSub?.cancel();
     await _attentionSub?.cancel();
@@ -128,6 +228,7 @@ class FirestoreBookingSync {
     final uid = currentUid();
     final who = uid == null ? null : (isAdmin() ? 'admin' : uid);
     if (who == _listeningAs) return;
+    _clearArchive();
     _listeningAs = who;
 
     unawaited(_bookingsSub?.cancel());
@@ -159,6 +260,9 @@ class FirestoreBookingSync {
         now.month,
         now.day,
       ).subtract(recentWindow);
+      _cutoff = cutoff.toIso8601String();
+      repository.loadHistory = _loadHistory;
+      repository.firstBookingDate = _firstBookingDate;
       _bookingsSub = _bookings
           .where(
             'session.when',
@@ -242,6 +346,7 @@ class FirestoreBookingSync {
 
   /// Recent bookings plus older ones that still need attention.
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _merged() => {
+    ..._archive,
     for (final doc in _recentDocs) doc.id: doc,
     for (final doc in _attentionDocs) doc.id: doc,
   }.values.toList();

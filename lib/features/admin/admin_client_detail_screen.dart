@@ -6,6 +6,7 @@ import '../../core/domain/studio_rules.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'history_controls.dart';
 import '../customer/models/my_booking.dart';
 import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
@@ -102,12 +103,14 @@ class AdminClientDetailScreen extends StatefulWidget {
   const AdminClientDetailScreen({
     super.key,
     required this.name,
+    this.customerUid,
     this.detail,
     this.onReply,
   });
 
   final String name;
   final ClientDetail? detail;
+  final String? customerUid;
   final VoidCallback? onReply;
 
   @override
@@ -116,6 +119,9 @@ class AdminClientDetailScreen extends StatefulWidget {
 }
 
 class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
+  late final _first = widget.customerUid == null
+      ? null
+      : studioRepository.firstBookingDate?.call(widget.customerUid!);
   late bool _public = widget.detail?.review?.isPublic ?? false;
 
   bool _hasReceipt(PaymentReview payment) =>
@@ -296,7 +302,11 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
             .trim()
             .toLowerCase();
         final clientBookings = studioRepository.bookings.bookings
-            .where((b) => b.customerName.trim().toLowerCase() == targetName)
+            .where(
+              (b) => widget.customerUid != null
+                  ? b.customerUid == widget.customerUid
+                  : b.customerName.trim().toLowerCase() == targetName,
+            )
             .toList();
         final d = widget.detail ?? _detailFromBookings(clientBookings);
         final review = d.review;
@@ -369,7 +379,26 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                             d.name,
                             style: Theme.of(context).textTheme.headlineMedium,
                           ),
-                          if (d.since.isNotEmpty)
+                          if (_first != null)
+                            FutureBuilder<DateTime?>(
+                              future: _first,
+                              builder: (context, snapshot) {
+                                final date = snapshot.data;
+                                if (snapshot.connectionState !=
+                                    ConnectionState.done) {
+                                  return const Text('Checking first booking…');
+                                }
+                                if (date == null) {
+                                  return const Text(
+                                    'First booking date unavailable',
+                                  );
+                                }
+                                return Text(
+                                  'Customer since ${shortMonth(date)} ${date.year}',
+                                );
+                              },
+                            )
+                          else if (d.since.isNotEmpty)
                             Text('Customer since ${d.since}'),
                         ],
                       ),
@@ -446,6 +475,11 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                   'History',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
+                if (widget.detail == null)
+                  HistoryControls(
+                    key: ValueKey(widget.customerUid),
+                    uid: widget.customerUid,
+                  ),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -796,6 +830,7 @@ class _SessionTile extends StatelessWidget {
                         fontSize: 20,
                       ),
                     ),
+                    if (session.bookingRef != null) Text(session.bookingRef!),
                     Text(
                       session.when,
                       style: const TextStyle(color: Color(0xFF858585)),

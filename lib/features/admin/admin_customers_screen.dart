@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
+import 'history_controls.dart';
+import 'models/payment_review.dart';
 
 enum CustomerBookingFilter { all, upcoming, unpaid, past }
 
@@ -10,6 +12,9 @@ enum CustomerBookingFilter { all, upcoming, unpaid, past }
 class CustomerBooking {
   const CustomerBooking({
     required this.customerName,
+    this.uid,
+    this.ref = '',
+    this.cancelled = false,
     required this.sessionType,
     required this.bookingDate,
     required this.isUpcoming,
@@ -17,6 +22,9 @@ class CustomerBooking {
   });
 
   final String customerName;
+  final String? uid;
+  final String ref;
+  final bool cancelled;
   final String sessionType;
   final String bookingDate;
   final bool isUpcoming;
@@ -92,8 +100,7 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
     return ListenableBuilder(
       listenable: studioRepository,
       builder: (context, _) {
-        final source =
-            widget.bookings ?? _liveConfirmedBookings(DateTime.now());
+        final source = widget.bookings ?? _liveBookings(DateTime.now());
         final bookings = _visibleBookings(source);
 
         return Scaffold(
@@ -122,6 +129,8 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
                     });
                   },
                 ),
+                if (widget.bookings == null)
+                  HistoryControls(search: _searchQuery),
                 const SizedBox(height: 32),
                 SizedBox(
                   height: 40,
@@ -157,15 +166,21 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
     );
   }
 
-  List<CustomerBooking> _liveConfirmedBookings(DateTime now) {
+  List<CustomerBooking> _liveBookings(DateTime now) {
     final today = DateUtils.dateOnly(now);
-    return studioRepository.confirmedCustomerBookings.map((b) {
+    return studioRepository.bookings.bookings.map((b) {
       final session = b.sessionDate;
       final isUpcoming =
+          !b.releasesSlot &&
           !b.isCompleted &&
           (session == null || !DateUtils.dateOnly(session).isBefore(today));
       return CustomerBooking(
         customerName: b.customerName,
+        uid: b.customerUid,
+        ref: b.ref,
+        cancelled:
+            b.deposit.status == PaymentStatus.cancelled ||
+            b.balance.status == PaymentStatus.cancelled,
         sessionType: b.packageName,
         bookingDate: b.dateLabel,
         isUpcoming: isUpcoming,
@@ -184,7 +199,7 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
         CustomerBookingFilter.past => !booking.isUpcoming,
       };
       final searchableText =
-          '${booking.customerName} ${booking.sessionType} ${booking.bookingDate}'
+          '${booking.ref} ${booking.customerName} ${booking.sessionType} ${booking.bookingDate}'
               .toLowerCase();
       return matchesFilter && searchableText.contains(query);
     }).toList();
@@ -337,8 +352,10 @@ class _CustomerBookingRow extends StatelessWidget {
     final now = DateTime.now();
     final isOverdue = studioRepository.bookings.bookings.any(
       (b) =>
-          b.customerName.trim().toLowerCase() ==
-              booking.customerName.trim().toLowerCase() &&
+          (booking.uid != null
+              ? b.customerUid == booking.uid
+              : b.customerName.trim().toLowerCase() ==
+                    booking.customerName.trim().toLowerCase()) &&
           b.isOverdueAt(now),
     );
     return InkWell(
@@ -382,6 +399,12 @@ class _CustomerBookingRow extends StatelessWidget {
                     ),
                 ],
               ),
+              if (booking.ref.isNotEmpty)
+                Text(
+                  booking.cancelled
+                      ? '${booking.ref} · Cancelled'
+                      : booking.ref,
+                ),
               const SizedBox(height: 8),
               Text(
                 '${booking.sessionType} - ${booking.bookingDate}',
