@@ -49,7 +49,20 @@ Future<bool> confirmedWithin(
   }
 }
 
+/// A save refused because someone else changed the same item first, for
+/// example another admin deciding the same payment on another phone.
+class SaveConflict implements Exception {
+  const SaveConflict(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// A short reason for a failed save that the admin can act on.
-String saveFailureText(Object error) => error is StateError
-    ? error.message
-    : 'Check your connection and try again.';
+String saveFailureText(Object error) => switch (error) {
+  SaveConflict(:final message) => message,
+  StateError(:final message) => message,
+  _ => 'Check your connection and try again.',
+};

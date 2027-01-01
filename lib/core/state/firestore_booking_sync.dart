@@ -7,6 +7,7 @@ import '../../features/admin/models/admin_booking.dart';
 import '../../features/admin/models/payment_review.dart';
 import '../../features/customer/models/my_booking.dart';
 import 'firestore_receipts.dart';
+import 'save_tracker.dart';
 import 'studio_repository.dart';
 
 /// Keeps bookings in step with Firestore.
@@ -476,11 +477,18 @@ class FirestoreBookingSync {
   }
 
   /// Writes only the parts of the booking that changed.
+  ///
+  /// Runs as a transaction so two admins cannot both decide the same payment:
+  /// if the server's copy no longer matches what this device acted on, the
+  /// change is refused with a [SaveConflict] and nothing is written. History
+  /// entries are added to the server's list, so entries written by another
+  /// device are never lost.
   Future<void> _update(AdminBooking before, AdminBooking after) async {
     final uid = currentUid();
     if (uid == null) return;
+    Map<String, dynamic>? latest;
     try {
-      final batch = _db.batch();
+      final receipts = <PaymentStage, Map<String, Object?>>{};
       for (final stage in PaymentStage.values) {
         final previous = before.paymentFor(stage);
         final current = after.paymentFor(stage);
@@ -489,12 +497,9 @@ class FirestoreBookingSync {
             (previous.receiptFileName != current.receiptFileName ||
                 previous.receiptUploadedAt != current.receiptUploadedAt ||
                 !listEquals(previous.receiptBytes, current.receiptBytes))) {
-          batch.set(
-            _receipts.doc(after.ref, stage),
-            await FirestoreReceipts.prepare(
-              current.receiptBytes!,
-              current.receiptFileName,
-            ),
+          receipts[stage] = await FirestoreReceipts.prepare(
+            current.receiptBytes!,
+            current.receiptFileName,
           );
         }
       }
@@ -511,26 +516,102 @@ class FirestoreBookingSync {
         for (final key in now.keys)
           if (!_deepEquals(old[key], now[key])) key: now[key],
       };
-      if (changes.isNotEmpty) {
-        batch.update(_bookings.doc(after.ref), changes);
-      }
 
-      // Keep QR reservations locked while the customer corrects a receipt.
-      if (!before.releasesSlot && after.releasesSlot) {
-        final doc = await _bookings.doc(after.ref).get();
-        for (final key in (doc.data()?['slotKeys'] as List? ?? const [])) {
-          if (key is String) {
-            batch.update(_locks.doc(key), {'active': false});
+      await _db.runTransaction((tx) async {
+        final doc = _bookings.doc(after.ref);
+        final remote = latest = (await tx.get(doc)).data();
+        if (remote != null) {
+          checkNotStale(before, after, remote);
+          if (changes.containsKey('history')) {
+            changes['history'] = mergeHistory(
+              remote['history'],
+              old['history'],
+              now['history'],
+            );
           }
         }
-      }
-      await batch.commit();
+
+        for (final entry in receipts.entries) {
+          tx.set(_receipts.doc(after.ref, entry.key), entry.value);
+        }
+        if (changes.isNotEmpty) tx.update(doc, changes);
+
+        // Keep QR reservations locked while the customer corrects a receipt.
+        if (!before.releasesSlot && after.releasesSlot) {
+          for (final key in (remote?['slotKeys'] as List? ?? const [])) {
+            if (key is String) tx.update(_locks.doc(key), {'active': false});
+          }
+        }
+      });
       lastError.value = null;
     } catch (error) {
       _onError(error);
+      // Show what the other device saved instead of this phone's old copy.
+      if (error is SaveConflict && latest != null) {
+        _showServerCopy(after.ref, latest!);
+      }
       // Let the admin screen know, so it can offer to try again.
       rethrow;
     }
+  }
+
+  void _showServerCopy(String ref, Map<String, dynamic> data) {
+    try {
+      final booking = _keepLocalReceipts(
+        StudioRepository.bookingFromJson({...data, 'ref': ref}),
+      );
+      _store.replaceAll([
+        for (final b in _store.bookings) b.ref == ref ? booking : b,
+      ]);
+    } catch (error) {
+      debugPrint('Could not show the latest copy of $ref: $error');
+    }
+  }
+
+  /// Refuses a change made from an out-of-date copy of the booking: a payment
+  /// whose status this device changed must still have, on the server, the
+  /// status this device saw. The same goes for marking the session completed.
+  @visibleForTesting
+  static void checkNotStale(
+    AdminBooking before,
+    AdminBooking after,
+    Map<String, dynamic> remote,
+  ) {
+    for (final stage in PaymentStage.values) {
+      final seen = before.paymentFor(stage).status;
+      if (after.paymentFor(stage).status == seen) continue;
+      final server = (remote[stage.name] as Map?)?['status'];
+      if (server != null && server != seen.name) {
+        throw SaveConflict(
+          'This ${stage.name} payment was already updated on another device. '
+          'The latest status is now shown.',
+        );
+      }
+    }
+    if (!before.isCompleted &&
+        after.isCompleted &&
+        remote['isCompleted'] == true) {
+      throw const SaveConflict(
+        'This booking was already completed on another device.',
+      );
+    }
+  }
+
+  /// The server's history with the entries this change added, in order.
+  @visibleForTesting
+  static List<Object?> mergeHistory(
+    Object? server,
+    Object? before,
+    Object? after,
+  ) {
+    final merged = [...?(server as List?)];
+    final seen = [...?(before as List?)];
+    for (final entry in [...?(after as List?)]) {
+      final wasThere = seen.any((e) => _deepEquals(e, entry));
+      if (wasThere) continue;
+      if (!merged.any((e) => _deepEquals(e, entry))) merged.add(entry);
+    }
+    return merged;
   }
 
   static bool _deepEquals(Object? a, Object? b) {

@@ -160,6 +160,16 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
           context,
         ).showSnackBar(SnackBar(content: Text('Could not save: ${e.message}')));
       }
+    } on SaveConflict catch (e) {
+      // Another admin got there first: nothing to retry.
+      if (mounted) {
+        setState(() {
+          _banner = e.message;
+          _bannerIsSuccess = false;
+        });
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
