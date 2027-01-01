@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/domain/studio_rules.dart';
+import '../../core/state/save_tracker.dart';
 import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
@@ -113,6 +114,19 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
           allowReuploadRequest: allowReuploadRequest,
         );
       }
+      // Only report success once the server has the change.
+      final save = _store.whenSaved(next.bookingRef);
+      if (!await confirmedWithin(save)) {
+        if (mounted) {
+          setState(() {
+            _banner =
+                'Waiting for connection. The ${next.stageWord} '
+                'payment will update when you are back online.';
+            _bannerIsSuccess = false;
+          });
+        }
+        await save;
+      }
       if (!mounted) return;
       setState(() {
         _banner = '${next.stageLabel} payment ${ok ? 'approved' : 'rejected'}';
@@ -145,6 +159,43 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Could not save: ${e.message}')));
+      }
+    } on SaveConflict catch (e) {
+      // Another admin got there first: nothing to retry.
+      if (mounted) {
+        setState(() {
+          _banner = e.message;
+          _bannerIsSuccess = false;
+        });
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _banner =
+              '${next.stageLabel} payment not updated. '
+              '${saveFailureText(error)}';
+          _bannerIsSuccess = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not save. ${saveFailureText(error)}'),
+            duration: const Duration(seconds: 10),
+            action: SnackBarAction(
+              label: 'Retry',
+              onPressed: () {
+                if (mounted) {
+                  _apply(
+                    next,
+                    ok: ok,
+                    allowReuploadRequest: allowReuploadRequest,
+                  );
+                }
+              },
+            ),
+          ),
+        );
       }
     } finally {
       if (next.status == PaymentStatus.paid) {

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/domain/studio_rules.dart';
+import '../../../core/state/save_tracker.dart';
 import 'payment_review.dart';
 
 @immutable
@@ -543,7 +546,32 @@ class BookingStore extends ChangeNotifier {
   /// Called after an existing booking changes (payment, approval, reminder,
   /// cancellation...), with the version before and after. Used to save the
   /// change to Firestore. New bookings are saved by `createBookingAtomic`.
-  void Function(AdminBooking before, AdminBooking after)? onUpdated;
+  FutureOr<void> Function(AdminBooking before, AdminBooking after)? onUpdated;
+
+  final SaveTracker _saves = SaveTracker();
+
+  /// Completes when the server has confirmed the latest change to booking
+  /// [ref], and throws if that save failed.
+  Future<void> whenSaved(String ref) => _saves.whenSaved(ref);
+
+  void _save(AdminBooking before, AdminBooking after) {
+    final onUpdated = this.onUpdated;
+    if (onUpdated == null) {
+      _saves.clear(after.ref);
+      return;
+    }
+    _saves.track(
+      after.ref,
+      () => onUpdated(before, after),
+      onFailed: () {
+        // Show the booking as the server still has it, unless it changed again.
+        final i = _bookings.indexWhere((b) => identical(b, after));
+        if (i == -1) return;
+        _bookings[i] = before;
+        notifyListeners();
+      },
+    );
+  }
 
   List<AdminBooking> get bookings => List.unmodifiable(_bookings);
 
@@ -639,7 +667,7 @@ class BookingStore extends ChangeNotifier {
     final before = _bookings[i];
     _bookings[i] = _bookings[i].withPayment(payment);
     notifyListeners();
-    onUpdated?.call(before, _bookings[i]);
+    _save(before, _bookings[i]);
   }
 
   void replaceBooking(AdminBooking updated) {
@@ -648,7 +676,7 @@ class BookingStore extends ChangeNotifier {
     final before = _bookings[i];
     _bookings[i] = updated;
     notifyListeners();
-    onUpdated?.call(before, updated);
+    _save(before, updated);
   }
 
   void setStatus(String ref, PaymentStatus status) {
@@ -665,7 +693,7 @@ class BookingStore extends ChangeNotifier {
         .withPayment(booking.deposit.copyWith(status: status))
         .withPayment(booking.balance.copyWith(status: status));
     notifyListeners();
-    onUpdated?.call(booking, _bookings[i]);
+    _save(booking, _bookings[i]);
   }
 }
 
