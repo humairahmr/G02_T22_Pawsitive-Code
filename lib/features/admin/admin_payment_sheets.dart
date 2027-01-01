@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/auth/admin_audit.dart';
 import '../../core/domain/studio_payment_details.dart';
 import '../../core/domain/studio_rules.dart';
 import '../../theme/design_tokens.dart';
@@ -312,7 +313,7 @@ class _ReviewCashSheetState extends State<_ReviewCashSheet> {
           ),
           _InfoBox(
             text:
-                'Recorded as Admin ADM-001 with the timestamp above. '
+                'Recorded by ${staffLabel(currentAdminUid)}. The time above is when cash was received. '
                 'The ${p.stageWord} becomes Paid.',
           ),
           const SizedBox(height: 16),

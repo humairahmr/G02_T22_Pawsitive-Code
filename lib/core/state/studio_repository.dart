@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../auth/admin_audit.dart';
 import '../../core/auth/customer_session.dart';
 import '../../core/domain/studio_rules.dart';
 import '../../features/admin/admin_offers_screen.dart';
@@ -879,7 +880,7 @@ class StudioRepository extends ChangeNotifier
     required String bookingRef,
     required PaymentStage stage,
     required PaymentStatus nextStatus,
-    required String actor,
+    String? actor,
     String? note,
     double? receivedAmount,
     DateTime? receivedAt,
@@ -904,7 +905,7 @@ class StudioRepository extends ChangeNotifier
       receivedAt: receivedAt,
       rejectionNote: note,
     );
-    final entry = BookingHistoryEntry(
+    final entry = auditEntry(
       timestamp: DateTime.now(),
       actor: actor,
       action: _historyActionLabel(stage, nextStatus, allowReuploadRequest),
@@ -943,7 +944,7 @@ class StudioRepository extends ChangeNotifier
     required PaymentStage stage,
     required double amount,
     required DateTime receivedAt,
-    required String actor,
+    String? actor,
   }) async {
     final booking = bookings.byRef(bookingRef);
     if (booking == null) throw const DomainRuleException('Booking not found.');
@@ -962,7 +963,7 @@ class StudioRepository extends ChangeNotifier
   @override
   Future<void> sendPaymentReminder(
     String bookingRef, {
-    String actor = 'Admin',
+    String? actor,
   }) async {
     final booking = bookings.byRef(bookingRef);
     if (booking == null) {
@@ -971,7 +972,7 @@ class StudioRepository extends ChangeNotifier
     final now = DateTime.now();
     bookings.replaceBooking(
       booking.withHistory(
-        BookingHistoryEntry(
+        auditEntry(
           timestamp: now,
           actor: actor,
           action: 'Payment reminder sent',
@@ -1015,7 +1016,7 @@ class StudioRepository extends ChangeNotifier
   void _applyStatusTransitionSync(
     String ref,
     PaymentStatus status, {
-    String actor = 'Admin',
+    String? actor,
     String? note,
   }) {
     final booking = bookings.byRef(ref);
@@ -1025,7 +1026,7 @@ class StudioRepository extends ChangeNotifier
     StudioRules.assertTransition(target.status, status, method: target.method);
     final updated = booking.withPayment(
       target.copyWith(status: status, rejectionNote: note),
-      historyEntry: BookingHistoryEntry(
+      historyEntry: auditEntry(
         timestamp: DateTime.now().toUtc(),
         actor: actor,
         action: _historyActionLabel(target.stage, status, false),
@@ -1040,13 +1041,13 @@ class StudioRepository extends ChangeNotifier
   void setBookingStatus(
     String ref,
     PaymentStatus status, {
-    String actor = 'Admin',
+    String? actor,
     String? note,
   }) {
     _applyStatusTransitionSync(ref, status, actor: actor, note: note);
   }
 
-  void cancelBooking(String ref, {String actor = 'Admin', String? note}) {
+  void cancelBooking(String ref, {String? actor, String? note}) {
     _applyStatusTransitionSync(
       ref,
       PaymentStatus.cancelled,

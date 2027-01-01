@@ -22,6 +22,7 @@ class BookingHistoryEntry {
   const BookingHistoryEntry({
     required this.timestamp,
     required this.actor,
+    this.actorUid,
     required this.action,
     this.fromStatus,
     this.toStatus,
@@ -30,6 +31,7 @@ class BookingHistoryEntry {
 
   final DateTime timestamp;
   final String actor;
+  final String? actorUid;
   final String action;
   final PaymentStatus? fromStatus;
   final PaymentStatus? toStatus;
@@ -38,6 +40,7 @@ class BookingHistoryEntry {
   Map<String, Object?> toJson() => {
     'timestamp': timestamp.toIso8601String(),
     'actor': actor,
+    if (actorUid != null) 'actorUid': actorUid,
     'action': action,
     'fromStatus': fromStatus?.name,
     'toStatus': toStatus?.name,
@@ -57,6 +60,7 @@ class BookingHistoryEntry {
       timestamp:
           DateTime.tryParse(json['timestamp'] as String? ?? '') ??
           DateTime.now(),
+      actorUid: json['actorUid'] as String?,
       actor: json['actor'] as String? ?? 'System',
       action: json['action'] as String? ?? 'Updated',
       fromStatus: parseStatus(json['fromStatus']),

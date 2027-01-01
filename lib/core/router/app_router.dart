@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/admin_auth_screen.dart';
@@ -40,7 +40,8 @@ import '../auth/auth_state.dart';
 import '../state/studio_repositories.dart' show BookingCreationResult;
 import '../state/studio_repository.dart';
 
-final authState = AuthState();
+export '../auth/auth_state.dart' show authState;
+
 final appRouter = createAppRouter(authState);
 
 GoRouter createAppRouter(

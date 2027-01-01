@@ -277,7 +277,6 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
       stage: b.current.stage,
       amount: amount,
       receivedAt: DateTime.now(),
-      actor: 'Admin',
     );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

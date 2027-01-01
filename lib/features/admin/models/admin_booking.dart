@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/auth/admin_audit.dart';
 import '../../../core/domain/studio_rules.dart';
 import '../../../core/state/save_tracker.dart';
 import 'payment_review.dart';
@@ -647,11 +648,7 @@ class BookingStore extends ChangeNotifier {
     }
     replaceBooking(
       booking.withHistory(
-        BookingHistoryEntry(
-          timestamp: now,
-          actor: 'Admin',
-          action: AdminBooking.completionAction,
-        ),
+        auditEntry(timestamp: now, action: AdminBooking.completionAction),
       ),
     );
   }
@@ -665,7 +662,16 @@ class BookingStore extends ChangeNotifier {
       payment.receivedAmount,
     );
     final before = _bookings[i];
-    _bookings[i] = _bookings[i].withPayment(payment);
+    _bookings[i] = _bookings[i].withPayment(
+      payment,
+      historyEntry: auditEntry(
+        timestamp: DateTime.now(),
+        action: '${payment.stageLabel} ${payment.status.name}',
+        fromStatus: before.paymentFor(payment.stage).status,
+        toStatus: payment.status,
+        note: payment.rejectionNote,
+      ),
+    );
     notifyListeners();
     _save(before, _bookings[i]);
   }
