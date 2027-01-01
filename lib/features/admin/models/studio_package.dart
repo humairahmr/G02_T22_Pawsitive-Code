@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
+import '../../../core/state/save_tracker.dart';
 
 enum PackageCategory { wedding, maternity, preWed, graduation }
 
@@ -130,10 +134,42 @@ class PackageStore extends ChangeNotifier {
 
   /// Called after the admin adds or edits a package, with the version before
   /// the change (null when it is new). Used to save the change to Firestore.
-  void Function(StudioPackage? before, StudioPackage after)? onSaved;
+  FutureOr<void> Function(StudioPackage? before, StudioPackage after)? onSaved;
 
   /// Called after the admin deletes a package.
   void Function(String id)? onDeleted;
+
+  final SaveTracker _saves = SaveTracker();
+
+  /// Completes when the server has confirmed the latest change to package
+  /// [id], and throws if that save failed.
+  Future<void> whenSaved(String id) => _saves.whenSaved(id);
+
+  void _save(StudioPackage? before, StudioPackage after) {
+    final onSaved = this.onSaved;
+    if (onSaved == null) {
+      _saves.clear(after.id);
+      return;
+    }
+    _saves.track(
+      after.id,
+      () => onSaved(before, after),
+      onFailed: () => _undo(before, after),
+    );
+  }
+
+  /// Puts a package back the way the server still has it after a failed save,
+  /// unless it has been changed again since.
+  void _undo(StudioPackage? before, StudioPackage after) {
+    final i = _packages.indexWhere((p) => identical(p, after));
+    if (i == -1) return;
+    if (before == null) {
+      _packages.removeAt(i);
+    } else {
+      _packages[i] = before;
+    }
+    notifyListeners();
+  }
 
   List<StudioPackage> get packages => List.unmodifiable(_packages);
 
@@ -149,7 +185,7 @@ class PackageStore extends ChangeNotifier {
   void add(StudioPackage package) {
     _packages.add(package);
     notifyListeners();
-    onSaved?.call(null, package);
+    _save(null, package);
   }
 
   void update(StudioPackage package) {
@@ -158,7 +194,7 @@ class PackageStore extends ChangeNotifier {
     final before = _packages[i];
     _packages[i] = package;
     notifyListeners();
-    onSaved?.call(before, package);
+    _save(before, package);
   }
 
   void setVisible(String id, bool visible) {

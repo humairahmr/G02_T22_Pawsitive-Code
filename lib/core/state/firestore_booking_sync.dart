@@ -97,7 +97,7 @@ class FirestoreBookingSync {
 
   void start() {
     repository.remoteCreateBooking = _create;
-    _store.onUpdated = (before, after) => unawaited(_update(before, after));
+    _store.onUpdated = _update;
     authChanges?.addListener(_onAuthChanged);
     _onAuthChanged();
   }
@@ -528,6 +528,8 @@ class FirestoreBookingSync {
       lastError.value = null;
     } catch (error) {
       _onError(error);
+      // Let the admin screen know, so it can offer to try again.
+      rethrow;
     }
   }
 

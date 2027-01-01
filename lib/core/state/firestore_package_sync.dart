@@ -63,7 +63,7 @@ class FirestorePackageSync {
     // What the app shows before Firestore answers; uploaded if the admin
     // finds the collection empty.
     _seedSource = store.packages;
-    store.onSaved = (before, after) => unawaited(_save(before, after));
+    store.onSaved = _save;
     store.onDeleted = (id) => unawaited(_delete(id));
     authChanges?.addListener(_maybeSeed);
     _sub = _packages.snapshots().listen(
@@ -184,6 +184,8 @@ class FirestorePackageSync {
     } catch (error) {
       lastError.value = error;
       debugPrint('Could not save package ${after.id}: $error');
+      // Let the edit screen know, so it can offer to try again.
+      rethrow;
     }
   }
 

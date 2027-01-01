@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/state/save_tracker.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'models/payment_review.dart' show formatRm;
@@ -196,43 +197,66 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
     setState(() => _included.add(text));
   }
 
-  void _save() {
+  bool _saving = false;
+
+  /// Kept across retries so a new package is not added twice.
+  String? _newId;
+
+  Future<void> _save() async {
+    if (_saving || !mounted) return;
     if (!_formKey.currentState!.validate()) return;
 
     final price = _number(_price.text)!;
     final hours = _number(_duration.text)!;
-
-    if (_isEdit) {
-      _store.update(
-        widget.package!.copyWith(
-          name: _name.text.trim(),
-          category: _category,
-          price: price,
-          durationHours: hours,
-          description: _description.text.trim(),
-          included: List.of(_included),
-          photos: List.unmodifiable(_photos),
-          visible: _visible,
-        ),
-      );
+    final id = widget.package?.id ?? (_newId ??= _store.nextId());
+    final package = StudioPackage(
+      id: id,
+      name: _name.text.trim(),
+      category: _category,
+      price: price,
+      durationHours: hours,
+      description: _description.text.trim(),
+      included: List.of(_included),
+      photos: List.unmodifiable(_photos),
+      visible: _visible,
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    if (_store.byId(id) == null) {
+      _store.add(package);
     } else {
-      _store.add(
-        StudioPackage(
-          id: _store.nextId(),
-          name: _name.text.trim(),
-          category: _category,
-          price: price,
-          durationHours: hours,
-          description: _description.text.trim(),
-          included: List.of(_included),
-          photos: List.unmodifiable(_photos),
-          visible: _visible,
-        ),
-      );
+      _store.update(package);
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Package saved')));
-    widget.onDone?.call();
+    final save = _store.whenSaved(id);
+    try {
+      if (!await confirmedWithin(save)) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Waiting for connection. The package will be saved when you '
+              'are back online.',
+            ),
+          ),
+        );
+        await save;
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Package saved')));
+      if (mounted) widget.onDone?.call();
+    } catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Package not saved. ${saveFailureText(error)}'),
+            duration: const Duration(seconds: 10),
+            action: SnackBarAction(label: 'Retry', onPressed: _save),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -491,15 +515,23 @@ class _AdminPackageEditScreenState extends State<AdminPackageEditScreen> {
                     child: SizedBox(
                       height: 56,
                       child: FilledButton(
-                        onPressed: _picking ? null : _save,
+                        onPressed: _picking || _saving ? null : _save,
                         style: FilledButton.styleFrom(
                           backgroundColor: DesignTokens.studioYellow,
                           foregroundColor: DesignTokens.cardText,
                         ),
-                        child: const Text(
-                          'Save package',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
+                        child: _saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text(
+                                'Save package',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
                       ),
                     ),
                   ),
