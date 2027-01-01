@@ -1,3 +1,4 @@
+import '../booking_amendment.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -477,6 +478,7 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
                       const SizedBox(height: 16),
                       _CustomerCard(payment: p, phone: booking.customerPhone),
                       const SizedBox(height: 16),
+                      BookingAmendment(booking.ref, admin: true),
                       _PaymentCard(
                         booking: booking,
                         payment: p,

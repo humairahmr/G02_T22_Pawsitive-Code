@@ -1,3 +1,4 @@
+import '../booking_amendment.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -374,6 +375,7 @@ class CustomerBookingDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
+            BookingAmendment(bookingRef),
             // Payment card
             WhiteCard(
               child: Column(

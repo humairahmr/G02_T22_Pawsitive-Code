@@ -61,6 +61,7 @@ service cloud.firestore {
       ));
       allow create: if isSignedIn()
         && request.resource.data.customerUid == request.auth.uid
+        && !('amendment' in request.resource.data)
         && request.resource.data.total is number
         && request.resource.data.total > 0
         && request.resource.data.deposit.status in ['unpaid', 'pendingVerification']

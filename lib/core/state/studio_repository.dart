@@ -1325,6 +1325,8 @@ class StudioRepository extends ChangeNotifier
               .toList()
         : const <BookingHistoryEntry>[];
     return AdminBooking(
+      pendingAmendment: map['amendment'] is Map &&
+          (map['amendment'] as Map)['status'] == 'pending',
       ref: _readString(map['ref'], 'booking.ref'),
       customerUid: _readNullableString(
         map['customerUid'],
