@@ -595,24 +595,21 @@ class BookingStore extends ChangeNotifier {
     return null;
   }
 
-  /// Resolves a schedule entry to its booking, matching by ref first, then by
-  /// client and session type.
+  /// Only legacy entries without a reference may use an unambiguous match.
   AdminBooking? findForSchedule({
     String? bookingRef,
     required String client,
     required String sessionType,
   }) {
-    if (bookingRef != null) {
-      final byId = byRef(bookingRef);
-      if (byId != null) return byId;
-    }
+    if (bookingRef != null) return byRef(bookingRef);
     final clientLower = client.trim().toLowerCase();
     final typeLower = sessionType.trim().toLowerCase();
     AdminBooking? clientMatch;
     for (final b in _bookings) {
       if (b.customerName.trim().toLowerCase() != clientLower) continue;
-      if (b.packageName.toLowerCase().contains(typeLower)) return b;
-      clientMatch ??= b;
+      if (clientMatch != null) return null;
+      if (!b.packageName.toLowerCase().contains(typeLower)) return null;
+      clientMatch = b;
     }
     return clientMatch;
   }

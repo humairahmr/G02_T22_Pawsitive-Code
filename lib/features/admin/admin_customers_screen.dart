@@ -4,6 +4,7 @@ import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'history_controls.dart';
+import 'models/customer_identity.dart';
 import 'models/payment_review.dart';
 
 enum CustomerBookingFilter { all, upcoming, unpaid, past }
@@ -13,6 +14,7 @@ class CustomerBooking {
   const CustomerBooking({
     required this.customerName,
     this.uid,
+    this.contact = '',
     this.ref = '',
     this.cancelled = false,
     required this.sessionType,
@@ -23,6 +25,8 @@ class CustomerBooking {
 
   final String customerName;
   final String? uid;
+  final String contact;
+  CustomerIdentity get identity => CustomerIdentity(uid: uid, ref: ref);
   final String ref;
   final bool cancelled;
   final String sessionType;
@@ -177,6 +181,9 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
       return CustomerBooking(
         customerName: b.customerName,
         uid: b.customerUid,
+        contact: b.deposit.email.trim().isNotEmpty
+            ? b.deposit.email.trim()
+            : b.customerPhone?.trim() ?? '',
         ref: b.ref,
         cancelled:
             b.deposit.status == PaymentStatus.cancelled ||
@@ -199,7 +206,7 @@ class _AdminCustomerScreenState extends State<AdminCustomerScreen> {
         CustomerBookingFilter.past => !booking.isUpcoming,
       };
       final searchableText =
-          '${booking.ref} ${booking.customerName} ${booking.sessionType} ${booking.bookingDate}'
+          '${booking.ref} ${booking.contact} ${booking.customerName} ${booking.sessionType} ${booking.bookingDate}'
               .toLowerCase();
       return matchesFilter && searchableText.contains(query);
     }).toList();
@@ -351,12 +358,7 @@ class _CustomerBookingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final isOverdue = studioRepository.bookings.bookings.any(
-      (b) =>
-          (booking.uid != null
-              ? b.customerUid == booking.uid
-              : b.customerName.trim().toLowerCase() ==
-                    booking.customerName.trim().toLowerCase()) &&
-          b.isOverdueAt(now),
+      (b) => booking.identity.matches(b) && b.isOverdueAt(now),
     );
     return InkWell(
       onTap: onTap,
@@ -399,6 +401,7 @@ class _CustomerBookingRow extends StatelessWidget {
                     ),
                 ],
               ),
+              if (booking.contact.isNotEmpty) Text(booking.contact),
               if (booking.ref.isNotEmpty)
                 Text(
                   booking.cancelled

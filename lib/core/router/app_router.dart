@@ -36,6 +36,7 @@ import '../../features/customer/customer_saved_screen.dart';
 import '../../features/customer/customer_summary_screen.dart';
 import '../../features/customer/models/my_booking.dart';
 import '../../features/customer/shoot.dart' show Shoot;
+import '../../features/admin/models/customer_identity.dart';
 import '../auth/auth_state.dart';
 import '../state/studio_repositories.dart' show BookingCreationResult;
 import '../state/studio_repository.dart';
@@ -207,8 +208,16 @@ GoRouter createAppRouter(
       GoRoute(
         path: '/admin/customers/:uid',
         builder: (context, state) => AdminClientDetailScreen(
-          name: Uri.decodeComponent(state.pathParameters['uid']!),
-          customerUid: state.uri.queryParameters['customerUid'],
+          key: ValueKey(state.uri.path),
+          identity: CustomerIdentity(uid: state.pathParameters['uid']!),
+          onReply: () => context.push('/admin/reviews'),
+        ),
+      ),
+      GoRoute(
+        path: '/admin/customers/booking/:ref',
+        builder: (context, state) => AdminClientDetailScreen(
+          key: ValueKey(state.uri.path),
+          identity: CustomerIdentity(ref: state.pathParameters['ref']!),
           onReply: () => context.push('/admin/reviews'),
         ),
       ),
@@ -270,19 +279,8 @@ GoRouter createAppRouter(
           GoRoute(
             path: '/admin/customers',
             builder: (context, state) => AdminCustomerScreen(
-              onBookingSelected: (booking) => context.go(
-                Uri(
-                  pathSegments: [
-                    '',
-                    'admin',
-                    'customers',
-                    booking.customerName,
-                  ],
-                  queryParameters: booking.uid == null
-                      ? null
-                      : {'customerUid': booking.uid!},
-                ).toString(),
-              ),
+              onBookingSelected: (booking) =>
+                  context.go(booking.identity.location),
             ),
           ),
           GoRoute(
