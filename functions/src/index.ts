@@ -20,6 +20,8 @@ export const onBookingCreated = onDocumentCreated(
         title: "New booking request",
         body: `${data.customerName} requested ${data.packageName} (${data.dateLabel}).`,
       },
+      // Lets the app open this booking when the notification is tapped.
+      data: { bookingRef: String(event.params.bookingRef) },
     });
   }
 );
@@ -53,6 +55,7 @@ export const onBookingUpdated = onDocumentUpdated(
     await admin.messaging().send({
       token: fcmToken,
       notification: { title: "Blackbox Studio", body },
+      data: { bookingRef: String(event.params.bookingRef) },
     });
   }
 );

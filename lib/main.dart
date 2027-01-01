@@ -9,6 +9,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import 'core/notifications/firebase_push.dart';
 import 'core/state/firestore_booking_sync.dart';
 import 'core/state/firestore_package_sync.dart';
 import 'core/state/firestore_studio_config_sync.dart';
@@ -57,6 +58,13 @@ Future<void> main() async {
   await _startAppCheck();
   await studioRepository.load();
   _startFirestoreSync();
+  if (Firebase.apps.isNotEmpty) {
+    startPushNotifications(
+      auth: authState,
+      router: appRouter,
+      messenger: appMessengerKey,
+    );
+  }
   runApp(const BlackboxStudioApp());
 }
 
@@ -92,12 +100,16 @@ void _startFirestoreSync() {
   ).start();
 }
 
+/// Lets notifications that arrive while the app is open show a message.
+final appMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
 class BlackboxStudioApp extends StatelessWidget {
   const BlackboxStudioApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
+      scaffoldMessengerKey: appMessengerKey,
       title: 'Blackbox Studio',
       theme: AppTheme.dark,
       routerConfig: appRouter,
