@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 
 import 'customer_widgets.dart';
+import 'account_deletion.dart';
 import 'models/my_booking.dart';
 import '../../core/auth/customer_session.dart';
 import '../../core/domain/validators.dart';
@@ -208,6 +209,12 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                           label: 'Saved',
                           onTap: () => context.push('/customer/saved'),
                         ),
+                        if (widget.signedIn)
+                          _ProfileSettingRow(
+                            icon: Icons.person_remove_outlined,
+                            label: 'Delete account',
+                            onTap: () => openAccountDeletion(context),
+                          ),
                       ],
                     ),
                   ),

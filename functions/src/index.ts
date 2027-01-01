@@ -101,6 +101,9 @@ export const suggestAvailableDays = onCall(
     const now = Date.now();
     const today = Math.floor((now + 8 * 60 * 60 * 1000) / 86_400_000);
     await db.runTransaction(async (tx) => {
+      if ((await tx.get(db.collection("accountClosures").doc(uid))).exists) {
+        throw new HttpsError("permission-denied", "Account closed.");
+      }
       const [snap, usage] = await Promise.all([tx.get(rateRef), tx.get(usageRef)]);
       const count = snap.data()?.count ?? 0;
       const windowStart = snap.data()?.windowStart ?? 0;
@@ -255,3 +258,4 @@ export const suggestAvailableDays = onCall(
     return { raw: json };
   }
 );
+export { deleteCustomerAccount, retryCustomerClosures } from "./accountDeletion";
