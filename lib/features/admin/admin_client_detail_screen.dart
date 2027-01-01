@@ -7,6 +7,7 @@ import '../../core/state/studio_repository.dart';
 import '../../core/widgets/back_navigation.dart';
 import '../../theme/design_tokens.dart';
 import 'history_controls.dart';
+import 'models/customer_identity.dart';
 import '../customer/models/my_booking.dart';
 import 'models/admin_booking.dart';
 import 'models/payment_review.dart';
@@ -102,15 +103,13 @@ ClientDetail sampleClientDetail(String name) => ClientDetail(
 class AdminClientDetailScreen extends StatefulWidget {
   const AdminClientDetailScreen({
     super.key,
-    required this.name,
-    this.customerUid,
+    required this.identity,
     this.detail,
     this.onReply,
   });
 
-  final String name;
+  final CustomerIdentity identity;
   final ClientDetail? detail;
-  final String? customerUid;
   final VoidCallback? onReply;
 
   @override
@@ -119,9 +118,9 @@ class AdminClientDetailScreen extends StatefulWidget {
 }
 
 class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
-  late final _first = widget.customerUid == null
+  late final _first = !widget.identity.hasAccount
       ? null
-      : studioRepository.firstBookingDate?.call(widget.customerUid!);
+      : studioRepository.firstBookingDate?.call(widget.identity.uid!);
   late bool _public = widget.detail?.review?.isPublic ?? false;
 
   bool _hasReceipt(PaymentReview payment) =>
@@ -201,7 +200,9 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
     }).toList();
 
     return ClientDetail(
-      name: sorted.isNotEmpty ? sorted.first.customerName : widget.name,
+      name: sorted.isNotEmpty
+          ? sorted.first.customerName
+          : 'Customer unavailable',
       since: earliest == null ? '' : '${shortMonth(earliest)} ${earliest.year}',
       phone: phone,
       email: email,
@@ -298,15 +299,8 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
       listenable: studioRepository,
       builder: (context, _) {
         final now = DateTime.now();
-        final targetName = (widget.detail?.name ?? widget.name)
-            .trim()
-            .toLowerCase();
         final clientBookings = studioRepository.bookings.bookings
-            .where(
-              (b) => widget.customerUid != null
-                  ? b.customerUid == widget.customerUid
-                  : b.customerName.trim().toLowerCase() == targetName,
-            )
+            .where(widget.identity.matches)
             .toList();
         final d = widget.detail ?? _detailFromBookings(clientBookings);
         final review = d.review;
@@ -475,10 +469,10 @@ class _AdminClientDetailScreenState extends State<AdminClientDetailScreen> {
                   'History',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
-                if (widget.detail == null)
+                if (widget.detail == null && widget.identity.hasAccount)
                   HistoryControls(
-                    key: ValueKey(widget.customerUid),
-                    uid: widget.customerUid,
+                    key: ValueKey(widget.identity.uid),
+                    uid: widget.identity.uid,
                   ),
                 const SizedBox(height: 16),
                 Container(
