@@ -255,7 +255,16 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Runs before signing out while still signed in, e.g. to remove this
+  /// device's notification token. Failures never block signing out.
+  Future<void> Function()? beforeSignOut;
+
   Future<void> signOut() async {
+    try {
+      await beforeSignOut?.call();
+    } catch (e) {
+      debugPrint('Before sign-out step failed: $e');
+    }
     _role = AuthRole.none;
     _uid = null;
     _emailVerified = false;
