@@ -5,6 +5,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:pbs_pawsitivecode/core/auth/auth_state.dart';
 import 'package:pbs_pawsitivecode/core/state/firestore_booking_sync.dart';
 import 'package:pbs_pawsitivecode/core/state/firestore_receipts.dart';
 import 'package:pbs_pawsitivecode/core/state/studio_repositories.dart';
@@ -240,17 +241,20 @@ void main() {
       await alice.book(ref, slot);
       await _settle();
 
+      authState.signInAs(AuthRole.admin, uid: 'staff-143');
+      addTearDown(authState.signOut);
       await admin.repo.recordManualPayment(
         bookingRef: ref,
         stage: PaymentStage.deposit,
         amount: admin.bookings.byRef(ref)!.deposit.amount,
         receivedAt: DateTime.now(),
-        actor: 'Admin',
       );
       await _settle();
 
       expect(alice.bookings.byRef(ref)!.deposit.status, PaymentStatus.paid);
       final doc = await db.collection('bookings').doc(ref).get();
+      expect(doc.data()!['history'].last['actorUid'], 'staff-143');
+      expect(alice.bookings.byRef(ref)!.history.last.actorUid, 'staff-143');
       expect(doc.data()!['deposit']['status'], 'paid');
     },
   );

@@ -40,7 +40,8 @@ import '../auth/auth_state.dart';
 import '../state/studio_repositories.dart' show BookingCreationResult;
 import '../state/studio_repository.dart';
 
-final authState = AuthState();
+export '../auth/auth_state.dart' show authState;
+
 final appRouter = createAppRouter(authState);
 
 GoRouter createAppRouter(

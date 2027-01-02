@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/customer_session.dart';
 import '../../core/domain/validators.dart';
-import '../../core/router/app_router.dart';
 import '../../theme/design_tokens.dart';
 
 class CustomerAuthScreen extends StatefulWidget {

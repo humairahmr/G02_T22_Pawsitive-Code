@@ -54,6 +54,26 @@ service cloud.firestore {
 
     // Bookings: customer reads own; only valid initial statuses allowed on create.
     match /bookings/{bookingRef} {
+      // Clients append one event per operation. Preserve historical entries,
+      // including older bookings that predate staff identifiers.
+      function validHistory(before, staff) {
+        let after = request.resource.data.get('history', []);
+        return after == before || (
+          after.size() == before.size() + 1 &&
+          after == before.concat([after[before.size()]]) &&
+          validActor(after[before.size()], staff)
+        );
+      }
+
+      function validActor(entry, staff) {
+        return staff
+          ? ((entry.get('actorUid', '') == request.auth.uid &&
+              entry.actor == 'Admin · ' + request.auth.uid) ||
+             (entry.actor == 'System' && !('actorUid' in entry) &&
+              entry.action == 'Booking cancelled' && entry.toStatus == 'cancelled'))
+          : !('actorUid' in entry) && !entry.actor.matches('^Admin · .*');
+      }
+
       // Reading a booking number that doesn't exist yet is allowed, so the
       // app can check a new number is free before using it.
       allow read: if isAdmin() || (isSignedIn() && (
@@ -61,6 +81,7 @@ service cloud.firestore {
       ));
       allow create: if isSignedIn()
         && request.resource.data.customerUid == request.auth.uid
+        && validHistory([], false)
         && request.resource.data.total is number
         && request.resource.data.total > 0
         && request.resource.data.deposit.status in ['unpaid', 'pendingVerification']
@@ -71,18 +92,17 @@ service cloud.firestore {
           && request.resource.data.balance.amount == 0
           && request.resource.data.requiresFullPayment == true
         ));
-      // Admin can update anything. A customer can only touch the payment
+      // A customer can only touch the payment
       // parts of their own booking: upload a receipt (-> pendingVerification)
       // or switch to cash (-> unpaid). They can never mark it paid or change
       // the amount.
-      allow update: if isAdmin() || (
+      allow update: if (isAdmin() && validHistory(resource.data.get('history', []), true)) || (
         isSignedIn()
         && resource.data.customerUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['deposit', 'balance', 'history', 'updatedAt'])
         // The history can only grow, never be rewritten.
-        && request.resource.data.get('history', []).hasAll(resource.data.get('history', []))
-        && request.resource.data.get('history', []).size() >= resource.data.get('history', []).size()
+        && validHistory(resource.data.get('history', []), false)
         && customerPaymentChangeOk('deposit')
         && customerPaymentChangeOk('balance')
       );

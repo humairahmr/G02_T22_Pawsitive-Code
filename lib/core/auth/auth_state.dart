@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 
 import 'customer_session.dart';
 
+final authState = AuthState();
+
 enum AuthRole { none, customer, admin }
 
 const _offlineMessage =

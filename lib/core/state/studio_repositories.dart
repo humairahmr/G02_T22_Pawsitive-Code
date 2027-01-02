@@ -98,7 +98,7 @@ abstract interface class BookingRepository implements Listenable {
     required String bookingRef,
     required PaymentStage stage,
     required PaymentStatus nextStatus,
-    required String actor,
+    String? actor,
     String? note,
     double? receivedAmount,
     DateTime? receivedAt,
@@ -110,10 +110,10 @@ abstract interface class BookingRepository implements Listenable {
     required PaymentStage stage,
     required double amount,
     required DateTime receivedAt,
-    required String actor,
+    String? actor,
   });
 
-  Future<void> sendPaymentReminder(String bookingRef, {String actor = 'Admin'});
+  Future<void> sendPaymentReminder(String bookingRef, {String? actor});
 }
 
 abstract interface class PackageRepository implements Listenable {

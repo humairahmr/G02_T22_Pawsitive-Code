@@ -107,7 +107,6 @@ class _AdminBookingDetailScreenState extends State<AdminBookingDetailScreen> {
           bookingRef: next.bookingRef,
           stage: next.stage,
           nextStatus: next.status,
-          actor: 'Admin',
           note: next.rejectionNote,
           receivedAmount: next.receivedAmount,
           receivedAt: next.receivedAt,
@@ -1085,7 +1084,7 @@ class _HistoryCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          formatDateTime(entry.timestamp),
+                          formatDateTime(entry.timestamp.toLocal()),
                           style: const TextStyle(
                             color: Colors.black54,
                             fontSize: 12,
